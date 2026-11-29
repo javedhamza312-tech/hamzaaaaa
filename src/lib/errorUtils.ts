@@ -73,7 +73,7 @@ export function getFriendlyErrorMessage(
   }
 
   if (lower.includes('auth/popup-blocked')) {
-    return 'Sign-in popup was blocked by your browser. Tap "Continue with Google" again — the app will open Google sign-in in this tab instead.';
+    return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
   }
 
   if (lower.includes('not-found') || lower.includes('no document to update')) {
