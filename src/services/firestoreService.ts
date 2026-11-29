@@ -61,6 +61,7 @@ import {
   buildStockAdjustmentJournalLines,
   buildVoucherJournalLines,
   computeAvailablePartyCredit,
+  dueRecurringDates,
 } from '../lib/accountingEngine';
 import {
   findSystemAccount,
@@ -4298,6 +4299,8 @@ export async function deleteWarehouse(businessId: string, warehouseId: string): 
 export async function recordExpense(
   businessId: string,
   input: {
+    /** Optional deterministic id (used by the recurring generator to stay idempotent). */
+    id?: string;
     expenseAccount: Account;
     paymentAccount: Account;
     category: string;
@@ -4316,7 +4319,7 @@ export async function recordExpense(
 ): Promise<ExpenseRecord> {
   const cleanAmt = round2(Math.max(0, Number(input.amount) || 0));
   if (cleanAmt <= 0) throw new Error('Expense amount must be greater than zero.');
-  const id = generateSafeId('exp');
+  const id = input.id && /^[A-Za-z0-9_-]{1,128}$/.test(input.id) ? input.id : generateSafeId('exp');
   const actorUid = getActorUid(businessId);
   const resolvedStatus = input.status || 'paid';
   const shouldPostLedger = resolvedStatus === 'paid';
@@ -4840,4 +4843,66 @@ export async function deleteTaxProfile(businessId: string, taxProfileId: string)
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/taxProfiles/${taxProfileId}`);
   }
+}
+
+/**
+ * Generates due occurrences of recurring expenses as PENDING expenses (no money moves until a
+ * user approves/pays them through the normal expense workflow, which then posts the ledger).
+ * Idempotent: each occurrence has a deterministic id `expr_<templateId>_<yyyymmdd>` and is
+ * skipped if it already exists, so reloads and multiple tabs never duplicate it.
+ */
+export async function generateDueRecurringExpenses(
+  businessId: string,
+  params: { expenses: ExpenseRecord[]; accounts: Account[]; todayIso?: string }
+): Promise<{ created: number; skipped: string[] }> {
+  const { expenses, accounts } = params;
+  const today = params.todayIso || todayISO();
+  const result = { created: 0, skipped: [] as string[] };
+  const templates = expenses.filter(
+    (e) =>
+      e.isRecurring &&
+      e.frequency &&
+      e.status !== 'rejected' &&
+      !(e.reference || '').startsWith('REC:')
+  );
+  for (const tpl of templates) {
+    const occurrenceDates = expenses
+      .filter((e) => e.reference === `REC:${tpl.id}`)
+      .map((e) => e.date);
+    const due = dueRecurringDates({
+      anchorIso: tpl.date,
+      frequency: tpl.frequency as string,
+      todayIso: today,
+      existingDates: occurrenceDates,
+    });
+    if (due.length === 0) continue;
+    const expenseAccount = accounts.find((a) => a.id === tpl.expenseAccountId && isActiveAccount(a));
+    const paymentAccount = accounts.find((a) => a.id === tpl.paymentAccountId && isActiveAccount(a));
+    if (!expenseAccount || !paymentAccount) {
+      result.skipped.push(`${tpl.category || tpl.expenseAccountName}: expense or payment account missing/inactive`);
+      continue;
+    }
+    for (const date of due) {
+      const id = `expr_${tpl.id}_${date.replace(/-/g, '')}`.slice(0, 128);
+      const exists = await getDoc(doc(db, 'businesses', businessId, 'expenses', id));
+      if (exists.exists()) continue;
+      await recordExpense(businessId, {
+        id,
+        expenseAccount,
+        paymentAccount,
+        category: tpl.category,
+        date,
+        amount: tpl.amount,
+        vendorName: tpl.vendorName,
+        department: tpl.department,
+        employeeName: tpl.employeeName,
+        status: 'pending',
+        isRecurring: false,
+        reference: `REC:${tpl.id}`,
+        notes: sanitizeStr(`Recurring ${tpl.frequency} expense (from ${tpl.date})`, 300),
+      });
+      result.created += 1;
+    }
+  }
+  return result;
 }

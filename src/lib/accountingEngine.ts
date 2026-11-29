@@ -1711,3 +1711,47 @@ export function addDaysToIsoDate(iso: string, days: number): string {
   const dt = new Date(Date.UTC(y, m - 1, d) + days * 86400000);
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
+
+/**
+ * Occurrence k (k ≥ 1) of a recurring schedule, computed from the ORIGINAL anchor so month-end
+ * dates never drift (Jan 31 → Feb 28 → Mar 31). customDays is used for 'custom'.
+ */
+export function recurringOccurrenceDate(
+  anchorIso: string,
+  frequency: string,
+  k: number,
+  customDays = 30
+): string {
+  const [y, m, d] = anchorIso.slice(0, 10).split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const fromUtc = (dt: Date) => `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  const dayStep = frequency === 'daily' ? 1 : frequency === 'weekly' ? 7 : frequency === 'custom' ? Math.max(1, customDays) : 0;
+  if (dayStep > 0) return fromUtc(new Date(Date.UTC(y, m - 1, d) + k * dayStep * 86400000));
+  const monthStep =
+    frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : frequency === 'half_yearly' ? 6 : frequency === 'yearly' ? 12 : 1;
+  const totalMonths = m - 1 + k * monthStep;
+  const ty = y + Math.floor(totalMonths / 12);
+  const tm = totalMonths % 12;
+  const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+  return `${ty}-${pad(tm + 1)}-${pad(Math.min(d, lastDay))}`;
+}
+
+/** Due occurrence dates (≤ today) of a recurring item that have not been generated yet. */
+export function dueRecurringDates(params: {
+  anchorIso: string;
+  frequency: string;
+  todayIso: string;
+  existingDates: Iterable<string>;
+  customDays?: number;
+  max?: number;
+}): string[] {
+  const { anchorIso, frequency, todayIso, customDays, max = 24 } = params;
+  const existing = new Set(params.existingDates);
+  const due: string[] = [];
+  for (let k = 1; k <= 1000 && due.length < max; k += 1) {
+    const next = recurringOccurrenceDate(anchorIso, frequency, k, customDays);
+    if (next > todayIso) break;
+    if (!existing.has(next)) due.push(next);
+  }
+  return due;
+}

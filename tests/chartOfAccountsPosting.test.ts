@@ -11,6 +11,8 @@ import {
   buildStockAdjustmentJournalLines,
   computeAvailablePartyCredit,
   addDaysToIsoDate,
+  dueRecurringDates,
+  recurringOccurrenceDate,
   parsePaymentTermsDays,
   buildVoucherJournalLines,
   computeReportPeriod,
@@ -536,3 +538,17 @@ test('Payment terms → due date', () => {
   assert.equal(addDaysToIsoDate('2026-02-20', 10), '2026-03-02');
 });
 console.log(`All ${passed} checks passed (incl. payment terms).`);
+
+test('Recurring dates: month-end never drifts; only missing due dates returned', () => {
+  assert.equal(recurringOccurrenceDate('2026-01-31', 'monthly', 1), '2026-02-28');
+  assert.equal(recurringOccurrenceDate('2026-01-31', 'monthly', 2), '2026-03-31');
+  assert.equal(recurringOccurrenceDate('2024-02-29', 'yearly', 1), '2025-02-28');
+  assert.equal(recurringOccurrenceDate('2026-11-01', 'weekly', 2), '2026-11-15');
+  assert.equal(recurringOccurrenceDate('2026-11-30', 'quarterly', 1), '2027-02-28');
+  assert.deepEqual(
+    dueRecurringDates({ anchorIso: '2026-08-31', frequency: 'monthly', todayIso: '2026-11-29', existingDates: ['2026-09-30'] }),
+    ['2026-10-31']
+  );
+  assert.deepEqual(dueRecurringDates({ anchorIso: '2026-11-29', frequency: 'monthly', todayIso: '2026-11-29', existingDates: [] }), []);
+});
+console.log(`All ${passed} checks passed (incl. recurring dates).`);
