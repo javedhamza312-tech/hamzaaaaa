@@ -445,26 +445,52 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sortFn?: (a: T, b: T) => number
     ) => {
       const path = `businesses/${bizId}/${subName}`;
-      const q = useLegacyUserFilter
-        ? query(collection(db, 'businesses', bizId, subName), where('userId', '==', uid))
-        : query(collection(db, 'businesses', bizId, subName), where('businessId', '==', bizId));
-      unsubs.push(
-        onSnapshot(
-          q,
-          (snap) => {
-            const list = snap.docs.map((d) => d.data() as T);
-            if (sortFn) list.sort(sortFn);
-            setter(list);
-          },
-          (err) => {
-            try {
-              handleFirestoreError(err, OperationType.LIST, path);
-            } catch (e) {
-              setErrorMsg(getFriendlyErrorMessage(e, 'Unable to sync accounting data.'));
+      const colRef = collection(db, 'businesses', bizId, subName);
+      // Always read by businessId. A personal workspace (id == owner uid) may also hold legacy
+      // documents written before `businessId` existed, stamped only with userId == owner uid.
+      // The business profile can be flagged "migrated" without those documents ever being
+      // backfilled, which made them invisible (e.g. the original system ledger accounts), so we
+      // merge both result sets instead of choosing one.
+      const isPersonalWorkspace = !bizId.startsWith('biz_');
+      const queries = [query(colRef, where('businessId', '==', bizId))];
+      if (isPersonalWorkspace || useLegacyUserFilter) {
+        queries.push(query(colRef, where('userId', '==', isPersonalWorkspace ? bizId : uid)));
+      }
+      const partials: Array<Map<string, T> | null> = queries.map(() => null);
+      const emit = () => {
+        if (partials.some((p) => p === null)) return; // wait for every first snapshot
+        const merged = new Map<string, T>();
+        for (const p of partials) p!.forEach((v, k) => merged.set(k, v));
+        const list = Array.from(merged.values());
+        if (sortFn) list.sort(sortFn);
+        setter(list);
+      };
+      queries.forEach((q, idx) => {
+        unsubs.push(
+          onSnapshot(
+            q,
+            (snap) => {
+              const m = new Map<string, T>();
+              snap.docs.forEach((d) => m.set(d.id, d.data() as T));
+              partials[idx] = m;
+              emit();
+            },
+            (err) => {
+              if (idx > 0) {
+                // Legacy supplement is best-effort; never block the primary data on it.
+                partials[idx] = new Map();
+                emit();
+                return;
+              }
+              try {
+                handleFirestoreError(err, OperationType.LIST, path);
+              } catch (e) {
+                setErrorMsg(getFriendlyErrorMessage(e, 'Unable to sync accounting data.'));
+              }
             }
-          }
-        )
-      );
+          )
+        );
+      });
     };
 
     const setAccountsAndLoaded: React.Dispatch<React.SetStateAction<Account[]>> = (v) => {
@@ -620,7 +646,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !activeBusinessId || !business || !accountsLoaded || !canRepairChart) return;
     if (chartCheckedRef.current === activeBusinessId) return;
     chartCheckedRef.current = activeBusinessId;
-    if (missingSystemAccounts.length === 0) return;
+    const hasUnlinkedAccounts = accounts.some((a) => a.businessId !== activeBusinessId);
+    if (missingSystemAccounts.length === 0 && !hasUnlinkedAccounts) return;
     void repairChartOfAccounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, activeBusinessId, business, accountsLoaded, canRepairChart, missingSystemAccounts.length]);

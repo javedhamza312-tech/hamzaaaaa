@@ -474,6 +474,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     const parts: string[] = [];
     parts.push(report.created.length ? `Created: ${report.created.join(', ')}.` : 'No accounts needed creating.');
     if (report.linked.length) parts.push(`Linked existing: ${report.linked.join('; ')}.`);
+    if (report.backfilled.length) parts.push(`Re-linked ${report.backfilled.length} older account(s) to this business.`);
     if (report.missingAfterRepair.length) parts.push(`NOT verified: ${report.missingAfterRepair.join(', ')}.`);
     if (report.conflicts.length) parts.push(`Needs review: ${report.conflicts.join(' | ')}`);
     setBannerNotice(parts.join(' '));
