@@ -126,6 +126,7 @@ export type LanguageCode = 'en' | 'ur';
 export type BusinessRole =
   | 'Owner'
   | 'Admin'
+  | 'Manager'
   | 'Accountant'
   | 'Salesperson'
   | 'Cashier'
@@ -136,6 +137,7 @@ export type BusinessRole =
 export const BUSINESS_ROLES: BusinessRole[] = [
   'Owner',
   'Admin',
+  'Manager',
   'Accountant',
   'Salesperson',
   'Cashier',

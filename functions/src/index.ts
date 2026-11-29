@@ -16,10 +16,12 @@ try {
 const VALID_ROLES = [
   'Owner',
   'Admin',
+  'Manager',
   'Accountant',
   'Salesperson',
   'Cashier',
   'Inventory Manager',
+  'Viewer',
   'Custom Role',
 ] as const;
 

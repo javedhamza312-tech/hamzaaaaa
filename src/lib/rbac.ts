@@ -121,6 +121,25 @@ export const ROLE_PERMISSION_PRESETS: Record<BusinessRole, RolePermissions> = {
     viewAuditLogs: true,
     exportBackup: true,
   },
+  // Runs day-to-day operations and the books; cannot manage the team, business profile,
+  // backups/migration, or cancel/delete posted documents.
+  Manager: {
+    ...NONE,
+    viewAccounts: true,
+    manageAccounts: true,
+    manageCustomers: true,
+    manageSuppliers: true,
+    viewInventory: true,
+    manageInventory: true,
+    viewInvoices: true,
+    createInvoices: true,
+    approveInvoices: true,
+    recordPayments: true,
+    manageExpenses: true,
+    postJournals: true,
+    viewReports: true,
+    viewAuditLogs: true,
+  },
   Salesperson: {
     ...NONE,
     viewAccounts: true,
@@ -197,6 +216,8 @@ export function getRoleBadgeClasses(role: BusinessRole): string {
       return 'bg-[#087C46] text-white';
     case 'Admin':
       return 'bg-emerald-100 text-[#087C46] border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+    case 'Manager':
+      return 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800';
     case 'Accountant':
       return 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800';
     case 'Salesperson':

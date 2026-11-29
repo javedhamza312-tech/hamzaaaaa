@@ -49,7 +49,7 @@ const blueprint = JSON.parse(blueprintRaw) as {
 
 // 1. RBAC Matrix Verification across all 8 Roles
 runTest('RBAC covers all 8 required roles with 18 granular permissions', () => {
-  assert.equal(BUSINESS_ROLES.length, 8);
+  assert.equal(BUSINESS_ROLES.length, 9);
   assert.equal(ALL_PERMISSION_KEYS.length, 18);
   for (const role of BUSINESS_ROLES) {
     const preset = ROLE_PERMISSION_PRESETS[role];

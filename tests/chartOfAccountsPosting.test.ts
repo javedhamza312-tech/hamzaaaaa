@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   buildCogsJournalLines,
   buildVoucherJournalLines,
+  computeReportPeriod,
   generateCashFlowStatement,
   generateFinancialReports,
 } from '../src/lib/accountingEngine.ts';
@@ -20,6 +21,7 @@ import {
   planChartOfAccountsRepair,
 } from '../src/lib/chartOfAccounts.ts';
 import type { Account, JournalEntry, JournalLineInput, Product, Voucher } from '../src/types/accounting.ts';
+import { parseNumericString, sanitizeNumericInput } from '../src/components/NumericInput.tsx';
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -373,6 +375,98 @@ test('Cash flow: paying cash for inventory is Operating, not Investing', () => {
   const cf = generateCashFlowStatement({ accounts: ACCOUNTS, journalEntries: toEntries('v_cf', 'purchase', buy) });
   assert.equal(cf.netOperatingCash, -500);
   assert.equal(cf.investingCashFlow, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Receipts, payments, partial payments, advances (brief tests 4–7)
+// ---------------------------------------------------------------------------
+test('TEST 4 (brief): customer receipt → Dr Bank / Cr Customer', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'receipt', accounts: ACCOUNTS, partyAccount: customer, paymentAccount: extraBank,
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 300, paidAmount: 300,
+  });
+  assert.equal(net(lines, extraBank.id), 300);
+  assert.equal(net(lines, customer.id), -300);
+});
+
+test('TEST 5 (brief): supplier payment → Dr Supplier / Cr Cash', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 200, paidAmount: 200,
+  });
+  assert.equal(net(lines, supplier.id), 200);
+  assert.equal(net(lines, acc('CASH_MAIN').id), -200);
+});
+
+test('TEST 6/7 (brief): partial payment then advance — supplier ledger goes from payable to advance', () => {
+  const bill = purchase500({ partyAccount: supplier, paymentAccount: acc('CASH_MAIN'), paidAmount: 200 });
+  const pay1 = buildVoucherJournalLines({
+    voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 300, paidAmount: 300,
+  });
+  const advance = buildVoucherJournalLines({
+    voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 100, paidAmount: 100,
+  });
+  const all = [...bill, ...pay1, ...advance];
+  assert.equal(net([...bill], supplier.id), -300, 'after partial payment 300 still payable');
+  assert.equal(net([...bill, ...pay1], supplier.id), 0, 'fully settled');
+  assert.equal(net(all, supplier.id), 100, 'extra 100 is a supplier advance (debit balance)');
+  assert.equal(net(all, acc('CASH_MAIN').id), -600);
+  assert.equal(sumDr(all), sumCr(all));
+});
+
+test('Unbalanced manual journal is rejected', () => {
+  assert.throws(
+    () =>
+      buildVoucherJournalLines({
+        voucherType: 'journal', accounts: ACCOUNTS, subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0,
+        grandTotal: 100, paidAmount: 0,
+        manualLines: [
+          { accountId: acc('CASH_MAIN').id, accountName: 'Cash', accountCategory: 'Cash-in-hand', debit: 100, credit: 0 },
+          { accountId: acc('OWNER_CAPITAL').id, accountName: 'Capital', accountCategory: 'Capital Accounts', debit: 0, credit: 90 },
+        ],
+      }),
+    /Unbalanced/
+  );
+});
+
+test('Decimal-safe: 0.1 + 0.2 style amounts still balance exactly', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer,
+    subtotal: 0.3, discountAmount: 0.1, taxAmount: 0.2, otherCharges: 0, grandTotal: 0.4, paidAmount: 0,
+  });
+  assert.equal(sumDr(lines), sumCr(lines));
+});
+
+// ---------------------------------------------------------------------------
+// Numeric input (brief item E)
+// ---------------------------------------------------------------------------
+test('Numeric input: empty allowed, decimals kept, leading zero replaced, junk rejected', () => {
+  assert.equal(sanitizeNumericInput(''), '');
+  assert.equal(sanitizeNumericInput('0'), '0');
+  assert.equal(sanitizeNumericInput('05'), '5');
+  assert.equal(sanitizeNumericInput('10.50'), '10.50');
+  assert.equal(sanitizeNumericInput('.75'), '.75');
+  assert.equal(sanitizeNumericInput('1,250'), '1250');
+  assert.equal(sanitizeNumericInput('12a'), null);
+  assert.equal(sanitizeNumericInput('-5'), null);
+  assert.equal(sanitizeNumericInput('-5', { allowNegative: true }), '-5');
+  assert.equal(parseNumericString(''), 0);
+  assert.equal(parseNumericString('10.5'), 10.5);
+});
+
+test('Report period presets (Monday weeks, Pakistan July–June FY, configurable FY)', () => {
+  assert.deepEqual(computeReportPeriod('today', '2026-11-29'), { from: '2026-11-29', to: '2026-11-29' });
+  assert.deepEqual(computeReportPeriod('week', '2026-11-29'), { from: '2026-11-23', to: '2026-11-29' }); // Sunday
+  assert.deepEqual(computeReportPeriod('month', '2026-02-10'), { from: '2026-02-01', to: '2026-02-28' });
+  assert.deepEqual(computeReportPeriod('quarter', '2026-11-29'), { from: '2026-10-01', to: '2026-12-31' });
+  assert.deepEqual(computeReportPeriod('year', '2026-11-29'), { from: '2026-01-01', to: '2026-12-31' });
+  assert.deepEqual(computeReportPeriod('fy', '2026-11-29'), { from: '2026-07-01', to: '2027-06-30' });
+  assert.deepEqual(computeReportPeriod('fy', '2026-03-15'), { from: '2025-07-01', to: '2026-06-30' });
+  assert.deepEqual(computeReportPeriod('last_fy', '2026-11-29'), { from: '2025-07-01', to: '2026-06-30' });
+  assert.deepEqual(computeReportPeriod('fy', '2026-11-29', '2020-01-01'), { from: '2026-01-01', to: '2026-12-31' });
+  assert.deepEqual(computeReportPeriod('all', '2026-11-29'), { from: '', to: '' });
 });
 
 console.log(`\nAll ${passed} Chart of Accounts & posting checks passed.`);

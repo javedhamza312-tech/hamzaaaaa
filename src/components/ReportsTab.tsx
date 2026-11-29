@@ -23,8 +23,10 @@ import {
 } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import {
+  ReportPeriodPreset,
   buildAccountLedger,
   computeInventoryValuation,
+  computeReportPeriod,
   formatCurrency,
   formatNumber,
   generateAgingReport,
@@ -679,6 +681,40 @@ export const ReportsTab: React.FC = () => {
 
         {/* Date, Sub-mode & Period Comparison Filters */}
         <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="w-full flex flex-wrap gap-1.5">
+            {(
+              [
+                ['today', 'Today'],
+                ['week', 'This Week'],
+                ['month', 'This Month'],
+                ['quarter', 'This Quarter'],
+                ['year', 'This Year'],
+                ['fy', 'This FY'],
+                ['last_fy', 'Last FY'],
+                ['all', 'All Time'],
+              ] as Array<[ReportPeriodPreset, string]>
+            ).map(([key, label]) => {
+              const range = computeReportPeriod(key, todayISO(), business?.financialYearStart);
+              const active = range.from === dateFrom && range.to === dateTo;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setDateFrom(range.from);
+                    setDateTo(range.to);
+                  }}
+                  className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer min-h-[30px] ${
+                    active
+                      ? 'bg-[#087C46] text-white border-[#087C46]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
           <span className="font-semibold text-slate-600">From:</span>
           <input
             type="date"
