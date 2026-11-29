@@ -44,8 +44,18 @@ function daysUntilExpiry(expiryDate?: string): number | null {
 }
 
 export const InventoryTab: React.FC = () => {
-  const { activeBusinessId, can, business, products, categories, warehouses, taxRates, stockMovements, t } =
-    useBook();
+  const {
+    activeBusinessId,
+    can,
+    business,
+    accounts,
+    products,
+    categories,
+    warehouses,
+    taxRates,
+    stockMovements,
+    t,
+  } = useBook();
   const [subTab, setSubTab] = useState<InvSubTab>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
@@ -352,7 +362,7 @@ export const InventoryTab: React.FC = () => {
     if (!prod) return;
     setSavingMove(true);
     try {
-      await recordStockMovement(activeBusinessId, {
+      const res = await recordStockMovement(activeBusinessId, {
         product: prod,
         movementType: moveModalType,
         quantity: moveModalType === 'count' ? Number(movePhysicalCount) || 0 : Number(moveQty) || 0,
@@ -365,9 +375,17 @@ export const InventoryTab: React.FC = () => {
         expiryDate: moveExpiry,
         serialNumber: moveSerial,
         notes: moveNotes,
+        accounts,
+        // Journal vouchers need posting rights; without them only the quantity is recorded
+        // (reports still reconcile stock value from the product valuation).
+        postToLedger: can('postJournals') || can('createInvoices'),
+        closedThroughDate: business?.closedThroughDate,
       });
       setMoveModalType(null);
-      setBannerNotice(`Stock ${moveModalType} recorded for ${prod.name}.`);
+      setBannerNotice(
+        `Stock ${moveModalType} recorded for ${prod.name}.` +
+          (res.ledgerPosted ? ' Inventory value change posted to the ledger.' : '')
+      );
     } catch (err) {
       setBannerNotice(getFriendlyErrorMessage(err, 'Failed to record stock movement.'));
     } finally {

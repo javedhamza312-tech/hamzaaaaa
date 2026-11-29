@@ -1637,3 +1637,30 @@ export function computeReportPeriod(
   const end = new Date(Date.UTC(startYear + 1, fyMonth - 1, fyDay) - 86400000);
   return { from: iso(start), to: iso(end) };
 }
+
+/**
+ * Ledger lines for a manual stock movement valued at cost (perpetual inventory).
+ * - quantity gain (stock in, positive adjustment/count variance): Dr Inventory / Cr Inventory Adjustment
+ * - quantity loss (stock out, damaged, negative variance):        Dr Inventory Adjustment / Cr Inventory
+ * Transfers and zero-value movements produce no lines.
+ */
+export function buildStockAdjustmentJournalLines(params: {
+  deltaQty: number;
+  unitCost: number;
+  accounts: Account[];
+  narration?: string;
+}): JournalLineInput[] {
+  const { deltaQty, unitCost, accounts, narration } = params;
+  const valueMinor = toMinor(Math.abs(Number(deltaQty) || 0) * Math.max(0, Number(unitCost) || 0));
+  if (valueMinor <= 0) return [];
+  const value = fromMinor(valueMinor);
+  const inventory = requireSystemAccount(accounts, 'INVENTORY_MAIN');
+  const adjustment = requireSystemAccount(accounts, 'INVENTORY_ADJ');
+  const gain = deltaQty > 0;
+  const dr = gain ? inventory : adjustment;
+  const cr = gain ? adjustment : inventory;
+  return assertBalancedLines([
+    { accountId: dr.id, accountName: dr.name, accountCategory: dr.category, debit: value, credit: 0, narration: narration || (gain ? 'Stock increase at cost' : 'Stock decrease at cost') },
+    { accountId: cr.id, accountName: cr.name, accountCategory: cr.category, debit: 0, credit: value, narration: narration || (gain ? 'Stock increase at cost' : 'Stock decrease at cost') },
+  ]);
+}

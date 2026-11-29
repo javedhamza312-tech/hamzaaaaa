@@ -31,3 +31,15 @@ Open, in priority order (see `NEXT_STEPS.md`):
 6. Full Urdu translation of remaining hard-coded strings.
 7. Attachment upload to Firebase Storage (service already exists).
 8. Browser-level end-to-end tests (Playwright) including mobile viewport checks.
+
+## Persistent checklist (resume from the first unchecked item)
+
+- [x] P1 Firebase/DB reliability — rules budget, legacy/hidden account recovery, emulator suite
+- [x] P2 Chart of Accounts — idempotent repair, health report, Manager role
+- [x] P3 Accounting engine — stock in/out/adjust/count/damaged post Inventory ↔ Inventory Adjustment at cost, in one transaction with a live stock re-read (B13); verified unit + emulator
+- [ ] P4 Sales/Purchase — apply customer/supplier advances to invoices
+- [ ] P5 Parties — due date from payment terms
+- [ ] P6 Inventory — delivery challan stock (B15)
+- [ ] P7 Cash/bank/expenses — recurring expense generator; day-end cash closing
+- [ ] P8 Reports — apply DD-MM-YYYY date format setting (B14)
+- [ ] P9 UX — Urdu strings, attachment upload

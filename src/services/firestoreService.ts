@@ -55,7 +55,12 @@ import {
   sanitizeStr,
   todayISO,
 } from '../types/accounting';
-import { assertBalancedLines, buildCogsJournalLines, buildVoucherJournalLines } from '../lib/accountingEngine';
+import {
+  assertBalancedLines,
+  buildCogsJournalLines,
+  buildStockAdjustmentJournalLines,
+  buildVoucherJournalLines,
+} from '../lib/accountingEngine';
 import {
   findSystemAccount,
   isActiveAccount,
@@ -1717,8 +1722,13 @@ export async function recordStockMovement(
     expiryDate?: string;
     serialNumber?: string;
     notes?: string;
+    /** Chart of accounts; with postToLedger the value change is journalised. */
+    accounts?: Account[];
+    /** Actor may post journal vouchers (createInvoices/postJournals). Otherwise quantity only. */
+    postToLedger?: boolean;
+    closedThroughDate?: string;
   }
-): Promise<void> {
+): Promise<{ delta: number; ledgerPosted: boolean; voucherId: string }> {
   const {
     product,
     movementType,
@@ -1732,79 +1742,181 @@ export async function recordStockMovement(
     expiryDate,
     serialNumber,
     notes,
+    accounts = [],
+    postToLedger = false,
+    closedThroughDate,
   } = params;
+
+  if (!date || date.length !== 10) throw new Error('A valid movement date is required.');
+  if (closedThroughDate && date <= closedThroughDate) {
+    throw new Error(`Accounting period is locked through ${closedThroughDate}. Choose a later date.`);
+  }
+  if (
+    movementType !== 'count' &&
+    movementType !== 'transfer' &&
+    !(Math.abs(Number(quantity) || 0) > 0)
+  ) {
+    throw new Error('Quantity must be greater than zero.');
+  }
+
   const actorUid = getActorUid(uid);
   const mvId = generateSafeId('stk');
-  const batch = writeBatch(db);
-
-  let delta = 0;
-  let storedQty = round2(quantity);
-  if (movementType === 'in') {
-    delta = Math.abs(quantity);
-  } else if (movementType === 'out' || movementType === 'damaged') {
-    delta = -Math.abs(quantity);
-    storedQty = round2(Math.abs(quantity));
-  } else if (movementType === 'adjustment') {
-    delta = quantity;
-  } else if (movementType === 'count') {
-    const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
-    delta = round2(counted - (Number(product.currentStock) || 0));
-    storedQty = delta;
-  } else if (movementType === 'transfer') {
-    delta = 0;
-  }
-
-  const newStock = round2(product.currentStock + delta);
-
-  batch.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
-    id: mvId,
-    userId: actorUid,
-    businessId: uid,
-    productId: product.id,
-    productName: sanitizeStr(product.name, 120),
-    movementType,
-    quantity: storedQty,
-    rate: round2(Math.max(0, rate)),
-    voucherId: '',
-    voucherNumber: movementType.toUpperCase(),
-    fromLocation: sanitizeStr(fromLocation, 80),
-    toLocation: sanitizeStr(toLocation, 80),
-    batchNumber: sanitizeStr(batchNumber, 60),
-    expiryDate: sanitizeStr(expiryDate, 10),
-    serialNumber: sanitizeStr(serialNumber, 80),
-    date,
-    notes: sanitizeStr(
-      movementType === 'count' && !notes
-        ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
-        : notes,
-      300
-    ),
-    createdAt: serverTimestamp(),
-  });
-
-  batch.update(doc(db, 'businesses', uid, 'products', product.id), {
-    currentStock: newStock,
-    location: movementType === 'transfer' && toLocation ? sanitizeStr(toLocation, 80) : product.location || 'Main Warehouse',
-    updatedAt: serverTimestamp(),
-  });
-
-  const logId = generateSafeId('log');
-  batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
-    id: logId,
-    userId: actorUid,
-    businessId: uid,
-    action: `STOCK_${movementType.toUpperCase()}`,
-    entityType: 'Product',
-    entityId: product.id,
-    summary: sanitizeStr(`${movementType} ${storedQty} ${product.unit} for ${product.name}`, 300),
-    createdAt: serverTimestamp(),
-  });
+  const productRef = doc(db, 'businesses', uid, 'products', product.id);
+  const result = { delta: 0, ledgerPosted: false, voucherId: '' };
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      // Live stock — never compute from a possibly stale screen copy.
+      const snap = await tx.get(productRef);
+      if (!snap.exists()) throw new Error(`Product "${product.name}" no longer exists.`);
+      const live = snap.data() as Product;
+      const liveStock = Number(live.currentStock) || 0;
+
+      let delta = 0;
+      let storedQty = round2(quantity);
+      if (movementType === 'in') {
+        delta = Math.abs(quantity);
+      } else if (movementType === 'out' || movementType === 'damaged') {
+        delta = -Math.abs(quantity);
+        storedQty = round2(Math.abs(quantity));
+      } else if (movementType === 'adjustment') {
+        delta = Number(quantity) || 0;
+      } else if (movementType === 'count') {
+        const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
+        delta = round2(counted - liveStock);
+        storedQty = delta;
+      }
+      delta = round2(delta);
+      result.delta = delta;
+
+      // Value at cost: the entered rate, else the product's purchase rate.
+      const unitCost = Number(rate) > 0 ? Number(rate) : Number(live.purchaseRate) || 0;
+      const ledgerLines =
+        postToLedger && movementType !== 'transfer' && delta !== 0
+          ? buildStockAdjustmentJournalLines({
+              deltaQty: delta,
+              unitCost,
+              accounts,
+              narration: `${movementType.toUpperCase()} ${Math.abs(delta)} ${live.unit || ''} ${live.name}`.trim(),
+            })
+          : [];
+
+      if (ledgerLines.length > 0) {
+        // Every referenced ledger account must exist and be active right now.
+        const accSnaps = await Promise.all(
+          ledgerLines.map((l) => tx.get(doc(db, 'businesses', uid, 'accounts', l.accountId)))
+        );
+        accSnaps.forEach((s) => {
+          if (!s.exists() || !isActiveAccount(s.data() as Account)) {
+            throw new Error('Inventory ledger accounts are missing or inactive. Use "Repair Chart of Accounts" first.');
+          }
+        });
+      }
+
+      const voucherId = ledgerLines.length > 0 ? `vch_${mvId}` : '';
+      const voucherNumber =
+        ledgerLines.length > 0 ? `STK-${mvId.slice(-8).toUpperCase()}` : movementType.toUpperCase();
+      result.voucherId = voucherId;
+
+      tx.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
+        id: mvId,
+        userId: actorUid,
+        businessId: uid,
+        productId: product.id,
+        productName: sanitizeStr(live.name, 120),
+        movementType,
+        quantity: storedQty,
+        rate: round2(Math.max(0, unitCost)),
+        voucherId,
+        voucherNumber,
+        fromLocation: sanitizeStr(fromLocation, 80),
+        toLocation: sanitizeStr(toLocation, 80),
+        batchNumber: sanitizeStr(batchNumber, 60),
+        expiryDate: sanitizeStr(expiryDate, 10),
+        serialNumber: sanitizeStr(serialNumber, 80),
+        date,
+        notes: sanitizeStr(
+          movementType === 'count' && !notes
+            ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
+            : notes,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+
+      tx.update(productRef, {
+        currentStock: round2(liveStock + delta),
+        location:
+          movementType === 'transfer' && toLocation
+            ? sanitizeStr(toLocation, 80)
+            : live.location || 'Main Warehouse',
+        updatedAt: serverTimestamp(),
+      });
+
+      if (ledgerLines.length > 0) {
+        const total = ledgerLines[0].debit;
+        tx.set(doc(db, 'businesses', uid, 'vouchers', voucherId), {
+          id: voucherId,
+          userId: actorUid,
+          businessId: uid,
+          voucherType: 'journal',
+          voucherNumber,
+          date,
+          journalLines: ledgerLines,
+          grandTotal: total,
+          paidAmount: 0,
+          remainingAmount: 0,
+          status: 'posted',
+          workflowStatus: 'issued',
+          isDraft: false,
+          narration: sanitizeStr(`Stock ${movementType}: ${live.name}`, 400),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        for (const jl of ledgerLines) {
+          const jId = generateSafeId('jr');
+          tx.set(doc(db, 'businesses', uid, 'journalEntries', jId), {
+            id: jId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            voucherNumber,
+            voucherType: 'journal',
+            date,
+            accountId: jl.accountId,
+            accountName: sanitizeStr(jl.accountName, 120),
+            accountCategory: jl.accountCategory,
+            debit: round2(jl.debit),
+            credit: round2(jl.credit),
+            narration: sanitizeStr(jl.narration || '', 300),
+            createdAt: serverTimestamp(),
+          });
+        }
+        result.ledgerPosted = true;
+      }
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: `STOCK_${movementType.toUpperCase()}`,
+        entityType: 'Product',
+        entityId: product.id,
+        summary: sanitizeStr(
+          `${movementType} ${storedQty} ${live.unit} for ${live.name}${
+            ledgerLines.length ? ` (journal ${voucherNumber})` : ''
+          }`,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/stockMovements/${mvId}`);
   }
+  return result;
 }
 
 const VALID_PAYMENT_METHODS: PaymentMethod[] = [

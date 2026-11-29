@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {
   buildCogsJournalLines,
+  buildStockAdjustmentJournalLines,
   buildVoucherJournalLines,
   computeReportPeriod,
   generateCashFlowStatement,
@@ -454,6 +455,30 @@ test('Numeric input: empty allowed, decimals kept, leading zero replaced, junk r
   assert.equal(sanitizeNumericInput('-5', { allowNegative: true }), '-5');
   assert.equal(parseNumericString(''), 0);
   assert.equal(parseNumericString('10.5'), 10.5);
+});
+
+test('Stock adjustments: gain Dr Inventory / Cr Inventory Adj; loss reverse; transfer/zero none', () => {
+  const gain = buildStockAdjustmentJournalLines({ deltaQty: 4, unitCost: 50, accounts: ACCOUNTS });
+  assert.equal(net(gain, acc('INVENTORY_MAIN').id), 200);
+  assert.equal(net(gain, acc('INVENTORY_ADJ').id), -200);
+  const loss = buildStockAdjustmentJournalLines({ deltaQty: -3, unitCost: 50, accounts: ACCOUNTS });
+  assert.equal(net(loss, acc('INVENTORY_MAIN').id), -150);
+  assert.equal(net(loss, acc('INVENTORY_ADJ').id), 150);
+  assert.equal(buildStockAdjustmentJournalLines({ deltaQty: 0, unitCost: 50, accounts: ACCOUNTS }).length, 0);
+  assert.equal(buildStockAdjustmentJournalLines({ deltaQty: 5, unitCost: 0, accounts: ACCOUNTS }).length, 0);
+});
+
+test('Shrinkage posted to the ledger: balance sheet balances, loss hits net profit once', () => {
+  // Buy 10 @ 50 into Inventory, then 2 damaged (stock 8, ledger posts the 100 loss).
+  const buy = purchase500({ paymentAccount: acc('CASH_MAIN') });
+  const loss = buildStockAdjustmentJournalLines({ deltaQty: -2, unitCost: 50, accounts: ACCOUNTS });
+  const entries = [...toEntries('v_buy2', 'purchase', buy), ...toEntries('v_adj', 'journal', loss)];
+  const product: Product = { id: 'p1', userId: 'u', name: 'W', unit: 'Pcs', purchaseRate: 50, saleRate: 80, openingStock: 0, currentStock: 8, minStock: 0 };
+  const r = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: entries, vouchers: [], products: [product], taxRates: [] });
+  assert.equal(r.trialTotalDebit, r.trialTotalCredit);
+  assert.equal(r.netProfit, -100);
+  assert.equal(r.closingStockValue, 400);
+  assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
 });
 
 test('Report period presets (Monday weeks, Pakistan July–June FY, configurable FY)', () => {

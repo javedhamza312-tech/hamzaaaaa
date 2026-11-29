@@ -16,6 +16,6 @@ Status: FIXED (merged) · FIXED (pending merge) · OPEN.
 | B10 | Medium | Cash paid for inventory shown as Investing; tax on trade invoices pushed payments into Financing | Cash-flow classifier | Treat inventory, receivables and tax as operating | FIXED (PR #1) |
 | B11 | Low | Inviting a **Viewer** through the Cloud Function failed | `VALID_ROLES` in `functions/src/index.ts` omitted `Viewer` | Added Viewer (and Manager); **functions must be redeployed** | FIXED (this branch) |
 | B12 | Low | New businesses defaulted to USD | Hard-coded default in `createNewBusiness` | Default PKR | FIXED (this branch) |
-| B13 | Medium | Stock in/out/adjustments do not post to the ledger | `recordStockMovement` writes no journal entry | Reports reconcile stock value outside the ledger, so P&L and balance sheet stay correct; GL posting still to do | OPEN |
+| B13 | Medium | Stock in/out/adjustments do not post to the ledger | `recordStockMovement` wrote no journal entry and computed stock from a stale screen copy | Transaction re-reads live stock; posts Inventory ↔ Inventory Adjustment at cost when the user can post journals | FIXED (feat/inventory-ledger-and-modules) |
 | B14 | Low | Date format setting (DD-MM-YYYY) not applied | `formatDateDisplay` never used | — | OPEN |
 | B15 | Low | Delivery challan does not move stock | Not implemented | — | OPEN |
