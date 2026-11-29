@@ -1,8 +1,0 @@
-{
-  "rewrites": [
-    {
-      "source": "/__/auth/:path*",
-      "destination": "https://quantum-sublime-hflln.firebaseapp.com/__/auth/:path*"
-    }
-  ]
-}
