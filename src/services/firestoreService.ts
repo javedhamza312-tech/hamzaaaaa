@@ -72,12 +72,17 @@ async function queryBusinessSubDocs(
   subCol: string
 ): Promise<QueryDocumentSnapshot[]> {
   const colRef = collection(db, 'businesses', businessId, subCol);
-  const actorUid = getActorUid(businessId);
   const byBiz = await getDocs(query(colRef, where('businessId', '==', businessId)));
-  if (businessId !== actorUid) {
+  // Personal workspaces (id == owner uid) can contain legacy docs stamped only with the owner's userId.
+  if (businessId.startsWith('biz_')) {
     return byBiz.docs;
   }
-  const byUser = await getDocs(query(colRef, where('userId', '==', actorUid)));
+  let byUser;
+  try {
+    byUser = await getDocs(query(colRef, where('userId', '==', businessId)));
+  } catch {
+    return byBiz.docs;
+  }
   const merged = new Map<string, QueryDocumentSnapshot>();
   byBiz.docs.forEach((d) => merged.set(d.id, d));
   byUser.docs.forEach((d) => {
@@ -274,6 +279,8 @@ export interface ChartOfAccountsReport {
   businessId: string;
   created: string[];
   linked: string[];
+  /** Legacy accounts that were stamped with their missing businessId. */
+  backfilled: string[];
   conflicts: string[];
   missingAfterRepair: string[];
 }
@@ -292,7 +299,14 @@ export interface ChartOfAccountsReport {
  *  5. returns configuration conflicts for a human to resolve.
  */
 export async function ensureChartOfAccounts(businessId: string): Promise<ChartOfAccountsReport> {
-  const report: ChartOfAccountsReport = { businessId, created: [], linked: [], conflicts: [], missingAfterRepair: [] };
+  const report: ChartOfAccountsReport = {
+    businessId,
+    created: [],
+    linked: [],
+    backfilled: [],
+    conflicts: [],
+    missingAfterRepair: [],
+  };
   const actorUid = getActorUid(businessId);
   if (!businessId || !actorUid) return report;
 
@@ -303,8 +317,33 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
     handleFirestoreError(error, OperationType.LIST, `businesses/${businessId}/accounts`);
   }
 
+  // Data repair: legacy account docs without `businessId` are invisible to the businessId-scoped
+  // listeners. Stamp them (only that field + updatedAt; ids, names and balances are untouched).
+  const unstamped = existing.filter((a) => a.id && a.businessId !== businessId);
+  for (let i = 0; i < unstamped.length; i += 20) {
+    const chunk = unstamped.slice(i, i + 20);
+    try {
+      const batch = writeBatch(db);
+      chunk.forEach((a) =>
+        batch.update(doc(db, 'businesses', businessId, 'accounts', a.id), {
+          businessId,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await batch.commit();
+      report.backfilled.push(...chunk.map((a) => a.name || a.id));
+    } catch (err) {
+      console.warn('[ChartOfAccounts] could not stamp businessId on legacy accounts', err);
+      report.conflicts.push(
+        `${chunk.length} older account(s) are missing their business link and could not be updated automatically (${chunk
+          .map((a) => `"${a.name}"`)
+          .join(', ')}).`
+      );
+    }
+  }
+
   const plan = planChartOfAccountsRepair(existing);
-  report.conflicts = plan.conflicts;
+  report.conflicts.push(...plan.conflicts);
   if (plan.toCreate.length === 0 && plan.toAdopt.length === 0) {
     return report;
   }
