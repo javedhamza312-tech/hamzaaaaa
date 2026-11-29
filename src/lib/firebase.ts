@@ -14,7 +14,18 @@ import { Functions, getFunctions } from 'firebase/functions';
 import { FirebaseStorage, getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+// Optional: serve Firebase Auth from the app's own domain (e.g. "hamzaaaaa.vercel.app").
+// Safari/iOS blocks the cross-site storage that sign-in redirects through *.firebaseapp.com
+// rely on; vercel.json proxies /__/auth/* to Firebase so the handler runs same-origin.
+// Only set this after adding https://<domain>/__/auth/handler to the OAuth client's
+// authorized redirect URIs in Google Cloud Console (see DEPLOYMENT_AUTH.md).
+const authDomainOverride = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FIREBASE_AUTH_DOMAIN || ''
+).trim();
+
+const app = initializeApp(
+  authDomainOverride ? { ...firebaseConfig, authDomain: authDomainOverride } : firebaseConfig
+);
 
 function createFirestore(): Firestore {
   if (typeof window !== 'undefined') {
