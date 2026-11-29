@@ -1,7 +1,21 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, db, googleAuthProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  googleAuthProvider,
+  handleFirestoreError,
+  OperationType,
+  shouldUseRedirectSignIn,
+} from '../lib/firebase';
 import {
   Account,
   AccountWithBalance,
@@ -232,6 +246,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    // Complete a redirect sign-in (mobile) and surface its errors instead of failing silently.
+    getRedirectResult(auth).catch((err) => {
+      setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
+    });
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAuthLoading(false);
@@ -732,9 +750,33 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithGoogle = async () => {
     setErrorMsg(null);
+    // Phones / in-app browsers: full-page redirect (popups are blocked or open in a lost tab).
+    if (shouldUseRedirectSignIn()) {
+      try {
+        await signInWithRedirect(auth, googleAuthProvider);
+      } catch (err) {
+        setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
+      }
+      return;
+    }
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      // Desktop browser blocked the popup → fall back to a redirect instead of failing.
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleAuthProvider);
+          return;
+        } catch (redirectErr) {
+          setErrorMsg(getFriendlyErrorMessage(redirectErr, 'Google Sign-In failed. Please try again.'));
+          return;
+        }
+      }
       setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
     }
   };

@@ -14,7 +14,27 @@ import { Functions, getFunctions } from 'firebase/functions';
 import { FirebaseStorage, getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+// Optional: serve Firebase Auth from the app's own domain (e.g. "hamzaaaaa.vercel.app").
+// Safari/iOS blocks the cross-site storage that sign-in redirects through *.firebaseapp.com
+// rely on; vercel.json proxies /__/auth/* to Firebase so the handler runs same-origin.
+// Only set this after adding https://<domain>/__/auth/handler to the OAuth client's
+// authorized redirect URIs in Google Cloud Console (see DEPLOYMENT_AUTH.md).
+const authDomainOverride = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FIREBASE_AUTH_DOMAIN || ''
+).trim();
+
+const app = initializeApp(
+  authDomainOverride ? { ...firebaseConfig, authDomain: authDomainOverride } : firebaseConfig
+);
+
+/** Phones and in-app browsers (WhatsApp, Instagram, Facebook…) block or mishandle OAuth popups. */
+export function shouldUseRedirectSignIn(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua);
+  return isMobile || isInApp;
+}
 
 function createFirestore(): Firestore {
   if (typeof window !== 'undefined') {
