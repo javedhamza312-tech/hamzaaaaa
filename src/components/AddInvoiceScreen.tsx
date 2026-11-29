@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFormatDate } from '../context/BookContext';
 import {
   AlertTriangle,
   Banknote,
@@ -21,7 +22,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { postVoucher, saveProduct } from '../services/firestoreService';
@@ -122,6 +123,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   onClose,
   onOpenReceipt,
 }) => {
+  const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
   const seedDoc = editDraft || duplicateFrom || convertedFromDoc;
@@ -394,6 +396,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     setVoucherNumber(defaultNumber);
     setDate(todayISO());
     setDueDate(todayISO());
+    dueDateTouchedRef.current = false;
     setPoNumber('');
     setPartySelectionMode('unselected');
     setPartyAccountId('');
@@ -435,6 +438,15 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     () => cashBankAccounts.find((a) => a.id === paymentAccountId) || cashBankAccounts[0] || null,
     [cashBankAccounts, paymentAccountId]
   );
+
+  // Due date follows the customer's payment terms (e.g. "Net 30") until the user picks one.
+  const dueDateTouchedRef = useRef<boolean>(Boolean(editDraft));
+  useEffect(() => {
+    if (dueDateTouchedRef.current || partySelectionMode !== 'customer') return;
+    const days = parsePaymentTermsDays(selectedCustomer?.paymentTerms);
+    if (days === null || !date) return;
+    setDueDate(addDaysToIsoDate(date, days));
+  }, [date, partySelectionMode, selectedCustomer?.paymentTerms]);
 
   // One idempotency key per opened invoice form — a double-click/retry can never post twice.
   const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
@@ -1334,7 +1346,10 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   type="date"
                   value={dueDate}
                   onChange={(e) => {
-                    if (e.target.value) setDueDate(e.target.value);
+                    if (e.target.value) {
+                      dueDateTouchedRef.current = true;
+                      setDueDate(e.target.value);
+                    }
                   }}
                   aria-label="Due Date"
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
@@ -2266,7 +2281,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         <div>
                           <div className="font-semibold text-slate-900">#{inv.voucherNumber}</div>
                           <div className="text-[11px] text-slate-500">
-                            {inv.date} · Due: {inv.dueDate || inv.date}
+                            {formatDate(inv.date)} · Due: {formatDate(inv.dueDate || inv.date)}
                           </div>
                         </div>
                         <div className="text-right font-mono-num">
@@ -2298,7 +2313,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             #{inv.voucherNumber} ({inv.voucherType.replace('_', ' ')})
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {inv.date} · {inv.status}
+                            {formatDate(inv.date)} · {inv.status}
                           </div>
                         </div>
                         <div className="text-right font-mono-num font-bold text-slate-800">
@@ -2325,7 +2340,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             {pmt.paymentMethod} · #{pmt.voucherNumber}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {pmt.date} · {pmt.paymentAccountName || ''}
+                            {formatDate(pmt.date)} · {pmt.paymentAccountName || ''}
                             {pmt.reference ? ` · Ref: ${pmt.reference}` : ''}
                           </div>
                         </div>

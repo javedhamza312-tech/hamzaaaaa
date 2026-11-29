@@ -14,7 +14,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { buildEmailShareUrl, buildWhatsAppShareUrl } from '../lib/exportUtils';
@@ -44,6 +44,7 @@ const FREQ_LABELS: Record<RecurringFrequency, string> = {
 };
 
 export const RecurringInvoicesPanel: React.FC = () => {
+  const formatDate = useFormatDate();
   const {
     activeBusinessId,
     can,
@@ -356,7 +357,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                     <td className="px-3 py-2.5 font-medium text-slate-800">{rule.partyName}</td>
                     <td className="px-3 py-2.5">{FREQ_LABELS[rule.frequency]}</td>
                     <td className="px-3 py-2.5 font-mono-num">
-                      <div>{rule.nextRunDate}</div>
+                      <div>{formatDate(rule.nextRunDate)}</div>
                       {rule.lastRunDate && (
                         <div className="text-[10px] text-slate-400">Last: {rule.lastRunDate}</div>
                       )}
@@ -479,7 +480,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                   <span className="font-bold text-slate-900">#{inv.voucherNumber}</span>
                   <span className="text-slate-600 ml-2">{inv.partyName}</span>
                   <span className="text-red-600 font-semibold ml-2">
-                    Due {inv.dueDate} · Balance: {formatCurrency(inv.remainingAmount, currency)}
+                    Due {formatDate(inv.dueDate)} · Balance: {formatCurrency(inv.remainingAmount, currency)}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -810,7 +811,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                     <div>
                       <div className="font-bold text-slate-900">#{hv.voucherNumber}</div>
                       <div className="text-[11px] text-slate-500">
-                        Date: {hv.date} · Status: {hv.status.toUpperCase()}
+                        Date: {formatDate(hv.date)} · Status: {hv.status.toUpperCase()}
                       </div>
                     </div>
                     <div className="font-mono-num font-bold text-[#087C46]">

@@ -25,7 +25,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency, formatNumber, generateFinancialReports } from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
@@ -61,6 +61,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onSelectTransactionFilter,
   onOpenAddAccount,
 }) => {
+  const formatDate = useFormatDate();
   const {
     business,
     accounts,
@@ -1020,7 +1021,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     {v.partyName || v.primaryAccountName || t.vouchers[v.voucherType]}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {v.date} · #{v.voucherNumber} · {t.vouchers[v.voucherType]}
+                    {formatDate(v.date)} · #{v.voucherNumber} · {t.vouchers[v.voucherType]}
                   </div>
                 </div>
                 <div className="text-right shrink-0 ml-3">

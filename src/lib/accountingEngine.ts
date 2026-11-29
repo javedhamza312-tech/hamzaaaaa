@@ -1637,3 +1637,191 @@ export function computeReportPeriod(
   const end = new Date(Date.UTC(startYear + 1, fyMonth - 1, fyDay) - 86400000);
   return { from: iso(start), to: iso(end) };
 }
+
+/**
+ * Ledger lines for a manual stock movement valued at cost (perpetual inventory).
+ * - quantity gain (stock in, positive adjustment/count variance): Dr Inventory / Cr Inventory Adjustment
+ * - quantity loss (stock out, damaged, negative variance):        Dr Inventory Adjustment / Cr Inventory
+ * Transfers and zero-value movements produce no lines.
+ */
+export function buildStockAdjustmentJournalLines(params: {
+  deltaQty: number;
+  unitCost: number;
+  accounts: Account[];
+  narration?: string;
+}): JournalLineInput[] {
+  const { deltaQty, unitCost, accounts, narration } = params;
+  const valueMinor = toMinor(Math.abs(Number(deltaQty) || 0) * Math.max(0, Number(unitCost) || 0));
+  if (valueMinor <= 0) return [];
+  const value = fromMinor(valueMinor);
+  const inventory = requireSystemAccount(accounts, 'INVENTORY_MAIN');
+  const adjustment = requireSystemAccount(accounts, 'INVENTORY_ADJ');
+  const gain = deltaQty > 0;
+  const dr = gain ? inventory : adjustment;
+  const cr = gain ? adjustment : inventory;
+  return assertBalancedLines([
+    { accountId: dr.id, accountName: dr.name, accountCategory: dr.category, debit: value, credit: 0, narration: narration || (gain ? 'Stock increase at cost' : 'Stock decrease at cost') },
+    { accountId: cr.id, accountName: cr.name, accountCategory: cr.category, debit: 0, credit: value, narration: narration || (gain ? 'Stock increase at cost' : 'Stock decrease at cost') },
+  ]);
+}
+
+/**
+ * Unallocated advance / credit a customer or supplier holds, derived from posted data only:
+ *   available = (sum of their open invoice/bill balances) − (what the ledger says they owe / we owe)
+ * e.g. a supplier paid 100 in advance and later billed 500: open bills 500, ledger payable 400
+ * → 100 available to apply. Unlinked credit/debit notes surface here the same way.
+ */
+export function computeAvailablePartyCredit(params: {
+  party: Pick<Account, 'id' | 'openingBalance' | 'openingType'>;
+  side: 'customer' | 'supplier';
+  vouchers: Voucher[];
+  journalEntries: JournalEntry[];
+}): number {
+  const { party, side, vouchers, journalEntries } = params;
+  let signedMinor = party.openingType === 'Dr' ? toMinor(party.openingBalance || 0) : -toMinor(party.openingBalance || 0);
+  for (const e of journalEntries) {
+    if (e.accountId !== party.id) continue;
+    signedMinor += toMinor(e.debit || 0) - toMinor(e.credit || 0);
+  }
+  const owedMinor = side === 'customer' ? signedMinor : -signedMinor;
+  const docType = side === 'customer' ? 'sales' : 'purchase';
+  let openMinor = 0;
+  for (const v of vouchers) {
+    if (v.partyAccountId !== party.id || v.voucherType !== docType) continue;
+    if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
+    openMinor += toMinor(Math.max(0, Number(v.remainingAmount) || 0));
+  }
+  return fromMinor(Math.max(0, openMinor - owedMinor));
+}
+
+/** Days of credit in a free-text payment term ("Net 30", "45 days", "Due on receipt", "COD"); null if unknown. */
+export function parsePaymentTermsDays(terms: string | undefined | null): number | null {
+  const t = (terms || '').trim().toLowerCase();
+  if (!t) return null;
+  if (/(due on receipt|on receipt|immediate|cash on delivery|\bcod\b|advance)/.test(t)) return 0;
+  const m = /(\d{1,3})/.exec(t);
+  if (!m) return null;
+  const days = Number(m[1]);
+  return days >= 0 && days <= 365 ? days : null;
+}
+
+/** ISO date + n days (UTC-safe). */
+export function addDaysToIsoDate(iso: string, days: number): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d) + days * 86400000);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Occurrence k (k ≥ 1) of a recurring schedule, computed from the ORIGINAL anchor so month-end
+ * dates never drift (Jan 31 → Feb 28 → Mar 31). customDays is used for 'custom'.
+ */
+export function recurringOccurrenceDate(
+  anchorIso: string,
+  frequency: string,
+  k: number,
+  customDays = 30
+): string {
+  const [y, m, d] = anchorIso.slice(0, 10).split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const fromUtc = (dt: Date) => `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  const dayStep = frequency === 'daily' ? 1 : frequency === 'weekly' ? 7 : frequency === 'custom' ? Math.max(1, customDays) : 0;
+  if (dayStep > 0) return fromUtc(new Date(Date.UTC(y, m - 1, d) + k * dayStep * 86400000));
+  const monthStep =
+    frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : frequency === 'half_yearly' ? 6 : frequency === 'yearly' ? 12 : 1;
+  const totalMonths = m - 1 + k * monthStep;
+  const ty = y + Math.floor(totalMonths / 12);
+  const tm = totalMonths % 12;
+  const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+  return `${ty}-${pad(tm + 1)}-${pad(Math.min(d, lastDay))}`;
+}
+
+/** Due occurrence dates (≤ today) of a recurring item that have not been generated yet. */
+export function dueRecurringDates(params: {
+  anchorIso: string;
+  frequency: string;
+  todayIso: string;
+  existingDates: Iterable<string>;
+  customDays?: number;
+  max?: number;
+}): string[] {
+  const { anchorIso, frequency, todayIso, customDays, max = 24 } = params;
+  const existing = new Set(params.existingDates);
+  const due: string[] = [];
+  for (let k = 1; k <= 1000 && due.length < max; k += 1) {
+    const next = recurringOccurrenceDate(anchorIso, frequency, k, customDays);
+    if (next > todayIso) break;
+    if (!existing.has(next)) due.push(next);
+  }
+  return due;
+}
+
+export interface CashClosingSummary {
+  opening: number;
+  receipts: number;
+  payments: number;
+  expectedClosing: number;
+  entryCount: number;
+}
+
+/** Day summary for one cash/bank account from posted ledger lines (signed, Dr positive). */
+export function computeCashClosing(params: {
+  account: Pick<Account, 'id' | 'openingBalance' | 'openingType'>;
+  journalEntries: JournalEntry[];
+  date: string;
+}): CashClosingSummary {
+  const { account, journalEntries, date } = params;
+  let openingMinor = account.openingType === 'Dr' ? toMinor(account.openingBalance || 0) : -toMinor(account.openingBalance || 0);
+  let inMinor = 0;
+  let outMinor = 0;
+  let entryCount = 0;
+  for (const e of journalEntries) {
+    if (e.accountId !== account.id) continue;
+    const dr = toMinor(e.debit || 0);
+    const cr = toMinor(e.credit || 0);
+    if (e.date < date) openingMinor += dr - cr;
+    else if (e.date === date) {
+      inMinor += dr;
+      outMinor += cr;
+      entryCount += 1;
+    }
+  }
+  return {
+    opening: fromMinor(openingMinor),
+    receipts: fromMinor(inMinor),
+    payments: fromMinor(outMinor),
+    expectedClosing: fromMinor(openingMinor + inMinor - outMinor),
+    entryCount,
+  };
+}
+
+/** Journal for a counted-cash difference: over → Cr Other Income; short → Dr Other Expenses. */
+export function buildCashClosingLines(params: {
+  cashAccount: Account;
+  expected: number;
+  counted: number;
+  accounts: Account[];
+}): JournalLineInput[] {
+  const { cashAccount, expected, counted, accounts } = params;
+  const diffMinor = toMinor(counted) - toMinor(expected);
+  if (diffMinor === 0) return [];
+  const amount = fromMinor(Math.abs(diffMinor));
+  const counter = diffMinor > 0 ? requireSystemAccount(accounts, 'OTHER_INCOME') : requireSystemAccount(accounts, 'OTHER_EXPENSES');
+  const cashLine = {
+    accountId: cashAccount.id,
+    accountName: cashAccount.name,
+    accountCategory: cashAccount.category,
+    debit: diffMinor > 0 ? amount : 0,
+    credit: diffMinor > 0 ? 0 : amount,
+    narration: diffMinor > 0 ? 'Cash over at day-end count' : 'Cash short at day-end count',
+  };
+  const counterLine = {
+    accountId: counter.id,
+    accountName: counter.name,
+    accountCategory: counter.category,
+    debit: diffMinor > 0 ? 0 : amount,
+    credit: diffMinor > 0 ? amount : 0,
+    narration: cashLine.narration,
+  };
+  return assertBalancedLines([cashLine, counterLine]);
+}

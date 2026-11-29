@@ -8,6 +8,15 @@
 import assert from 'node:assert/strict';
 import {
   buildCogsJournalLines,
+  buildStockAdjustmentJournalLines,
+  computeAvailablePartyCredit,
+  addDaysToIsoDate,
+  dueRecurringDates,
+  recurringOccurrenceDate,
+  computeCashClosing,
+  buildCashClosingLines,
+  formatDateDisplay,
+  parsePaymentTermsDays,
   buildVoucherJournalLines,
   computeReportPeriod,
   generateCashFlowStatement,
@@ -456,6 +465,56 @@ test('Numeric input: empty allowed, decimals kept, leading zero replaced, junk r
   assert.equal(parseNumericString('10.5'), 10.5);
 });
 
+test('Stock adjustments: gain Dr Inventory / Cr Inventory Adj; loss reverse; transfer/zero none', () => {
+  const gain = buildStockAdjustmentJournalLines({ deltaQty: 4, unitCost: 50, accounts: ACCOUNTS });
+  assert.equal(net(gain, acc('INVENTORY_MAIN').id), 200);
+  assert.equal(net(gain, acc('INVENTORY_ADJ').id), -200);
+  const loss = buildStockAdjustmentJournalLines({ deltaQty: -3, unitCost: 50, accounts: ACCOUNTS });
+  assert.equal(net(loss, acc('INVENTORY_MAIN').id), -150);
+  assert.equal(net(loss, acc('INVENTORY_ADJ').id), 150);
+  assert.equal(buildStockAdjustmentJournalLines({ deltaQty: 0, unitCost: 50, accounts: ACCOUNTS }).length, 0);
+  assert.equal(buildStockAdjustmentJournalLines({ deltaQty: 5, unitCost: 0, accounts: ACCOUNTS }).length, 0);
+});
+
+test('Shrinkage posted to the ledger: balance sheet balances, loss hits net profit once', () => {
+  // Buy 10 @ 50 into Inventory, then 2 damaged (stock 8, ledger posts the 100 loss).
+  const buy = purchase500({ paymentAccount: acc('CASH_MAIN') });
+  const loss = buildStockAdjustmentJournalLines({ deltaQty: -2, unitCost: 50, accounts: ACCOUNTS });
+  const entries = [...toEntries('v_buy2', 'purchase', buy), ...toEntries('v_adj', 'journal', loss)];
+  const product: Product = { id: 'p1', userId: 'u', name: 'W', unit: 'Pcs', purchaseRate: 50, saleRate: 80, openingStock: 0, currentStock: 8, minStock: 0 };
+  const r = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: entries, vouchers: [], products: [product], taxRates: [] });
+  assert.equal(r.trialTotalDebit, r.trialTotalCredit);
+  assert.equal(r.netProfit, -100);
+  assert.equal(r.closingStockValue, 400);
+  assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
+});
+
+test('Available advance: supplier pays 100 in advance, then bills 500 → 100 can be applied', () => {
+  const advance = buildVoucherJournalLines({
+    voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 100, paidAmount: 100,
+  });
+  const bill = purchase500({ partyAccount: supplier });
+  const entries = [...toEntries('v_adv', 'payment', advance), ...toEntries('v_bill', 'purchase', bill)];
+  const billVoucher = { id: 'v_bill', voucherType: 'purchase', partyAccountId: supplier.id, status: 'unpaid', remainingAmount: 500, grandTotal: 500, paidAmount: 0 } as Voucher;
+  assert.equal(computeAvailablePartyCredit({ party: supplier, side: 'supplier', vouchers: [billVoucher], journalEntries: entries }), 100);
+  // After applying 100 the bill shows 400 remaining → nothing left to apply.
+  const applied = { ...billVoucher, paidAmount: 100, remainingAmount: 400, status: 'partial' } as Voucher;
+  assert.equal(computeAvailablePartyCredit({ party: supplier, side: 'supplier', vouchers: [applied], journalEntries: entries }), 0);
+});
+
+test('Available credit: customer with no advance has none; opening Cr balance counts as credit', () => {
+  const sale = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer,
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 0,
+  });
+  const inv = { id: 'v_s', voucherType: 'sales', partyAccountId: customer.id, status: 'unpaid', remainingAmount: 800, grandTotal: 800, paidAmount: 0 } as Voucher;
+  const entries = toEntries('v_s', 'sales', sale);
+  assert.equal(computeAvailablePartyCredit({ party: customer, side: 'customer', vouchers: [inv], journalEntries: entries }), 0);
+  const withOpeningCredit = { ...customer, openingBalance: 150, openingType: 'Cr' as const };
+  assert.equal(computeAvailablePartyCredit({ party: withOpeningCredit, side: 'customer', vouchers: [inv], journalEntries: entries }), 150);
+});
+
 test('Report period presets (Monday weeks, Pakistan July–June FY, configurable FY)', () => {
   assert.deepEqual(computeReportPeriod('today', '2026-11-29'), { from: '2026-11-29', to: '2026-11-29' });
   assert.deepEqual(computeReportPeriod('week', '2026-11-29'), { from: '2026-11-23', to: '2026-11-29' }); // Sunday
@@ -470,3 +529,56 @@ test('Report period presets (Monday weeks, Pakistan July–June FY, configurable
 });
 
 console.log(`\nAll ${passed} Chart of Accounts & posting checks passed.`);
+
+test('Payment terms → due date', () => {
+  assert.equal(parsePaymentTermsDays('Net 30'), 30);
+  assert.equal(parsePaymentTermsDays('45 days'), 45);
+  assert.equal(parsePaymentTermsDays('Due on receipt'), 0);
+  assert.equal(parsePaymentTermsDays('COD'), 0);
+  assert.equal(parsePaymentTermsDays('monthly'), null);
+  assert.equal(parsePaymentTermsDays(''), null);
+  assert.equal(addDaysToIsoDate('2026-11-29', 30), '2026-12-29');
+  assert.equal(addDaysToIsoDate('2026-02-20', 10), '2026-03-02');
+});
+console.log(`All ${passed} checks passed (incl. payment terms).`);
+
+test('Recurring dates: month-end never drifts; only missing due dates returned', () => {
+  assert.equal(recurringOccurrenceDate('2026-01-31', 'monthly', 1), '2026-02-28');
+  assert.equal(recurringOccurrenceDate('2026-01-31', 'monthly', 2), '2026-03-31');
+  assert.equal(recurringOccurrenceDate('2024-02-29', 'yearly', 1), '2025-02-28');
+  assert.equal(recurringOccurrenceDate('2026-11-01', 'weekly', 2), '2026-11-15');
+  assert.equal(recurringOccurrenceDate('2026-11-30', 'quarterly', 1), '2027-02-28');
+  assert.deepEqual(
+    dueRecurringDates({ anchorIso: '2026-08-31', frequency: 'monthly', todayIso: '2026-11-29', existingDates: ['2026-09-30'] }),
+    ['2026-10-31']
+  );
+  assert.deepEqual(dueRecurringDates({ anchorIso: '2026-11-29', frequency: 'monthly', todayIso: '2026-11-29', existingDates: [] }), []);
+});
+console.log(`All ${passed} checks passed (incl. recurring dates).`);
+
+test('Cash closing: opening + receipts − payments = expected; over/short journal balances', () => {
+  const cash = { ...acc('CASH_MAIN'), openingBalance: 1000, openingType: 'Dr' as const };
+  const je = (id: string, date: string, debit: number, credit: number): JournalEntry => ({
+    id, userId: 'u', voucherId: id, voucherNumber: id, voucherType: 'receipt', date,
+    accountId: cash.id, accountName: 'Cash', accountCategory: 'Cash-in-hand', debit, credit,
+  });
+  const entries = [je('a', '2026-11-28', 500, 0), je('b', '2026-11-29', 300, 0), je('c', '2026-11-29', 0, 120), je('d', '2026-11-30', 999, 0)];
+  const s = computeCashClosing({ account: cash, journalEntries: entries, date: '2026-11-29' });
+  assert.deepEqual(s, { opening: 1500, receipts: 300, payments: 120, expectedClosing: 1680, entryCount: 2 });
+  const short = buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1650, accounts: ACCOUNTS });
+  assert.equal(net(short, cash.id), -30);
+  assert.equal(net(short, acc('OTHER_EXPENSES').id), 30);
+  const over = buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1700.5, accounts: ACCOUNTS });
+  assert.equal(net(over, cash.id), 20.5);
+  assert.equal(net(over, acc('OTHER_INCOME').id), -20.5);
+  assert.equal(buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1680, accounts: ACCOUNTS }).length, 0);
+});
+console.log(`All ${passed} checks passed (incl. cash closing).`);
+
+test('Date display formats (default DD-MM-YYYY)', () => {
+  assert.equal(formatDateDisplay('2026-11-29'), '29-11-2026');
+  assert.equal(formatDateDisplay('2026-11-29', 'YYYY-MM-DD'), '2026-11-29');
+  assert.equal(formatDateDisplay('2026-11-29', 'MM/DD/YYYY'), '11/29/2026');
+  assert.equal(formatDateDisplay(''), '');
+});
+console.log(`All ${passed} checks passed (incl. date formats).`);

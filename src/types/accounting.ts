@@ -814,7 +814,7 @@ export interface PaymentRecord {
   paymentMethod: PaymentMethod;
   paymentAccountId?: string;
   paymentAccountName?: string;
-  recordType?: 'payment' | 'refund' | 'advance';
+  recordType?: 'payment' | 'refund' | 'advance' | 'advance_applied';
   isReversed?: boolean;
   reference?: string;
   notes?: string;

@@ -55,7 +55,16 @@ import {
   sanitizeStr,
   todayISO,
 } from '../types/accounting';
-import { assertBalancedLines, buildCogsJournalLines, buildVoucherJournalLines } from '../lib/accountingEngine';
+import {
+  assertBalancedLines,
+  buildCogsJournalLines,
+  buildStockAdjustmentJournalLines,
+  buildVoucherJournalLines,
+  computeAvailablePartyCredit,
+  dueRecurringDates,
+  buildCashClosingLines,
+  computeCashClosing,
+} from '../lib/accountingEngine';
 import {
   findSystemAccount,
   isActiveAccount,
@@ -1717,8 +1726,13 @@ export async function recordStockMovement(
     expiryDate?: string;
     serialNumber?: string;
     notes?: string;
+    /** Chart of accounts; with postToLedger the value change is journalised. */
+    accounts?: Account[];
+    /** Actor may post journal vouchers (createInvoices/postJournals). Otherwise quantity only. */
+    postToLedger?: boolean;
+    closedThroughDate?: string;
   }
-): Promise<void> {
+): Promise<{ delta: number; ledgerPosted: boolean; voucherId: string }> {
   const {
     product,
     movementType,
@@ -1732,79 +1746,181 @@ export async function recordStockMovement(
     expiryDate,
     serialNumber,
     notes,
+    accounts = [],
+    postToLedger = false,
+    closedThroughDate,
   } = params;
+
+  if (!date || date.length !== 10) throw new Error('A valid movement date is required.');
+  if (closedThroughDate && date <= closedThroughDate) {
+    throw new Error(`Accounting period is locked through ${closedThroughDate}. Choose a later date.`);
+  }
+  if (
+    movementType !== 'count' &&
+    movementType !== 'transfer' &&
+    !(Math.abs(Number(quantity) || 0) > 0)
+  ) {
+    throw new Error('Quantity must be greater than zero.');
+  }
+
   const actorUid = getActorUid(uid);
   const mvId = generateSafeId('stk');
-  const batch = writeBatch(db);
-
-  let delta = 0;
-  let storedQty = round2(quantity);
-  if (movementType === 'in') {
-    delta = Math.abs(quantity);
-  } else if (movementType === 'out' || movementType === 'damaged') {
-    delta = -Math.abs(quantity);
-    storedQty = round2(Math.abs(quantity));
-  } else if (movementType === 'adjustment') {
-    delta = quantity;
-  } else if (movementType === 'count') {
-    const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
-    delta = round2(counted - (Number(product.currentStock) || 0));
-    storedQty = delta;
-  } else if (movementType === 'transfer') {
-    delta = 0;
-  }
-
-  const newStock = round2(product.currentStock + delta);
-
-  batch.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
-    id: mvId,
-    userId: actorUid,
-    businessId: uid,
-    productId: product.id,
-    productName: sanitizeStr(product.name, 120),
-    movementType,
-    quantity: storedQty,
-    rate: round2(Math.max(0, rate)),
-    voucherId: '',
-    voucherNumber: movementType.toUpperCase(),
-    fromLocation: sanitizeStr(fromLocation, 80),
-    toLocation: sanitizeStr(toLocation, 80),
-    batchNumber: sanitizeStr(batchNumber, 60),
-    expiryDate: sanitizeStr(expiryDate, 10),
-    serialNumber: sanitizeStr(serialNumber, 80),
-    date,
-    notes: sanitizeStr(
-      movementType === 'count' && !notes
-        ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
-        : notes,
-      300
-    ),
-    createdAt: serverTimestamp(),
-  });
-
-  batch.update(doc(db, 'businesses', uid, 'products', product.id), {
-    currentStock: newStock,
-    location: movementType === 'transfer' && toLocation ? sanitizeStr(toLocation, 80) : product.location || 'Main Warehouse',
-    updatedAt: serverTimestamp(),
-  });
-
-  const logId = generateSafeId('log');
-  batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
-    id: logId,
-    userId: actorUid,
-    businessId: uid,
-    action: `STOCK_${movementType.toUpperCase()}`,
-    entityType: 'Product',
-    entityId: product.id,
-    summary: sanitizeStr(`${movementType} ${storedQty} ${product.unit} for ${product.name}`, 300),
-    createdAt: serverTimestamp(),
-  });
+  const productRef = doc(db, 'businesses', uid, 'products', product.id);
+  const result = { delta: 0, ledgerPosted: false, voucherId: '' };
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      // Live stock — never compute from a possibly stale screen copy.
+      const snap = await tx.get(productRef);
+      if (!snap.exists()) throw new Error(`Product "${product.name}" no longer exists.`);
+      const live = snap.data() as Product;
+      const liveStock = Number(live.currentStock) || 0;
+
+      let delta = 0;
+      let storedQty = round2(quantity);
+      if (movementType === 'in') {
+        delta = Math.abs(quantity);
+      } else if (movementType === 'out' || movementType === 'damaged') {
+        delta = -Math.abs(quantity);
+        storedQty = round2(Math.abs(quantity));
+      } else if (movementType === 'adjustment') {
+        delta = Number(quantity) || 0;
+      } else if (movementType === 'count') {
+        const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
+        delta = round2(counted - liveStock);
+        storedQty = delta;
+      }
+      delta = round2(delta);
+      result.delta = delta;
+
+      // Value at cost: the entered rate, else the product's purchase rate.
+      const unitCost = Number(rate) > 0 ? Number(rate) : Number(live.purchaseRate) || 0;
+      const ledgerLines =
+        postToLedger && movementType !== 'transfer' && delta !== 0
+          ? buildStockAdjustmentJournalLines({
+              deltaQty: delta,
+              unitCost,
+              accounts,
+              narration: `${movementType.toUpperCase()} ${Math.abs(delta)} ${live.unit || ''} ${live.name}`.trim(),
+            })
+          : [];
+
+      if (ledgerLines.length > 0) {
+        // Every referenced ledger account must exist and be active right now.
+        const accSnaps = await Promise.all(
+          ledgerLines.map((l) => tx.get(doc(db, 'businesses', uid, 'accounts', l.accountId)))
+        );
+        accSnaps.forEach((s) => {
+          if (!s.exists() || !isActiveAccount(s.data() as Account)) {
+            throw new Error('Inventory ledger accounts are missing or inactive. Use "Repair Chart of Accounts" first.');
+          }
+        });
+      }
+
+      const voucherId = ledgerLines.length > 0 ? `vch_${mvId}` : '';
+      const voucherNumber =
+        ledgerLines.length > 0 ? `STK-${mvId.slice(-8).toUpperCase()}` : movementType.toUpperCase();
+      result.voucherId = voucherId;
+
+      tx.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
+        id: mvId,
+        userId: actorUid,
+        businessId: uid,
+        productId: product.id,
+        productName: sanitizeStr(live.name, 120),
+        movementType,
+        quantity: storedQty,
+        rate: round2(Math.max(0, unitCost)),
+        voucherId,
+        voucherNumber,
+        fromLocation: sanitizeStr(fromLocation, 80),
+        toLocation: sanitizeStr(toLocation, 80),
+        batchNumber: sanitizeStr(batchNumber, 60),
+        expiryDate: sanitizeStr(expiryDate, 10),
+        serialNumber: sanitizeStr(serialNumber, 80),
+        date,
+        notes: sanitizeStr(
+          movementType === 'count' && !notes
+            ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
+            : notes,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+
+      tx.update(productRef, {
+        currentStock: round2(liveStock + delta),
+        location:
+          movementType === 'transfer' && toLocation
+            ? sanitizeStr(toLocation, 80)
+            : live.location || 'Main Warehouse',
+        updatedAt: serverTimestamp(),
+      });
+
+      if (ledgerLines.length > 0) {
+        const total = ledgerLines[0].debit;
+        tx.set(doc(db, 'businesses', uid, 'vouchers', voucherId), {
+          id: voucherId,
+          userId: actorUid,
+          businessId: uid,
+          voucherType: 'journal',
+          voucherNumber,
+          date,
+          journalLines: ledgerLines,
+          grandTotal: total,
+          paidAmount: 0,
+          remainingAmount: 0,
+          status: 'posted',
+          workflowStatus: 'issued',
+          isDraft: false,
+          narration: sanitizeStr(`Stock ${movementType}: ${live.name}`, 400),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        for (const jl of ledgerLines) {
+          const jId = generateSafeId('jr');
+          tx.set(doc(db, 'businesses', uid, 'journalEntries', jId), {
+            id: jId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            voucherNumber,
+            voucherType: 'journal',
+            date,
+            accountId: jl.accountId,
+            accountName: sanitizeStr(jl.accountName, 120),
+            accountCategory: jl.accountCategory,
+            debit: round2(jl.debit),
+            credit: round2(jl.credit),
+            narration: sanitizeStr(jl.narration || '', 300),
+            createdAt: serverTimestamp(),
+          });
+        }
+        result.ledgerPosted = true;
+      }
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: `STOCK_${movementType.toUpperCase()}`,
+        entityType: 'Product',
+        entityId: product.id,
+        summary: sanitizeStr(
+          `${movementType} ${storedQty} ${live.unit} for ${live.name}${
+            ledgerLines.length ? ` (journal ${voucherNumber})` : ''
+          }`,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/stockMovements/${mvId}`);
   }
+  return result;
 }
 
 const VALID_PAYMENT_METHODS: PaymentMethod[] = [
@@ -2877,6 +2993,108 @@ export async function deleteVoucherAndReverse(
 }
 
 /**
+ * Applies a customer's / supplier's existing advance or credit to an open invoice or bill.
+ * No cash moves and no ledger entry is posted (the party ledger already nets the advance);
+ * only the document's paid/remaining/status and an `advance_applied` allocation record change.
+ */
+export async function applyPartyCreditToInvoice(
+  uid: string,
+  params: {
+    invoice: Voucher;
+    amount: number;
+    date: string;
+    accounts: Account[];
+    vouchers: Voucher[];
+    journalEntries: JournalEntry[];
+  }
+): Promise<PaymentRecord> {
+  const { invoice, date, accounts, vouchers, journalEntries } = params;
+  const amount = round2(Number(params.amount) || 0);
+  if (amount <= 0) throw new Error('Amount to apply must be greater than zero.');
+  if (invoice.voucherType !== 'sales' && invoice.voucherType !== 'purchase') {
+    throw new Error('Advances can only be applied to sales invoices or purchase bills.');
+  }
+  const party = accounts.find((a) => a.id === invoice.partyAccountId);
+  if (!party) throw new Error('This document has no customer/supplier, so there is no advance to apply.');
+
+  const available = computeAvailablePartyCredit({
+    party,
+    side: invoice.voucherType === 'sales' ? 'customer' : 'supplier',
+    vouchers,
+    journalEntries,
+  });
+  if (amount > available + 0.005) {
+    throw new Error(`Only ${available} of advance/credit is available for "${party.name}".`);
+  }
+
+  const actorUid = getActorUid(uid);
+  const paymentId = generateSafeId('pmt');
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', invoice.id);
+  let record: PaymentRecord | null = null;
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(voucherRef);
+      if (!snap.exists()) throw new Error('Document no longer exists.');
+      const live = snap.data() as Voucher;
+      if (live.status === 'draft' || live.status === 'cancelled') {
+        throw new Error('Cannot apply an advance to a Draft or Cancelled document.');
+      }
+      if (amount > round2(live.remainingAmount) + 0.005) {
+        throw new Error(`Only ${round2(live.remainingAmount)} is still outstanding on this document.`);
+      }
+      const newPaid = round2(live.paidAmount + amount);
+      const newRem = round2(Math.max(0, live.grandTotal - newPaid));
+      const newStatus: Voucher['status'] = newRem <= 0.001 ? 'paid' : 'partial';
+      tx.update(voucherRef, {
+        paidAmount: newPaid,
+        remainingAmount: newRem,
+        status: newStatus,
+        workflowStatus: newStatus === 'paid' ? 'paid' : 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      record = {
+        id: paymentId,
+        userId: actorUid,
+        voucherId: live.id,
+        linkedVoucherId: live.id,
+        voucherNumber: live.voucherNumber,
+        partyAccountId: party.id,
+        partyName: sanitizeStr(party.name, 120),
+        date,
+        amount,
+        paymentMethod: 'Other',
+        paymentAccountId: '',
+        paymentAccountName: 'Advance / credit applied',
+        recordType: 'advance_applied',
+        isReversed: false,
+        reference: '',
+        notes: sanitizeStr(`Advance applied to #${live.voucherNumber}`, 300),
+      };
+      tx.set(doc(db, 'businesses', uid, 'payments', paymentId), {
+        ...record,
+        businessId: uid,
+        createdAt: serverTimestamp(),
+      });
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: 'APPLY_ADVANCE',
+        entityType: 'Voucher',
+        entityId: live.id,
+        summary: sanitizeStr(`Applied ${amount} advance of ${party.name} to #${live.voucherNumber}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${invoice.id}`);
+  }
+  return record as unknown as PaymentRecord;
+}
+
+/**
  * Records a partial/full/advance payment directly against an invoice (sales or purchase) with balanced double-entry accounting.
  */
 export async function recordInvoicePayment(
@@ -3090,6 +3308,9 @@ export async function refundPaymentRecord(
   }
 ): Promise<void> {
   const { payment, invoice, accounts, business, reason } = params;
+  if (payment.recordType === 'advance_applied') {
+    throw new Error('An applied advance moved no cash and cannot be refunded.');
+  }
   if (payment.isReversed || payment.recordType === 'refund') {
     throw new Error('This payment has already been reversed/refunded.');
   }
@@ -4080,6 +4301,8 @@ export async function deleteWarehouse(businessId: string, warehouseId: string): 
 export async function recordExpense(
   businessId: string,
   input: {
+    /** Optional deterministic id (used by the recurring generator to stay idempotent). */
+    id?: string;
     expenseAccount: Account;
     paymentAccount: Account;
     category: string;
@@ -4098,7 +4321,7 @@ export async function recordExpense(
 ): Promise<ExpenseRecord> {
   const cleanAmt = round2(Math.max(0, Number(input.amount) || 0));
   if (cleanAmt <= 0) throw new Error('Expense amount must be greater than zero.');
-  const id = generateSafeId('exp');
+  const id = input.id && /^[A-Za-z0-9_-]{1,128}$/.test(input.id) ? input.id : generateSafeId('exp');
   const actorUid = getActorUid(businessId);
   const resolvedStatus = input.status || 'paid';
   const shouldPostLedger = resolvedStatus === 'paid';
@@ -4622,4 +4845,117 @@ export async function deleteTaxProfile(businessId: string, taxProfileId: string)
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/taxProfiles/${taxProfileId}`);
   }
+}
+
+/**
+ * Generates due occurrences of recurring expenses as PENDING expenses (no money moves until a
+ * user approves/pays them through the normal expense workflow, which then posts the ledger).
+ * Idempotent: each occurrence has a deterministic id `expr_<templateId>_<yyyymmdd>` and is
+ * skipped if it already exists, so reloads and multiple tabs never duplicate it.
+ */
+export async function generateDueRecurringExpenses(
+  businessId: string,
+  params: { expenses: ExpenseRecord[]; accounts: Account[]; todayIso?: string }
+): Promise<{ created: number; skipped: string[] }> {
+  const { expenses, accounts } = params;
+  const today = params.todayIso || todayISO();
+  const result = { created: 0, skipped: [] as string[] };
+  const templates = expenses.filter(
+    (e) =>
+      e.isRecurring &&
+      e.frequency &&
+      e.status !== 'rejected' &&
+      !(e.reference || '').startsWith('REC:')
+  );
+  for (const tpl of templates) {
+    const occurrenceDates = expenses
+      .filter((e) => e.reference === `REC:${tpl.id}`)
+      .map((e) => e.date);
+    const due = dueRecurringDates({
+      anchorIso: tpl.date,
+      frequency: tpl.frequency as string,
+      todayIso: today,
+      existingDates: occurrenceDates,
+    });
+    if (due.length === 0) continue;
+    const expenseAccount = accounts.find((a) => a.id === tpl.expenseAccountId && isActiveAccount(a));
+    const paymentAccount = accounts.find((a) => a.id === tpl.paymentAccountId && isActiveAccount(a));
+    if (!expenseAccount || !paymentAccount) {
+      result.skipped.push(`${tpl.category || tpl.expenseAccountName}: expense or payment account missing/inactive`);
+      continue;
+    }
+    for (const date of due) {
+      const id = `expr_${tpl.id}_${date.replace(/-/g, '')}`.slice(0, 128);
+      const exists = await getDoc(doc(db, 'businesses', businessId, 'expenses', id));
+      if (exists.exists()) continue;
+      await recordExpense(businessId, {
+        id,
+        expenseAccount,
+        paymentAccount,
+        category: tpl.category,
+        date,
+        amount: tpl.amount,
+        vendorName: tpl.vendorName,
+        department: tpl.department,
+        employeeName: tpl.employeeName,
+        status: 'pending',
+        isRecurring: false,
+        reference: `REC:${tpl.id}`,
+        notes: sanitizeStr(`Recurring ${tpl.frequency} expense (from ${tpl.date})`, 300),
+      });
+      result.created += 1;
+    }
+  }
+  return result;
+}
+
+/**
+ * Day-end cash closing for one cash/bank account. Compares the counted amount with the ledger's
+ * expected closing balance and posts the difference (over → Other Income, short → Other Expenses)
+ * as a journal through postVoucher, so period locks, account checks and atomicity all apply.
+ * One closing per account per day (deterministic number + idempotency key).
+ */
+export async function postCashClosing(
+  uid: string,
+  params: {
+    cashAccount: Account;
+    date: string;
+    counted: number;
+    accounts: Account[];
+    journalEntries: JournalEntry[];
+    business: BusinessProfile;
+    notes?: string;
+  }
+): Promise<{ summary: ReturnType<typeof computeCashClosing>; difference: number; voucher: Voucher | null }> {
+  const { cashAccount, date, accounts, journalEntries, business, notes } = params;
+  if (!isCashOrBankAccount(cashAccount)) throw new Error('Choose a cash or bank account to close.');
+  const counted = round2(Number(params.counted));
+  if (!Number.isFinite(counted) || counted < 0) throw new Error('Enter the counted amount (0 or more).');
+  const summary = computeCashClosing({ account: cashAccount, journalEntries, date });
+  const difference = round2(counted - summary.expectedClosing);
+  const lines = buildCashClosingLines({ cashAccount, expected: summary.expectedClosing, counted, accounts });
+  if (lines.length === 0) return { summary, difference: 0, voucher: null };
+
+  const stamp = date.replace(/-/g, '');
+  const voucher = await postVoucher(uid, {
+    voucherType: 'journal',
+    voucherNumber: `CLS-${stamp}-${cashAccount.id.slice(-6).toUpperCase()}`,
+    date,
+    manualLines: lines,
+    subtotal: 0,
+    discountAmount: 0,
+    taxAmount: 0,
+    otherCharges: 0,
+    grandTotal: Math.abs(difference),
+    paidAmount: 0,
+    narration: sanitizeStr(
+      `Cash closing ${cashAccount.name} ${date}: expected ${summary.expectedClosing}, counted ${counted}${notes ? ` — ${notes}` : ''}`,
+      400
+    ),
+    accounts,
+    products: [],
+    business,
+    idempotencyKey: `cls_${cashAccount.id}_${stamp}`,
+  });
+  return { summary, difference, voucher };
 }

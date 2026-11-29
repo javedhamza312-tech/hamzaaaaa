@@ -33,11 +33,12 @@ import {
   WarehouseRecord,
   todayISO,
 } from '../types/accounting';
-import { computeAccountBalances } from '../lib/accountingEngine';
+import { computeAccountBalances, formatDateDisplay } from '../lib/accountingEngine';
 import {
   ChartOfAccountsReport,
   ensureChartOfAccounts,
   formatDocSequenceNumber,
+  generateDueRecurringExpenses,
   generateInvoiceFromRecurringRule,
   initializeBusinessIfNeeded,
   syncUserProfile,
@@ -652,6 +653,22 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, activeBusinessId, business, accountsLoaded, canRepairChart, missingSystemAccounts.length]);
 
+  // Recurring expenses: once per business per day, create due occurrences as PENDING expenses.
+  const recurringExpenseCheckedRef = useRef<string>('');
+  useEffect(() => {
+    if (!user || !activeBusinessId || !accountsLoaded) return;
+    if (!hasMemberPermission(currentMember, 'manageExpenses', isLegacyOrDirectOwner)) return;
+    if (!expenses.some((e) => e.isRecurring && e.frequency)) return;
+    const key = `${activeBusinessId}_${todayISO()}`;
+    if (recurringExpenseCheckedRef.current === key) return;
+    recurringExpenseCheckedRef.current = key;
+    void generateDueRecurringExpenses(activeBusinessId, { expenses, accounts })
+      .then((r) => {
+        if (r.skipped.length) console.warn('[RecurringExpenses] skipped', r.skipped);
+      })
+      .catch((err) => console.error('[RecurringExpenses] failed', err));
+  }, [user, activeBusinessId, accountsLoaded, expenses, accounts, currentMember, isLegacyOrDirectOwner]);
+
   const switchBusiness = async (businessId: string) => {
     if (!user || !businessId || businessId === activeBusinessId) return;
     setErrorMsg(null);
@@ -801,4 +818,11 @@ export function useBook(): BookContextValue {
   const ctx = useContext(BookContext);
   if (!ctx) throw new Error('useBook must be used inside BookProvider');
   return ctx;
+}
+
+/** Formats an ISO date (YYYY-MM-DD) for display using the active business's date format (default DD-MM-YYYY). */
+export function useFormatDate(): (iso: string | undefined) => string {
+  const ctx = useContext(BookContext);
+  const fmt = ctx?.business?.dateFormat || 'DD-MM-YYYY';
+  return (iso) => formatDateDisplay(iso, fmt);
 }

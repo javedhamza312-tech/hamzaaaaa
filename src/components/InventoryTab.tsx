@@ -17,7 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -44,8 +44,19 @@ function daysUntilExpiry(expiryDate?: string): number | null {
 }
 
 export const InventoryTab: React.FC = () => {
-  const { activeBusinessId, can, business, products, categories, warehouses, taxRates, stockMovements, t } =
-    useBook();
+  const formatDate = useFormatDate();
+  const {
+    activeBusinessId,
+    can,
+    business,
+    accounts,
+    products,
+    categories,
+    warehouses,
+    taxRates,
+    stockMovements,
+    t,
+  } = useBook();
   const [subTab, setSubTab] = useState<InvSubTab>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
@@ -352,7 +363,7 @@ export const InventoryTab: React.FC = () => {
     if (!prod) return;
     setSavingMove(true);
     try {
-      await recordStockMovement(activeBusinessId, {
+      const res = await recordStockMovement(activeBusinessId, {
         product: prod,
         movementType: moveModalType,
         quantity: moveModalType === 'count' ? Number(movePhysicalCount) || 0 : Number(moveQty) || 0,
@@ -365,9 +376,17 @@ export const InventoryTab: React.FC = () => {
         expiryDate: moveExpiry,
         serialNumber: moveSerial,
         notes: moveNotes,
+        accounts,
+        // Journal vouchers need posting rights; without them only the quantity is recorded
+        // (reports still reconcile stock value from the product valuation).
+        postToLedger: can('postJournals') || can('createInvoices'),
+        closedThroughDate: business?.closedThroughDate,
       });
       setMoveModalType(null);
-      setBannerNotice(`Stock ${moveModalType} recorded for ${prod.name}.`);
+      setBannerNotice(
+        `Stock ${moveModalType} recorded for ${prod.name}.` +
+          (res.ledgerPosted ? ' Inventory value change posted to the ledger.' : '')
+      );
     } catch (err) {
       setBannerNotice(getFriendlyErrorMessage(err, 'Failed to record stock movement.'));
     } finally {
@@ -780,7 +799,7 @@ export const InventoryTab: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {stockMovements.map((m) => (
                       <tr key={m.id}>
-                        <td className="px-3 py-2 whitespace-nowrap">{m.date}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{formatDate(m.date)}</td>
                         <td className="px-3 py-2 font-medium text-slate-900">{m.productName}</td>
                         <td className="px-3 py-2 uppercase font-semibold text-slate-600">
                           {m.movementType.replace('_', ' ')}
@@ -1027,7 +1046,7 @@ export const InventoryTab: React.FC = () => {
                   ) : (
                     productLedgerRows.rows.map((r) => (
                       <tr key={r.id}>
-                        <td className="px-2.5 py-1.5">{r.date}</td>
+                        <td className="px-2.5 py-1.5">{formatDate(r.date)}</td>
                         <td className="px-2.5 py-1.5 uppercase font-medium">
                           {r.movementType.replace('_', ' ')}
                         </td>

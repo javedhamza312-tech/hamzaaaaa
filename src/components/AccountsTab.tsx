@@ -25,7 +25,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
+import { CashClosingPanel } from './CashClosingPanel';
 import { buildAccountLedger, formatCurrency, formatNumber, isDebitNature } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportReportExcel, exportReportPDF } from '../lib/exportUtils';
@@ -70,6 +71,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   autoOpenCreate = false,
   onAutoOpenConsumed,
 }) => {
+  const formatDate = useFormatDate();
   const {
     activeBusinessId,
     can,
@@ -84,7 +86,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     chartReport,
     repairChartOfAccounts,
   } = useBook();
-  const [viewMode, setViewMode] = useState<'coa' | 'reconcile' | 'cheques'>('coa');
+  const [viewMode, setViewMode] = useState<'coa' | 'reconcile' | 'cheques' | 'closing'>('coa');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [groupFilter, setGroupFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
@@ -591,7 +593,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     if (unpaidInvoices.length > 0) {
       lines.push(`Open Documents (${unpaidInvoices.length}):`);
       for (const v of unpaidInvoices.slice(0, 5)) {
-        lines.push(`• #${v.voucherNumber} (${v.date}): Due ${formatCurrency(v.remainingAmount, currency)}`);
+        lines.push(`• #${v.voucherNumber} (${formatDate(v.date)}): Due ${formatCurrency(v.remainingAmount, currency)}`);
       }
     }
     if (business?.phone) lines.push(`For queries call: ${business.phone}`);
@@ -665,6 +667,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             { id: 'coa', label: 'Chart of Accounts', icon: BookOpen },
             { id: 'reconcile', label: 'Bank Reconciliation', icon: CheckCircle2 },
             { id: 'cheques', label: 'Cheque Register', icon: CreditCard },
+            { id: 'closing', label: 'Cash Closing', icon: Wallet },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -1004,7 +1007,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     ) : (
                       accountLedger.rows.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
-                          <td className="px-2.5 py-1.5 whitespace-nowrap">{r.date}</td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDate(r.date)}</td>
                           <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
                             {r.voucherNumber}
                           </td>
@@ -1039,7 +1042,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <div>
                           <span className="font-semibold text-slate-800">#{v.voucherNumber}</span>
                           <span className="text-slate-500 ml-2">
-                            {v.date} · {t.vouchers[v.voucherType]}
+                            {formatDate(v.date)} · {t.vouchers[v.voucherType]}
                           </span>
                         </div>
                         <div className="font-mono-num font-semibold text-slate-900">
@@ -1179,7 +1182,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                                 className="accent-[#087C46] cursor-pointer"
                               />
                             </td>
-                            <td className="px-3 py-2 font-mono-num whitespace-nowrap">{e.date}</td>
+                            <td className="px-3 py-2 font-mono-num whitespace-nowrap">{formatDate(e.date)}</td>
                             <td className="px-3 py-2 font-mono-num font-semibold text-[#087C46]">
                               #{e.voucherNumber}
                             </td>
@@ -1208,6 +1211,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       )}
 
       {/* VIEW 3: CHEQUE REGISTER */}
+      {viewMode === 'closing' && <CashClosingPanel />}
+
       {viewMode === 'cheques' && (
         <div className="space-y-3">
           <div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2">

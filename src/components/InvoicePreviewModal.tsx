@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useFormatDate } from '../context/BookContext';
 import {
   Check,
   Copy,
@@ -76,6 +77,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   onClose,
   onReceivePayment,
 }) => {
+  const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const [logoUrl, setLogoUrl] = useState<string>(() => getBusinessLogo(uid));
   const [sigUrl, setSigUrl] = useState<string>(() => getBusinessSignature(uid));
@@ -285,7 +287,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               {activeTemplate?.invoiceTitle || 'Invoice Preview'} — #{voucher.voucherNumber}
             </h3>
             <p className="text-[11px] text-emerald-100">
-              {voucher.partyName || 'Cash Sale'} · {voucher.date}
+              {voucher.partyName || 'Cash Sale'} · {formatDate(voucher.date)}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -462,12 +464,12 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 <div className="text-right space-y-1">
                   <div>
                     <span className="text-slate-500">Date: </span>
-                    <span className="font-semibold text-slate-900">{voucher.date}</span>
+                    <span className="font-semibold text-slate-900">{formatDate(voucher.date)}</span>
                   </div>
                   {voucher.dueDate && (
                     <div>
                       <span className="text-slate-500">Due Date: </span>
-                      <span className="font-semibold text-slate-900">{voucher.dueDate}</span>
+                      <span className="font-semibold text-slate-900">{formatDate(voucher.dueDate)}</span>
                     </div>
                   )}
                   {voucher.poNumber && (
@@ -653,7 +655,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {voucherPayments.map((p) => (
                         <tr key={p.id}>
-                          <td className="px-2.5 py-1.5">{p.date}</td>
+                          <td className="px-2.5 py-1.5">{formatDate(p.date)}</td>
                           <td className="px-2 py-1.5 font-medium">
                             {p.paymentMethod}
                             {p.recordType === 'refund' && (

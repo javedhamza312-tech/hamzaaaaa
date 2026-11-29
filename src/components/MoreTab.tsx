@@ -118,7 +118,7 @@ export const MoreTab: React.FC = () => {
   const [strn, setStrn] = useState('');
   const [currency, setCurrency] = useState('PKR');
   const [language, setLanguage] = useState<LanguageCode>('en');
-  const [dateFormat, setDateFormat] = useState<'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY'>('YYYY-MM-DD');
+  const [dateFormat, setDateFormat] = useState<'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY'>('DD-MM-YYYY');
   const [numberFormatLocale, setNumberFormatLocale] = useState('en-US');
   const [exchangeRates, setExchangeRates] = useState<ExchangeRateEntry[]>([]);
   const [newFxCurrency, setNewFxCurrency] = useState('USD');
@@ -187,7 +187,7 @@ export const MoreTab: React.FC = () => {
     setStrn(business.strn || '');
     setCurrency(business.currency || 'PKR');
     setLanguage(business.language || 'en');
-    setDateFormat(business.dateFormat || 'YYYY-MM-DD');
+    setDateFormat(business.dateFormat || 'DD-MM-YYYY');
     setNumberFormatLocale(business.numberFormatLocale || 'en-US');
     setExchangeRates(business.exchangeRates || []);
     setFyStart(business.financialYearStart || '');

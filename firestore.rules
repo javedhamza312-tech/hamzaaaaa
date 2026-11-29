@@ -832,7 +832,7 @@ service cloud.firestore {
         && data.paymentMethod in ['Cash', 'Bank', 'Bank Transfer', 'Card', 'Cheque', 'Online Payment', 'Other']
         && isValidOptStr(data, 'paymentAccountId', 128)
         && isValidOptStr(data, 'paymentAccountName', 120)
-        && (!('recordType' in data) || (data.recordType in ['payment', 'refund', 'advance']))
+        && (!('recordType' in data) || (data.recordType in ['payment', 'refund', 'advance', 'advance_applied']))
         && (!('isReversed' in data) || (data.isReversed is bool))
         && isValidOptStr(data, 'reference', 100)
         && isValidOptStr(data, 'notes', 300)

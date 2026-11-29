@@ -9,7 +9,12 @@ import {
   PaymentRecord,
   Voucher,
 } from '../types/accounting';
-import { formatCurrency, numberToWords } from './accountingEngine';
+import { formatCurrency, formatDateDisplay, numberToWords } from './accountingEngine';
+
+/** Human-readable date in the business's chosen format (default DD-MM-YYYY). */
+function fdate(iso: string | undefined, business: { dateFormat?: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY' } | null | undefined): string {
+  return formatDateDisplay(iso, business?.dateFormat || 'DD-MM-YYYY');
+}
 import { getBusinessLogo, getBusinessSignature, getBusinessStamp, getSignatoryName } from './brandingStorage';
 
 export function generateQrDataUrl(text: string, sizePx = 128): string {
@@ -150,7 +155,7 @@ export function exportInvoicePDF(
     y += 4;
     doc.setFont(fontFam, 'normal');
     doc.setFontSize(7.5);
-    doc.text(`Date: ${voucher.date}   Status: ${voucher.status.toUpperCase()}`, 4, y);
+    doc.text(`Date: ${fdate(voucher.date, business)}   Status: ${voucher.status.toUpperCase()}`, 4, y);
     y += 3.5;
     doc.text(`Party: ${(voucher.partyName || 'Cash').slice(0, 32)}`, 4, y);
     y += 4;
@@ -309,14 +314,14 @@ export function exportInvoicePDF(
   doc.setFont(fontFam, 'bold');
   doc.text('Date:', 135, 43);
   doc.setFont(fontFam, 'normal');
-  doc.text(voucher.date, 196, 43, { align: 'right' });
+  doc.text(fdate(voucher.date, business), 196, 43, { align: 'right' });
 
   let metaY = 48;
   if (voucher.dueDate) {
     doc.setFont(fontFam, 'bold');
     doc.text('Due Date:', 135, metaY);
     doc.setFont(fontFam, 'normal');
-    doc.text(voucher.dueDate, 196, metaY, { align: 'right' });
+    doc.text(fdate(voucher.dueDate, business), 196, metaY, { align: 'right' });
     metaY += 5;
   }
   if (voucher.poNumber) {
@@ -475,7 +480,7 @@ export function exportInvoicePDF(
       startY: afterTotalsY,
       head: [['Payment Date', 'Method', 'Account', 'Reference', 'Amount']],
       body: relevantPayments.map((p) => [
-        p.date,
+        fdate(p.date, business),
         `${p.paymentMethod}${p.recordType === 'refund' ? ' (Refund)' : ''}`,
         p.paymentAccountName || '-',
         p.reference || '-',
@@ -670,7 +675,7 @@ export function exportPaymentReceiptPDF(
   autoTable(doc, {
     startY: 38,
     body: [
-      ['Payment Date', payment.date],
+      ['Payment Date', fdate(payment.date, business)],
       ['Customer / Party', payment.partyName || invoice?.partyName || 'General'],
       ['Invoice Number', `#${payment.voucherNumber}`],
       ['Payment Method', payment.paymentMethod],
@@ -697,7 +702,7 @@ export function buildWhatsAppInvoiceText(
   const lines: string[] = [];
   lines.push(`*${business?.businessName || 'HISABPRO'}*`);
   lines.push(`*${resolveVoucherTitle(voucher)} #${voucher.voucherNumber}*`);
-  lines.push(`Date: ${voucher.date}${voucher.dueDate ? ` | Due: ${voucher.dueDate}` : ''}`);
+  lines.push(`Date: ${fdate(voucher.date, business)}${voucher.dueDate ? ` | Due: ${fdate(voucher.dueDate, business)}` : ''}`);
   lines.push(`Party: ${voucher.partyName || 'Cash Sale'}`);
   if (voucher.items && voucher.items.length > 0) {
     lines.push('');
