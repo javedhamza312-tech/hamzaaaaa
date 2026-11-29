@@ -1594,3 +1594,46 @@ export function generateFinancialReports(params: {
     taxSummary,
   };
 }
+
+export type ReportPeriodPreset = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'fy' | 'last_fy' | 'all';
+
+/**
+ * Date range for report presets. Weeks start on Monday. The financial year follows the
+ * business's configured start (ISO date; only month/day are used), defaulting to Pakistan's
+ * July–June year.
+ */
+export function computeReportPeriod(
+  preset: ReportPeriodPreset,
+  todayIso: string,
+  financialYearStart?: string
+): { from: string; to: string } {
+  if (preset === 'all') return { from: '', to: '' };
+  const [y, m, d] = todayIso.slice(0, 10).split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const iso = (dt: Date) => `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  const today = new Date(Date.UTC(y, m - 1, d));
+  if (preset === 'today') return { from: iso(today), to: iso(today) };
+  if (preset === 'week') {
+    const dow = (today.getUTCDay() + 6) % 7; // Monday = 0
+    const start = new Date(today.getTime() - dow * 86400000);
+    return { from: iso(start), to: iso(new Date(start.getTime() + 6 * 86400000)) };
+  }
+  if (preset === 'month') {
+    return { from: `${y}-${pad(m)}-01`, to: iso(new Date(Date.UTC(y, m, 0))) };
+  }
+  if (preset === 'quarter') {
+    const qStart = Math.floor((m - 1) / 3) * 3; // 0-based month
+    return { from: `${y}-${pad(qStart + 1)}-01`, to: iso(new Date(Date.UTC(y, qStart + 3, 0))) };
+  }
+  if (preset === 'year') return { from: `${y}-01-01`, to: `${y}-12-31` };
+
+  const fyMatch = /^\d{4}-(\d{2})-(\d{2})$/.exec((financialYearStart || '').trim());
+  const fyMonth = fyMatch ? Number(fyMatch[1]) : 7;
+  const fyDay = fyMatch ? Number(fyMatch[2]) : 1;
+  const thisYearStart = Date.UTC(y, fyMonth - 1, fyDay);
+  let startYear = today.getTime() >= thisYearStart ? y : y - 1;
+  if (preset === 'last_fy') startYear -= 1;
+  const start = new Date(Date.UTC(startYear, fyMonth - 1, fyDay));
+  const end = new Date(Date.UTC(startYear + 1, fyMonth - 1, fyDay) - 86400000);
+  return { from: iso(start), to: iso(end) };
+}
