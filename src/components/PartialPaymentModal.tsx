@@ -9,10 +9,11 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { computeAvailablePartyCredit, formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { useBook } from '../context/BookContext';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportPaymentReceiptPDF } from '../lib/exportUtils';
-import { recordInvoicePayment, refundPaymentRecord } from '../services/firestoreService';
+import { applyPartyCreditToInvoice, recordInvoicePayment, refundPaymentRecord } from '../services/firestoreService';
 import {
   Account,
   BusinessProfile,
@@ -86,6 +87,41 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     } else if (method !== 'Other') {
       const bankAcc = cashBankAccounts.find((a) => a.category === 'Bank Accounts');
       if (bankAcc) setPaymentAccountId(bankAcc.id);
+    }
+  };
+
+  const { vouchers, journalEntries } = useBook();
+  const [applyingCredit, setApplyingCredit] = useState(false);
+  const partyAccount = useMemo(
+    () => accounts.find((a) => a.id === invoice.partyAccountId) || null,
+    [accounts, invoice.partyAccountId]
+  );
+  const availableCredit = useMemo(
+    () =>
+      partyAccount && (invoice.voucherType === 'sales' || invoice.voucherType === 'purchase')
+        ? computeAvailablePartyCredit({
+            party: partyAccount,
+            side: isSalesSide ? 'customer' : 'supplier',
+            vouchers,
+            journalEntries,
+          })
+        : 0,
+    [partyAccount, invoice.voucherType, isSalesSide, vouchers, journalEntries]
+  );
+
+  const handleApplyCredit = async () => {
+    if (!uid) return;
+    setError(null);
+    setSuccessMsg(null);
+    const amt = round2(Math.min(availableCredit, invoice.remainingAmount));
+    setApplyingCredit(true);
+    try {
+      await applyPartyCreditToInvoice(uid, { invoice, amount: amt, date, accounts, vouchers, journalEntries });
+      setSuccessMsg(`Applied ${formatCurrency(amt, currency)} of existing advance/credit.`);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, 'Failed to apply advance.'));
+    } finally {
+      setApplyingCredit(false);
     }
   };
 
@@ -217,6 +253,27 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Apply an existing advance / credit (no cash moves) */}
+          {availableCredit > 0.004 && invoice.remainingAmount > 0.004 && (
+            <div className="border border-blue-200 bg-blue-50 rounded p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-blue-900">
+                {invoice.partyName} has{' '}
+                <span className="font-bold font-mono-num">{formatCurrency(availableCredit, currency)}</span>{' '}
+                {isSalesSide ? 'customer credit / advance' : 'supplier advance'} available.
+              </span>
+              <button
+                type="button"
+                disabled={applyingCredit}
+                onClick={() => void handleApplyCredit()}
+                className="px-3 py-1.5 bg-blue-700 text-white rounded font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {applyingCredit
+                  ? 'Applying…'
+                  : `Apply ${formatCurrency(Math.min(availableCredit, invoice.remainingAmount), currency)}`}
+              </button>
+            </div>
+          )}
 
           {/* New Payment Form */}
           <form onSubmit={handleRecordPayment} className="space-y-3 border border-slate-200 rounded p-3">
@@ -387,6 +444,11 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                               REFUND
                             </span>
                           )}
+                          {p.recordType === 'advance_applied' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-bold">
+                              ADVANCE APPLIED
+                            </span>
+                          )}
                           {p.recordType === 'advance' && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px] font-bold">
                               ADVANCE
@@ -421,7 +483,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                         >
                           <FileDown className="w-3.5 h-3.5" />
                         </button>
-                        {!p.isReversed && p.recordType !== 'refund' && (
+                        {!p.isReversed && p.recordType !== 'refund' && p.recordType !== 'advance_applied' && (
                           <button
                             type="button"
                             onClick={() => setRefundingId(refundingId === p.id ? null : p.id)}

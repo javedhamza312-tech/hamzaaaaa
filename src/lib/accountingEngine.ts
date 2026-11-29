@@ -1664,3 +1664,32 @@ export function buildStockAdjustmentJournalLines(params: {
     { accountId: cr.id, accountName: cr.name, accountCategory: cr.category, debit: 0, credit: value, narration: narration || (gain ? 'Stock increase at cost' : 'Stock decrease at cost') },
   ]);
 }
+
+/**
+ * Unallocated advance / credit a customer or supplier holds, derived from posted data only:
+ *   available = (sum of their open invoice/bill balances) − (what the ledger says they owe / we owe)
+ * e.g. a supplier paid 100 in advance and later billed 500: open bills 500, ledger payable 400
+ * → 100 available to apply. Unlinked credit/debit notes surface here the same way.
+ */
+export function computeAvailablePartyCredit(params: {
+  party: Pick<Account, 'id' | 'openingBalance' | 'openingType'>;
+  side: 'customer' | 'supplier';
+  vouchers: Voucher[];
+  journalEntries: JournalEntry[];
+}): number {
+  const { party, side, vouchers, journalEntries } = params;
+  let signedMinor = party.openingType === 'Dr' ? toMinor(party.openingBalance || 0) : -toMinor(party.openingBalance || 0);
+  for (const e of journalEntries) {
+    if (e.accountId !== party.id) continue;
+    signedMinor += toMinor(e.debit || 0) - toMinor(e.credit || 0);
+  }
+  const owedMinor = side === 'customer' ? signedMinor : -signedMinor;
+  const docType = side === 'customer' ? 'sales' : 'purchase';
+  let openMinor = 0;
+  for (const v of vouchers) {
+    if (v.partyAccountId !== party.id || v.voucherType !== docType) continue;
+    if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
+    openMinor += toMinor(Math.max(0, Number(v.remainingAmount) || 0));
+  }
+  return fromMinor(Math.max(0, openMinor - owedMinor));
+}

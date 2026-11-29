@@ -60,6 +60,7 @@ import {
   buildCogsJournalLines,
   buildStockAdjustmentJournalLines,
   buildVoucherJournalLines,
+  computeAvailablePartyCredit,
 } from '../lib/accountingEngine';
 import {
   findSystemAccount,
@@ -2989,6 +2990,108 @@ export async function deleteVoucherAndReverse(
 }
 
 /**
+ * Applies a customer's / supplier's existing advance or credit to an open invoice or bill.
+ * No cash moves and no ledger entry is posted (the party ledger already nets the advance);
+ * only the document's paid/remaining/status and an `advance_applied` allocation record change.
+ */
+export async function applyPartyCreditToInvoice(
+  uid: string,
+  params: {
+    invoice: Voucher;
+    amount: number;
+    date: string;
+    accounts: Account[];
+    vouchers: Voucher[];
+    journalEntries: JournalEntry[];
+  }
+): Promise<PaymentRecord> {
+  const { invoice, date, accounts, vouchers, journalEntries } = params;
+  const amount = round2(Number(params.amount) || 0);
+  if (amount <= 0) throw new Error('Amount to apply must be greater than zero.');
+  if (invoice.voucherType !== 'sales' && invoice.voucherType !== 'purchase') {
+    throw new Error('Advances can only be applied to sales invoices or purchase bills.');
+  }
+  const party = accounts.find((a) => a.id === invoice.partyAccountId);
+  if (!party) throw new Error('This document has no customer/supplier, so there is no advance to apply.');
+
+  const available = computeAvailablePartyCredit({
+    party,
+    side: invoice.voucherType === 'sales' ? 'customer' : 'supplier',
+    vouchers,
+    journalEntries,
+  });
+  if (amount > available + 0.005) {
+    throw new Error(`Only ${available} of advance/credit is available for "${party.name}".`);
+  }
+
+  const actorUid = getActorUid(uid);
+  const paymentId = generateSafeId('pmt');
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', invoice.id);
+  let record: PaymentRecord | null = null;
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(voucherRef);
+      if (!snap.exists()) throw new Error('Document no longer exists.');
+      const live = snap.data() as Voucher;
+      if (live.status === 'draft' || live.status === 'cancelled') {
+        throw new Error('Cannot apply an advance to a Draft or Cancelled document.');
+      }
+      if (amount > round2(live.remainingAmount) + 0.005) {
+        throw new Error(`Only ${round2(live.remainingAmount)} is still outstanding on this document.`);
+      }
+      const newPaid = round2(live.paidAmount + amount);
+      const newRem = round2(Math.max(0, live.grandTotal - newPaid));
+      const newStatus: Voucher['status'] = newRem <= 0.001 ? 'paid' : 'partial';
+      tx.update(voucherRef, {
+        paidAmount: newPaid,
+        remainingAmount: newRem,
+        status: newStatus,
+        workflowStatus: newStatus === 'paid' ? 'paid' : 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      record = {
+        id: paymentId,
+        userId: actorUid,
+        voucherId: live.id,
+        linkedVoucherId: live.id,
+        voucherNumber: live.voucherNumber,
+        partyAccountId: party.id,
+        partyName: sanitizeStr(party.name, 120),
+        date,
+        amount,
+        paymentMethod: 'Other',
+        paymentAccountId: '',
+        paymentAccountName: 'Advance / credit applied',
+        recordType: 'advance_applied',
+        isReversed: false,
+        reference: '',
+        notes: sanitizeStr(`Advance applied to #${live.voucherNumber}`, 300),
+      };
+      tx.set(doc(db, 'businesses', uid, 'payments', paymentId), {
+        ...record,
+        businessId: uid,
+        createdAt: serverTimestamp(),
+      });
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: 'APPLY_ADVANCE',
+        entityType: 'Voucher',
+        entityId: live.id,
+        summary: sanitizeStr(`Applied ${amount} advance of ${party.name} to #${live.voucherNumber}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${invoice.id}`);
+  }
+  return record as unknown as PaymentRecord;
+}
+
+/**
  * Records a partial/full/advance payment directly against an invoice (sales or purchase) with balanced double-entry accounting.
  */
 export async function recordInvoicePayment(
@@ -3202,6 +3305,9 @@ export async function refundPaymentRecord(
   }
 ): Promise<void> {
   const { payment, invoice, accounts, business, reason } = params;
+  if (payment.recordType === 'advance_applied') {
+    throw new Error('An applied advance moved no cash and cannot be refunded.');
+  }
   if (payment.isReversed || payment.recordType === 'refund') {
     throw new Error('This payment has already been reversed/refunded.');
   }

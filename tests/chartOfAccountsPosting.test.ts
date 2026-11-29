@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   buildCogsJournalLines,
   buildStockAdjustmentJournalLines,
+  computeAvailablePartyCredit,
   buildVoucherJournalLines,
   computeReportPeriod,
   generateCashFlowStatement,
@@ -479,6 +480,32 @@ test('Shrinkage posted to the ledger: balance sheet balances, loss hits net prof
   assert.equal(r.netProfit, -100);
   assert.equal(r.closingStockValue, 400);
   assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
+});
+
+test('Available advance: supplier pays 100 in advance, then bills 500 → 100 can be applied', () => {
+  const advance = buildVoucherJournalLines({
+    voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 0, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 100, paidAmount: 100,
+  });
+  const bill = purchase500({ partyAccount: supplier });
+  const entries = [...toEntries('v_adv', 'payment', advance), ...toEntries('v_bill', 'purchase', bill)];
+  const billVoucher = { id: 'v_bill', voucherType: 'purchase', partyAccountId: supplier.id, status: 'unpaid', remainingAmount: 500, grandTotal: 500, paidAmount: 0 } as Voucher;
+  assert.equal(computeAvailablePartyCredit({ party: supplier, side: 'supplier', vouchers: [billVoucher], journalEntries: entries }), 100);
+  // After applying 100 the bill shows 400 remaining → nothing left to apply.
+  const applied = { ...billVoucher, paidAmount: 100, remainingAmount: 400, status: 'partial' } as Voucher;
+  assert.equal(computeAvailablePartyCredit({ party: supplier, side: 'supplier', vouchers: [applied], journalEntries: entries }), 0);
+});
+
+test('Available credit: customer with no advance has none; opening Cr balance counts as credit', () => {
+  const sale = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer,
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 0,
+  });
+  const inv = { id: 'v_s', voucherType: 'sales', partyAccountId: customer.id, status: 'unpaid', remainingAmount: 800, grandTotal: 800, paidAmount: 0 } as Voucher;
+  const entries = toEntries('v_s', 'sales', sale);
+  assert.equal(computeAvailablePartyCredit({ party: customer, side: 'customer', vouchers: [inv], journalEntries: entries }), 0);
+  const withOpeningCredit = { ...customer, openingBalance: 150, openingType: 'Cr' as const };
+  assert.equal(computeAvailablePartyCredit({ party: withOpeningCredit, side: 'customer', vouchers: [inv], journalEntries: entries }), 150);
 });
 
 test('Report period presets (Monday weeks, Pakistan July–June FY, configurable FY)', () => {
