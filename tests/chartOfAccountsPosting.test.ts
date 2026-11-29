@@ -13,6 +13,8 @@ import {
   addDaysToIsoDate,
   dueRecurringDates,
   recurringOccurrenceDate,
+  computeCashClosing,
+  buildCashClosingLines,
   parsePaymentTermsDays,
   buildVoucherJournalLines,
   computeReportPeriod,
@@ -552,3 +554,22 @@ test('Recurring dates: month-end never drifts; only missing due dates returned',
   assert.deepEqual(dueRecurringDates({ anchorIso: '2026-11-29', frequency: 'monthly', todayIso: '2026-11-29', existingDates: [] }), []);
 });
 console.log(`All ${passed} checks passed (incl. recurring dates).`);
+
+test('Cash closing: opening + receipts − payments = expected; over/short journal balances', () => {
+  const cash = { ...acc('CASH_MAIN'), openingBalance: 1000, openingType: 'Dr' as const };
+  const je = (id: string, date: string, debit: number, credit: number): JournalEntry => ({
+    id, userId: 'u', voucherId: id, voucherNumber: id, voucherType: 'receipt', date,
+    accountId: cash.id, accountName: 'Cash', accountCategory: 'Cash-in-hand', debit, credit,
+  });
+  const entries = [je('a', '2026-11-28', 500, 0), je('b', '2026-11-29', 300, 0), je('c', '2026-11-29', 0, 120), je('d', '2026-11-30', 999, 0)];
+  const s = computeCashClosing({ account: cash, journalEntries: entries, date: '2026-11-29' });
+  assert.deepEqual(s, { opening: 1500, receipts: 300, payments: 120, expectedClosing: 1680, entryCount: 2 });
+  const short = buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1650, accounts: ACCOUNTS });
+  assert.equal(net(short, cash.id), -30);
+  assert.equal(net(short, acc('OTHER_EXPENSES').id), 30);
+  const over = buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1700.5, accounts: ACCOUNTS });
+  assert.equal(net(over, cash.id), 20.5);
+  assert.equal(net(over, acc('OTHER_INCOME').id), -20.5);
+  assert.equal(buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1680, accounts: ACCOUNTS }).length, 0);
+});
+console.log(`All ${passed} checks passed (incl. cash closing).`);

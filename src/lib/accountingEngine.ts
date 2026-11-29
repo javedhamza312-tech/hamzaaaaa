@@ -1755,3 +1755,73 @@ export function dueRecurringDates(params: {
   }
   return due;
 }
+
+export interface CashClosingSummary {
+  opening: number;
+  receipts: number;
+  payments: number;
+  expectedClosing: number;
+  entryCount: number;
+}
+
+/** Day summary for one cash/bank account from posted ledger lines (signed, Dr positive). */
+export function computeCashClosing(params: {
+  account: Pick<Account, 'id' | 'openingBalance' | 'openingType'>;
+  journalEntries: JournalEntry[];
+  date: string;
+}): CashClosingSummary {
+  const { account, journalEntries, date } = params;
+  let openingMinor = account.openingType === 'Dr' ? toMinor(account.openingBalance || 0) : -toMinor(account.openingBalance || 0);
+  let inMinor = 0;
+  let outMinor = 0;
+  let entryCount = 0;
+  for (const e of journalEntries) {
+    if (e.accountId !== account.id) continue;
+    const dr = toMinor(e.debit || 0);
+    const cr = toMinor(e.credit || 0);
+    if (e.date < date) openingMinor += dr - cr;
+    else if (e.date === date) {
+      inMinor += dr;
+      outMinor += cr;
+      entryCount += 1;
+    }
+  }
+  return {
+    opening: fromMinor(openingMinor),
+    receipts: fromMinor(inMinor),
+    payments: fromMinor(outMinor),
+    expectedClosing: fromMinor(openingMinor + inMinor - outMinor),
+    entryCount,
+  };
+}
+
+/** Journal for a counted-cash difference: over → Cr Other Income; short → Dr Other Expenses. */
+export function buildCashClosingLines(params: {
+  cashAccount: Account;
+  expected: number;
+  counted: number;
+  accounts: Account[];
+}): JournalLineInput[] {
+  const { cashAccount, expected, counted, accounts } = params;
+  const diffMinor = toMinor(counted) - toMinor(expected);
+  if (diffMinor === 0) return [];
+  const amount = fromMinor(Math.abs(diffMinor));
+  const counter = diffMinor > 0 ? requireSystemAccount(accounts, 'OTHER_INCOME') : requireSystemAccount(accounts, 'OTHER_EXPENSES');
+  const cashLine = {
+    accountId: cashAccount.id,
+    accountName: cashAccount.name,
+    accountCategory: cashAccount.category,
+    debit: diffMinor > 0 ? amount : 0,
+    credit: diffMinor > 0 ? 0 : amount,
+    narration: diffMinor > 0 ? 'Cash over at day-end count' : 'Cash short at day-end count',
+  };
+  const counterLine = {
+    accountId: counter.id,
+    accountName: counter.name,
+    accountCategory: counter.category,
+    debit: diffMinor > 0 ? 0 : amount,
+    credit: diffMinor > 0 ? amount : 0,
+    narration: cashLine.narration,
+  };
+  return assertBalancedLines([cashLine, counterLine]);
+}

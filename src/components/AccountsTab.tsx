@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBook } from '../context/BookContext';
+import { CashClosingPanel } from './CashClosingPanel';
 import { buildAccountLedger, formatCurrency, formatNumber, isDebitNature } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportReportExcel, exportReportPDF } from '../lib/exportUtils';
@@ -84,7 +85,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     chartReport,
     repairChartOfAccounts,
   } = useBook();
-  const [viewMode, setViewMode] = useState<'coa' | 'reconcile' | 'cheques'>('coa');
+  const [viewMode, setViewMode] = useState<'coa' | 'reconcile' | 'cheques' | 'closing'>('coa');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [groupFilter, setGroupFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
@@ -665,6 +666,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             { id: 'coa', label: 'Chart of Accounts', icon: BookOpen },
             { id: 'reconcile', label: 'Bank Reconciliation', icon: CheckCircle2 },
             { id: 'cheques', label: 'Cheque Register', icon: CreditCard },
+            { id: 'closing', label: 'Cash Closing', icon: Wallet },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -1208,6 +1210,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       )}
 
       {/* VIEW 3: CHEQUE REGISTER */}
+      {viewMode === 'closing' && <CashClosingPanel />}
+
       {viewMode === 'cheques' && (
         <div className="space-y-3">
           <div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2">

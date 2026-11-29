@@ -62,6 +62,8 @@ import {
   buildVoucherJournalLines,
   computeAvailablePartyCredit,
   dueRecurringDates,
+  buildCashClosingLines,
+  computeCashClosing,
 } from '../lib/accountingEngine';
 import {
   findSystemAccount,
@@ -4905,4 +4907,55 @@ export async function generateDueRecurringExpenses(
     }
   }
   return result;
+}
+
+/**
+ * Day-end cash closing for one cash/bank account. Compares the counted amount with the ledger's
+ * expected closing balance and posts the difference (over → Other Income, short → Other Expenses)
+ * as a journal through postVoucher, so period locks, account checks and atomicity all apply.
+ * One closing per account per day (deterministic number + idempotency key).
+ */
+export async function postCashClosing(
+  uid: string,
+  params: {
+    cashAccount: Account;
+    date: string;
+    counted: number;
+    accounts: Account[];
+    journalEntries: JournalEntry[];
+    business: BusinessProfile;
+    notes?: string;
+  }
+): Promise<{ summary: ReturnType<typeof computeCashClosing>; difference: number; voucher: Voucher | null }> {
+  const { cashAccount, date, accounts, journalEntries, business, notes } = params;
+  if (!isCashOrBankAccount(cashAccount)) throw new Error('Choose a cash or bank account to close.');
+  const counted = round2(Number(params.counted));
+  if (!Number.isFinite(counted) || counted < 0) throw new Error('Enter the counted amount (0 or more).');
+  const summary = computeCashClosing({ account: cashAccount, journalEntries, date });
+  const difference = round2(counted - summary.expectedClosing);
+  const lines = buildCashClosingLines({ cashAccount, expected: summary.expectedClosing, counted, accounts });
+  if (lines.length === 0) return { summary, difference: 0, voucher: null };
+
+  const stamp = date.replace(/-/g, '');
+  const voucher = await postVoucher(uid, {
+    voucherType: 'journal',
+    voucherNumber: `CLS-${stamp}-${cashAccount.id.slice(-6).toUpperCase()}`,
+    date,
+    manualLines: lines,
+    subtotal: 0,
+    discountAmount: 0,
+    taxAmount: 0,
+    otherCharges: 0,
+    grandTotal: Math.abs(difference),
+    paidAmount: 0,
+    narration: sanitizeStr(
+      `Cash closing ${cashAccount.name} ${date}: expected ${summary.expectedClosing}, counted ${counted}${notes ? ` — ${notes}` : ''}`,
+      400
+    ),
+    accounts,
+    products: [],
+    business,
+    idempotencyKey: `cls_${cashAccount.id}_${stamp}`,
+  });
+  return { summary, difference, voucher };
 }
