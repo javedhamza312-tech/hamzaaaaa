@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
@@ -131,6 +131,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   onOpenReceipt,
   t,
 }) => {
+  const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
 
@@ -1368,7 +1369,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     <option value="">-- On Account (No Specific Invoice) --</option>
                     {unpaidLinkedVouchers.map((uv) => (
                       <option key={uv.id} value={uv.id}>
-                        #{uv.voucherNumber} ({uv.date}) — Due: {formatCurrency(uv.remainingAmount, currency)}
+                        #{uv.voucherNumber} ({formatDate(uv.date)}) — Due: {formatCurrency(uv.remainingAmount, currency)}
                       </option>
                     ))}
                   </select>

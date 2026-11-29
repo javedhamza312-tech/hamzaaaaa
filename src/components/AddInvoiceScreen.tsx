@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFormatDate } from '../context/BookContext';
 import {
   AlertTriangle,
   Banknote,
@@ -122,6 +123,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   onClose,
   onOpenReceipt,
 }) => {
+  const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
   const seedDoc = editDraft || duplicateFrom || convertedFromDoc;
@@ -2279,7 +2281,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         <div>
                           <div className="font-semibold text-slate-900">#{inv.voucherNumber}</div>
                           <div className="text-[11px] text-slate-500">
-                            {inv.date} · Due: {inv.dueDate || inv.date}
+                            {formatDate(inv.date)} · Due: {formatDate(inv.dueDate || inv.date)}
                           </div>
                         </div>
                         <div className="text-right font-mono-num">
@@ -2311,7 +2313,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             #{inv.voucherNumber} ({inv.voucherType.replace('_', ' ')})
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {inv.date} · {inv.status}
+                            {formatDate(inv.date)} · {inv.status}
                           </div>
                         </div>
                         <div className="text-right font-mono-num font-bold text-slate-800">
@@ -2338,7 +2340,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             {pmt.paymentMethod} · #{pmt.voucherNumber}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {pmt.date} · {pmt.paymentAccountName || ''}
+                            {formatDate(pmt.date)} · {pmt.paymentAccountName || ''}
                             {pmt.reference ? ` · Ref: ${pmt.reference}` : ''}
                           </div>
                         </div>

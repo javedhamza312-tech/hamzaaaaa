@@ -17,5 +17,5 @@ Status: FIXED (merged) · FIXED (pending merge) · OPEN.
 | B11 | Low | Inviting a **Viewer** through the Cloud Function failed | `VALID_ROLES` in `functions/src/index.ts` omitted `Viewer` | Added Viewer (and Manager); **functions must be redeployed** | FIXED (this branch) |
 | B12 | Low | New businesses defaulted to USD | Hard-coded default in `createNewBusiness` | Default PKR | FIXED (this branch) |
 | B13 | Medium | Stock in/out/adjustments do not post to the ledger | `recordStockMovement` wrote no journal entry and computed stock from a stale screen copy | Transaction re-reads live stock; posts Inventory ↔ Inventory Adjustment at cost when the user can post journals | FIXED (feat/inventory-ledger-and-modules) |
-| B14 | Low | Date format setting (DD-MM-YYYY) not applied | `formatDateDisplay` never used | — | OPEN |
+| B14 | Low | Date format setting (DD-MM-YYYY) not applied | `formatDateDisplay` never used | `useFormatDate()` hook + export formatting; default DD-MM-YYYY | FIXED (feat/inventory-ledger-and-modules) |
 | B15 | Low | Delivery challan does not move stock | Not implemented | — | OPEN |

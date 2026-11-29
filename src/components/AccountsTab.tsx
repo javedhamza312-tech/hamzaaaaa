@@ -25,7 +25,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { CashClosingPanel } from './CashClosingPanel';
 import { buildAccountLedger, formatCurrency, formatNumber, isDebitNature } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -71,6 +71,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   autoOpenCreate = false,
   onAutoOpenConsumed,
 }) => {
+  const formatDate = useFormatDate();
   const {
     activeBusinessId,
     can,
@@ -592,7 +593,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     if (unpaidInvoices.length > 0) {
       lines.push(`Open Documents (${unpaidInvoices.length}):`);
       for (const v of unpaidInvoices.slice(0, 5)) {
-        lines.push(`• #${v.voucherNumber} (${v.date}): Due ${formatCurrency(v.remainingAmount, currency)}`);
+        lines.push(`• #${v.voucherNumber} (${formatDate(v.date)}): Due ${formatCurrency(v.remainingAmount, currency)}`);
       }
     }
     if (business?.phone) lines.push(`For queries call: ${business.phone}`);
@@ -1006,7 +1007,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     ) : (
                       accountLedger.rows.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
-                          <td className="px-2.5 py-1.5 whitespace-nowrap">{r.date}</td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDate(r.date)}</td>
                           <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
                             {r.voucherNumber}
                           </td>
@@ -1041,7 +1042,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <div>
                           <span className="font-semibold text-slate-800">#{v.voucherNumber}</span>
                           <span className="text-slate-500 ml-2">
-                            {v.date} · {t.vouchers[v.voucherType]}
+                            {formatDate(v.date)} · {t.vouchers[v.voucherType]}
                           </span>
                         </div>
                         <div className="font-mono-num font-semibold text-slate-900">
@@ -1181,7 +1182,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                                 className="accent-[#087C46] cursor-pointer"
                               />
                             </td>
-                            <td className="px-3 py-2 font-mono-num whitespace-nowrap">{e.date}</td>
+                            <td className="px-3 py-2 font-mono-num whitespace-nowrap">{formatDate(e.date)}</td>
                             <td className="px-3 py-2 font-mono-num font-semibold text-[#087C46]">
                               #{e.voucherNumber}
                             </td>

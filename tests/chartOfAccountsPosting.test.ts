@@ -15,6 +15,7 @@ import {
   recurringOccurrenceDate,
   computeCashClosing,
   buildCashClosingLines,
+  formatDateDisplay,
   parsePaymentTermsDays,
   buildVoucherJournalLines,
   computeReportPeriod,
@@ -573,3 +574,11 @@ test('Cash closing: opening + receipts − payments = expected; over/short journ
   assert.equal(buildCashClosingLines({ cashAccount: cash, expected: 1680, counted: 1680, accounts: ACCOUNTS }).length, 0);
 });
 console.log(`All ${passed} checks passed (incl. cash closing).`);
+
+test('Date display formats (default DD-MM-YYYY)', () => {
+  assert.equal(formatDateDisplay('2026-11-29'), '29-11-2026');
+  assert.equal(formatDateDisplay('2026-11-29', 'YYYY-MM-DD'), '2026-11-29');
+  assert.equal(formatDateDisplay('2026-11-29', 'MM/DD/YYYY'), '11/29/2026');
+  assert.equal(formatDateDisplay(''), '');
+});
+console.log(`All ${passed} checks passed (incl. date formats).`);

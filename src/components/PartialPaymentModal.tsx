@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeAvailablePartyCredit, formatCurrency, formatNumber } from '../lib/accountingEngine';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportPaymentReceiptPDF } from '../lib/exportUtils';
 import { applyPartyCreditToInvoice, recordInvoicePayment, refundPaymentRecord } from '../services/firestoreService';
@@ -43,6 +43,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
   payments,
   onClose,
 }) => {
+  const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const isSalesSide = invoice.voucherType === 'sales';
 
@@ -203,7 +204,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               {isSalesSide ? 'Receive Invoice Payment' : 'Pay Supplier Bill'} — #{invoice.voucherNumber}
             </h3>
             <p className="text-[11px] text-emerald-100">
-              {invoice.partyName || 'Cash'} · Date: {invoice.date}
+              {invoice.partyName || 'Cash'} · Date: {formatDate(invoice.date)}
             </p>
           </div>
           <button
@@ -461,7 +462,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {p.date} · {p.paymentAccountName || 'Cash-in-Hand'}
+                          {formatDate(p.date)} · {p.paymentAccountName || 'Cash-in-Hand'}
                           {p.reference ? ` · Ref: ${p.reference}` : ''}
                         </div>
                       </div>

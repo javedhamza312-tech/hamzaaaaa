@@ -22,7 +22,7 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { compressImageFileToDataUrl, setBusinessLogo } from '../lib/brandingStorage';
 import { formatCurrency } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -99,6 +99,7 @@ const COUNTRIES = [
 export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
   initialSection = 'businesses',
 }) => {
+  const formatDate = useFormatDate();
   const {
     user,
     userProfile,
@@ -1416,7 +1417,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                             </div>
                             <div className="text-slate-500 mt-0.5">
                               {ex.voucherNumber ? `#${ex.voucherNumber} · ` : ''}
-                              {ex.date} · Via {ex.paymentAccountName}
+                              {formatDate(ex.date)} · Via {ex.paymentAccountName}
                               {ex.department ? ` · Dept: ${ex.department}` : ''}
                               {ex.employeeName ? ` · By: ${ex.employeeName}` : ''}
                             </div>

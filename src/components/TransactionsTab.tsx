@@ -19,7 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
@@ -84,6 +84,7 @@ const STATUS_TABS: Array<{ key: string; label: string }> = [
 ];
 
 export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter }) => {
+  const formatDate = useFormatDate();
   const {
     activeBusinessId,
     can,
@@ -766,7 +767,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           <td className="px-3 py-2.5 font-medium text-slate-900">
                             {v.partyName || v.primaryAccountName || 'Cash'}
                           </td>
-                          <td className="px-3 py-2.5 font-mono-num text-slate-600">{v.date}</td>
+                          <td className="px-3 py-2.5 font-mono-num text-slate-600">{formatDate(v.date)}</td>
                           <td className="px-3 py-2.5 font-mono-num text-slate-600">
                             {v.dueDate || '-'}
                           </td>
@@ -951,7 +952,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                         <td className="px-3 py-2.5 font-medium text-slate-900">
                           {cdoc.partyName || 'Walk-in'}
                         </td>
-                        <td className="px-3 py-2.5 font-mono-num text-slate-600">{cdoc.date}</td>
+                        <td className="px-3 py-2.5 font-mono-num text-slate-600">{formatDate(cdoc.date)}</td>
                         <td className="px-3 py-2.5 text-right font-mono-num font-bold">
                           {formatCurrency(cdoc.grandTotal, currency)}
                         </td>
@@ -1068,7 +1069,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   {t.vouchers[selectedVoucher.voucherType]} #{selectedVoucher.voucherNumber}
                 </h3>
                 <p className="text-[11px] text-emerald-100">
-                  Date: {selectedVoucher.date} · Status: {getEffectiveStatus(selectedVoucher).toUpperCase()}
+                  Date: {formatDate(selectedVoucher.date)} · Status: {getEffectiveStatus(selectedVoucher).toUpperCase()}
                 </p>
               </div>
               <button onClick={() => setSelectedVoucher(null)} className="cursor-pointer">

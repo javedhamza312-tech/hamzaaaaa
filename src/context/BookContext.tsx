@@ -33,7 +33,7 @@ import {
   WarehouseRecord,
   todayISO,
 } from '../types/accounting';
-import { computeAccountBalances } from '../lib/accountingEngine';
+import { computeAccountBalances, formatDateDisplay } from '../lib/accountingEngine';
 import {
   ChartOfAccountsReport,
   ensureChartOfAccounts,
@@ -818,4 +818,11 @@ export function useBook(): BookContextValue {
   const ctx = useContext(BookContext);
   if (!ctx) throw new Error('useBook must be used inside BookProvider');
   return ctx;
+}
+
+/** Formats an ISO date (YYYY-MM-DD) for display using the active business's date format (default DD-MM-YYYY). */
+export function useFormatDate(): (iso: string | undefined) => string {
+  const ctx = useContext(BookContext);
+  const fmt = ctx?.business?.dateFormat || 'DD-MM-YYYY';
+  return (iso) => formatDateDisplay(iso, fmt);
 }

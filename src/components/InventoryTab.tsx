@@ -17,7 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -44,6 +44,7 @@ function daysUntilExpiry(expiryDate?: string): number | null {
 }
 
 export const InventoryTab: React.FC = () => {
+  const formatDate = useFormatDate();
   const {
     activeBusinessId,
     can,
@@ -798,7 +799,7 @@ export const InventoryTab: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {stockMovements.map((m) => (
                       <tr key={m.id}>
-                        <td className="px-3 py-2 whitespace-nowrap">{m.date}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{formatDate(m.date)}</td>
                         <td className="px-3 py-2 font-medium text-slate-900">{m.productName}</td>
                         <td className="px-3 py-2 uppercase font-semibold text-slate-600">
                           {m.movementType.replace('_', ' ')}
@@ -1045,7 +1046,7 @@ export const InventoryTab: React.FC = () => {
                   ) : (
                     productLedgerRows.rows.map((r) => (
                       <tr key={r.id}>
-                        <td className="px-2.5 py-1.5">{r.date}</td>
+                        <td className="px-2.5 py-1.5">{formatDate(r.date)}</td>
                         <td className="px-2.5 py-1.5 uppercase font-medium">
                           {r.movementType.replace('_', ' ')}
                         </td>
