@@ -629,10 +629,22 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
       {(missingSystemAccounts.length > 0 || (chartReport && chartReport.conflicts.length > 0)) && (
         <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            {missingSystemAccounts.length > 0
-              ? `Missing system ledger accounts: ${missingSystemAccounts.join(', ')}. Sales/Purchase posting needs them.`
-              : `Chart of accounts needs review: ${chartReport?.conflicts.join(' | ')}`}
+          <span className="space-y-1">
+            {missingSystemAccounts.length > 0 && (
+              <span className="block">
+                Missing system ledger accounts: {missingSystemAccounts.join(', ')}. Sales/Purchase posting needs them.
+              </span>
+            )}
+            {chartReport && (
+              <span className="block text-[11px]">
+                Last repair — created: {chartReport.created.join(', ') || 'none'}; re-linked:{' '}
+                {chartReport.backfilled.length}; found by id: {chartReport.hiddenFound.join(', ') || 'none'}
+                {chartReport.existedUnexpectedly.length > 0 &&
+                  `; already existed but unreadable: ${chartReport.existedUnexpectedly.join(', ')}`}
+                {chartReport.missingAfterRepair.length > 0 && `; not verified: ${chartReport.missingAfterRepair.join(', ')}`}
+                {chartReport.conflicts.length > 0 && `. Needs review: ${chartReport.conflicts.join(' | ')}`}
+              </span>
+            )}
           </span>
           {can('manageAccounts') && (
             <button
