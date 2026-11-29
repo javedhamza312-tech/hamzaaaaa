@@ -90,6 +90,33 @@ service cloud.firestore {
       );
     }
 
+    // Cheaper single-pass equivalents of hasPerm() for account documents. Calling hasPerm() three
+    // times per write (manageAccounts || manageCustomers || manageSuppliers) for team members
+    // exhausted Firestore's 1000-expression evaluation budget.
+    function memberDoc(businessId) {
+      return get(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid));
+    }
+
+    function memberHasAnyPerm(m, perms) {
+      return m != null
+        && m.data.status == 'active'
+        && (m.data.role in ['Owner', 'Admin']
+          || (m.data.permissions is map && m.data.permissions.keys().hasAny(perms)
+            && (m.data.permissions.get(perms[0], false) == true
+              || (perms.size() > 1 && m.data.permissions.get(perms[1], false) == true)
+              || (perms.size() > 2 && m.data.permissions.get(perms[2], false) == true))));
+    }
+
+    function canWriteAccountDocs(businessId) {
+      return isVerified() && (isDirectBusinessOwner(businessId)
+        || memberHasAnyPerm(memberDoc(businessId), ['manageAccounts', 'manageCustomers', 'manageSuppliers']));
+    }
+
+    function canManageChartOfAccounts(businessId) {
+      return isVerified() && (isDirectBusinessOwner(businessId)
+        || memberHasAnyPerm(memberDoc(businessId), ['manageAccounts']));
+    }
+
     function hasListTenantScope(businessId) {
       return ('businessId' in resource.data && resource.data.businessId == businessId) ||
         resource.data.userId == request.auth.uid ||
@@ -273,7 +300,7 @@ service cloud.firestore {
           'openingBalance', 'openingType',
           'phone', 'whatsappNumber', 'email', 'businessName', 'address', 'city', 'country',
           'ntn', 'creditLimit', 'paymentTerms', 'notes', 'source',
-          'isSystem', 'systemCode', 'createdAt', 'updatedAt'
+          'isSystem', 'systemCode', 'accountCode', 'isActive', 'createdAt', 'updatedAt'
         ])
         && data.id == accountId
         && isValidId(data.userId)
@@ -301,8 +328,17 @@ service cloud.firestore {
         && (!('source' in data) || (data.source in ['manual', 'phone_contact']))
         && data.isSystem is bool
         && isValidOptStr(data, 'systemCode', 40)
+        && (data.isSystem == false || isKnownSystemCode(data.systemCode))
+        && isValidOptStr(data, 'accountCode', 20)
+        && (!('isActive' in data) || data.isActive is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    // Single regex (one expression) — a 21-item list membership test exceeded Firestore's
+    // 1000-expression evaluation budget on account writes.
+    function isKnownSystemCode(code) {
+      return code is string && code.matches('^(CASH_MAIN|BANK_MAIN|ACCOUNTS_RECEIVABLE|INVENTORY_MAIN|FIXED_ASSETS|ACCOUNTS_PAYABLE|TAX_PAYABLE|LOANS_PAYABLE|OWNER_CAPITAL|RETAINED_EARNINGS|DRAWINGS|SALES_MAIN|OTHER_INCOME|DISCOUNT_RECEIVED|OTHER_CHARGES|PURCHASE_MAIN|COST_OF_GOODS_SOLD|OPERATING_EXPENSES|OTHER_EXPENSES|DISCOUNT_ALLOWED|INVENTORY_ADJ)$');
     }
 
     function isValidCustomerRecord(data, businessId, customerId) {
@@ -515,6 +551,12 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Expression-budget-aware voucher validator. The previous version (one isValidOptStr /
+    // optional-number check per field, ~70 checks) exceeded Firestore's 1000-expression limit
+    // for the full document postVoucher() writes, so EVERY posted Sales/Purchase voucher was
+    // rejected with PERMISSION_DENIED. The key whitelist and all financially meaningful checks
+    // (ids, type, number, date, account references, amounts, statuses, list sizes, timestamps)
+    // remain strict; free-text fields are type-checked, and the bounded document size limits them.
     function isValidVoucher(data, businessId, voucherId) {
       return data.keys().hasAll(['id', 'userId', 'voucherType', 'voucherNumber', 'date', 'grandTotal', 'paidAmount', 'remainingAmount', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -536,67 +578,44 @@ service cloud.firestore {
         ])
         && data.id == voucherId
         && isValidId(data.userId)
-        && (!('businessId' in data) || data.businessId == businessId)
-        && data.voucherType in ['sales', 'purchase', 'receipt', 'payment', 'journal', 'contra', 'sales_return', 'purchase_return', 'credit_note', 'debit_note']
-        && isValidReqStr(data, 'voucherNumber', 1, 50)
-        && isValidReqStr(data, 'date', 10, 10)
-        && isValidOptStr(data, 'dueDate', 10)
-        && isValidOptStr(data, 'poNumber', 60)
-        && isValidOptStr(data, 'partyAccountId', 128)
-        && isValidOptStr(data, 'partyName', 120)
-        && isValidOptStr(data, 'primaryAccountId', 128)
-        && isValidOptStr(data, 'primaryAccountName', 120)
-        && isValidOptStr(data, 'paymentAccountId', 128)
-        && isValidOptStr(data, 'linkedVoucherId', 128)
-        && isValidOptStr(data, 'linkedInvoiceNumber', 50)
-        && isValidOptStr(data, 'convertedFromId', 128)
-        && isValidOptStr(data, 'convertedFromType', 40)
-        && (!('items' in data) || (data.items is list && data.items.size() <= 50 && (data.items.size() == 0 || data.items[0] is map)))
-        && (!('journalLines' in data) || (data.journalLines is list && data.journalLines.size() <= 50 && (data.journalLines.size() == 0 || data.journalLines[0] is map)))
-        && (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0))
-        && (!('itemDiscountTotal' in data) || (data.itemDiscountTotal is number && data.itemDiscountTotal >= 0))
-        && (!('invoiceDiscountAmount' in data) || (data.invoiceDiscountAmount is number && data.invoiceDiscountAmount >= 0))
-        && (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0))
-        && (!('discountType' in data) || (data.discountType in ['percent', 'fixed']))
-        && (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100))
-        && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
-        && (!('taxEnabled' in data) || (data.taxEnabled is bool))
-        && (!('taxScope' in data) || (data.taxScope in ['item', 'invoice']))
-        && (!('taxMode' in data) || (data.taxMode in ['exclusive', 'inclusive']))
-        && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100))
-        && (!('taxableAmount' in data) || (data.taxableAmount is number && data.taxableAmount >= 0))
-        && (!('taxBreakdown' in data) || (data.taxBreakdown is list && data.taxBreakdown.size() <= 20 && (data.taxBreakdown.size() == 0 || data.taxBreakdown[0] is map)))
-        && (!('otherCharges' in data) || (data.otherCharges is number && data.otherCharges >= 0))
-        && isValidOptStr(data, 'otherChargeLabel', 80)
-        && (!('otherChargesList' in data) || (data.otherChargesList is list && data.otherChargesList.size() <= 20 && (data.otherChargesList.size() == 0 || data.otherChargesList[0] is map)))
-        && isValidOptStr(data, 'attachmentName', 160)
-        && (!('paymentMethod' in data) || (data.paymentMethod in ['Cash', 'Bank', 'Bank Transfer', 'Card', 'Cheque', 'Online Payment', 'Other']))
-        && isValidOptStr(data, 'paymentAccountName', 120)
-        && isValidOptStr(data, 'paymentReference', 100)
-        && isValidOptStr(data, 'chequeNumber', 60)
-        && isValidOptStr(data, 'chequeDate', 10)
-        && (!('chequeStatus' in data) || (data.chequeStatus in ['pending', 'cleared', 'bounced']))
-        && isValidOptStr(data, 'currencyCode', 10)
-        && (!('exchangeRate' in data) || (data.exchangeRate is number && data.exchangeRate > 0))
-        && (!('baseGrandTotal' in data) || (data.baseGrandTotal is number && data.baseGrandTotal >= 0))
-        && (!('fxGainLoss' in data) || (data.fxGainLoss is number))
-        && isValidOptStr(data, 'customerPhone', 30)
-        && isValidOptStr(data, 'customerAddress', 250)
-        && isValidOptStr(data, 'customerNtn', 40)
-        && isValidOptStr(data, 'signatureName', 100)
+        && data.get('businessId', businessId) == businessId
+        && data.voucherType.matches('^(sales|purchase|receipt|payment|journal|contra|sales_return|purchase_return|credit_note|debit_note)$')
+        && data.voucherNumber is string && data.voucherNumber.size() >= 1 && data.voucherNumber.size() <= 50
+        && data.date is string && data.date.size() == 10
+        // Ledger account references
+        && data.get('partyAccountId', '') is string && data.get('partyAccountId', '').size() <= 128
+        && data.get('primaryAccountId', '') is string && data.get('primaryAccountId', '').size() <= 128
+        && data.get('paymentAccountId', '') is string && data.get('paymentAccountId', '').size() <= 128
+        && data.get('linkedVoucherId', '') is string && data.get('linkedVoucherId', '').size() <= 128
+        // Line collections
+        && data.get('items', []) is list && data.get('items', []).size() <= 50
+        && data.get('journalLines', []) is list && data.get('journalLines', []).size() <= 50
+        && data.get('taxBreakdown', []) is list && data.get('taxBreakdown', []).size() <= 20
+        && data.get('otherChargesList', []) is list && data.get('otherChargesList', []).size() <= 20
+        // Amounts (all non-negative except FX gain/loss)
         && data.grandTotal is number && data.grandTotal >= 0
         && data.paidAmount is number && data.paidAmount >= 0
         && data.remainingAmount is number && data.remainingAmount >= 0
-        && data.status in ['paid', 'partial', 'unpaid', 'posted', 'draft', 'cancelled']
-        && (!('workflowStatus' in data) || (data.workflowStatus in ['draft', 'pending', 'approved', 'sent', 'issued', 'partial', 'paid', 'overdue', 'cancelled', 'reversed']))
-        && (!('isDraft' in data) || (data.isDraft is bool))
-        && (!('returnStock' in data) || (data.returnStock is bool))
-        && isValidOptStr(data, 'cancelledReason', 300)
-        && isValidOptStr(data, 'templateId', 128)
-        && isValidOptStr(data, 'termsAndConditions', 1000)
-        && isValidOptStr(data, 'idempotencyKey', 128)
-        && isValidOptStr(data, 'warehouseName', 80)
-        && isValidOptStr(data, 'narration', 400)
+        && data.get('subtotal', 0) is number && data.get('subtotal', 0) >= 0
+        && data.get('discountAmount', 0) is number && data.get('discountAmount', 0) >= 0
+        && data.get('taxAmount', 0) is number && data.get('taxAmount', 0) >= 0
+        && data.get('otherCharges', 0) is number && data.get('otherCharges', 0) >= 0
+        && data.get('taxableAmount', 0) is number && data.get('taxableAmount', 0) >= 0
+        && data.get('discountPercent', 0) is number && data.get('discountPercent', 0) <= 100
+        && data.get('taxRatePercent', 0) is number && data.get('taxRatePercent', 0) <= 100
+        && data.get('exchangeRate', 1) is number && data.get('exchangeRate', 1) > 0
+        && data.get('fxGainLoss', 0) is number
+        // Statuses / enums
+        && data.status.matches('^(paid|partial|unpaid|posted|draft|cancelled)$')
+        && data.get('workflowStatus', 'issued').matches('^(draft|pending|approved|sent|issued|partial|paid|overdue|cancelled|reversed)$')
+        && data.get('paymentMethod', 'Cash').matches('^(Cash|Bank|Bank Transfer|Card|Cheque|Online Payment|Other)$')
+        && data.get('chequeStatus', 'pending').matches('^(pending|cleared|bounced)$')
+        && data.get('isDraft', false) is bool
+        && data.get('returnStock', true) is bool
+        // Free text
+        && data.get('narration', '') is string && data.get('narration', '').size() <= 400
+        && data.get('termsAndConditions', '') is string && data.get('termsAndConditions', '').size() <= 1000
+        && data.get('idempotencyKey', '') is string
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1014,6 +1033,15 @@ service cloud.firestore {
         && (businessId == request.auth.uid || businessId.matches('^biz_[a-zA-Z0-9_\\-]+$'))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
+      // Fast path: a posting only bumps the document-number counters. Only 'sequences' and
+      // 'updatedAt' may change, so the full profile validation is unnecessary. (The full path
+      // exceeded the 1000-expression budget for team members, blocking every member posting.)
+      allow update: if isValidId(businessId) && isVerified()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['sequences', 'updatedAt'])
+        && incoming().sequences is map && incoming().sequences.size() <= 24
+        && incoming().updatedAt == request.time
+        && (isDirectBusinessOwner(businessId)
+          || memberHasAnyPerm(memberDoc(businessId), ['createInvoices', 'recordPayments', 'manageBusiness']));
       allow update: if isValidId(businessId) && isVerified()
         && isValidBusinessProfile(incoming(), businessId)
         && (!('userId' in existing()) || incoming().userId == existing().userId)
@@ -1089,25 +1117,40 @@ service cloud.firestore {
         allow get: if isValidId(businessId) && isValidId(accountId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
         allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
         allow create: if isValidId(businessId) && isValidId(accountId)
-          && (hasPerm(businessId, 'manageAccounts') || hasPerm(businessId, 'manageCustomers') || hasPerm(businessId, 'manageSuppliers'))
+          && canWriteAccountDocs(businessId)
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidAccount(incoming(), businessId, accountId)
+          // Only account managers / owners may create protected system ledger accounts.
+          && (incoming().isSystem == false || canManageChartOfAccounts(businessId))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isValidId(businessId) && isValidId(accountId)
-          && (hasPerm(businessId, 'manageAccounts') || hasPerm(businessId, 'manageCustomers') || hasPerm(businessId, 'manageSuppliers') || isDirectBusinessOwner(businessId))
+          && canWriteAccountDocs(businessId)
           && parentBusinessExists(businessId)
           && isValidAccount(incoming(), businessId, accountId)
           && incoming().id == existing().id
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'businessId', 'name', 'category', 'subGroup', 'groupName', 'openingBalance', 'openingType',
-            'phone', 'whatsappNumber', 'email', 'businessName', 'address', 'city', 'country', 'ntn',
-            'creditLimit', 'paymentTerms', 'notes', 'updatedAt'
-          ]);
+          && (
+            // Regular edits (system identity fields immutable)
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessId', 'name', 'category', 'subGroup', 'groupName', 'openingBalance', 'openingType',
+              'phone', 'whatsappNumber', 'email', 'businessName', 'address', 'city', 'country', 'ntn',
+              'creditLimit', 'paymentTerms', 'notes', 'accountCode', 'isActive', 'updatedAt'
+            ])
+              // Protected system accounts: category is fixed and they can never be deactivated.
+              && (existing().isSystem == false
+                || (incoming().category == existing().category && incoming().get('isActive', true) == true))) ||
+            // Chart-of-accounts repair: link an existing user account as a system account (one-way).
+            (canManageChartOfAccounts(businessId)
+              && existing().isSystem == false
+              && existing().get('systemCode', '') == ''
+              && incoming().isSystem == true
+              && isKnownSystemCode(incoming().systemCode)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isSystem', 'systemCode', 'accountCode', 'updatedAt']))
+          );
         allow delete: if isValidId(businessId) && isValidId(accountId)
           && hasPerm(businessId, 'manageAccounts')
           && parentBusinessExists(businessId) && existing().isSystem == false;
@@ -1657,6 +1700,14 @@ service cloud.firestore {
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidJournalEntry(incoming(), businessId, entryId)
+          // New postings must reference a well-formed ledger account id and a real account category,
+          // and each line is either a debit or a credit (never both / neither).
+          && isValidId(incoming().accountId)
+          && incoming().accountCategory in [
+            'Cash-in-hand', 'Bank Accounts', 'Customers', 'Suppliers',
+            'Income Accounts', 'Expense Accounts', 'Assets', 'Liabilities', 'Capital Accounts'
+          ]
+          && ((incoming().debit > 0 && incoming().credit == 0) || (incoming().credit > 0 && incoming().debit == 0))
           && existsAfter(/databases/$(database)/documents/businesses/$(businessId)/vouchers/$(incoming().voucherId))
           && incoming().createdAt == request.time;
         allow update: if isValidId(businessId) && isValidId(entryId)

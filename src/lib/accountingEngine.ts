@@ -14,7 +14,66 @@ import {
   round2,
   subMoney,
   toMinor,
+  VoucherLineItem,
 } from '../types/accounting';
+import {
+  isCashOrBankAccount,
+  isEligiblePurchaseAccount,
+  isEligibleSalesAccount,
+  requireSystemAccount,
+} from './chartOfAccounts';
+
+/**
+ * Perpetual-inventory Cost of Goods Sold lines for stock products on a sales-side voucher.
+ * - sales: Dr Cost of Goods Sold / Cr Inventory at product cost (purchaseRate × qty)
+ * - sales_return / credit_note that return goods to stock: the reverse
+ * Lines for custom/service items (no productId) or products with zero cost are skipped.
+ */
+export function buildCogsJournalLines(params: {
+  voucherType: Voucher['voucherType'];
+  items: VoucherLineItem[];
+  productsById: Map<string, Pick<Product, 'id' | 'purchaseRate'>>;
+  accounts: Account[];
+  returnStock?: boolean;
+}): JournalLineInput[] {
+  const { voucherType, items, productsById, accounts, returnStock = true } = params;
+  const isSale = voucherType === 'sales';
+  const isStockReturn = (voucherType === 'sales_return' || voucherType === 'credit_note') && returnStock;
+  if (!isSale && !isStockReturn) return [];
+
+  let costMinor = 0;
+  for (const item of items) {
+    if (!item.productId) continue;
+    const prod = productsById.get(item.productId);
+    if (!prod) continue;
+    costMinor += toMinor(Math.abs(Number(item.quantity) || 0) * (Number(prod.purchaseRate) || 0));
+  }
+  if (costMinor <= 0) return [];
+  const cost = fromMinor(costMinor);
+
+  const cogs = requireSystemAccount(accounts, 'COST_OF_GOODS_SOLD');
+  const inventory = requireSystemAccount(accounts, 'INVENTORY_MAIN');
+  const drAcc = isSale ? cogs : inventory;
+  const crAcc = isSale ? inventory : cogs;
+  return [
+    {
+      accountId: drAcc.id,
+      accountName: drAcc.name,
+      accountCategory: drAcc.category,
+      debit: cost,
+      credit: 0,
+      narration: isSale ? 'Cost of goods sold' : 'Returned goods back to inventory at cost',
+    },
+    {
+      accountId: crAcc.id,
+      accountName: crAcc.name,
+      accountCategory: crAcc.category,
+      debit: 0,
+      credit: cost,
+      narration: isSale ? 'Inventory issued at cost' : 'Cost of goods sold reversal',
+    },
+  ];
+}
 
 export function isDebitNature(category: AccountCategory): boolean {
   return (
@@ -340,28 +399,48 @@ export function buildVoucherJournalLines(params: {
     narration,
   } = params;
 
-  const findSys = (code: string, fallbackCat?: AccountCategory): Account => {
-    const byCode = accounts.find((a) => a.systemCode === code);
-    if (byCode) return byCode;
-    if (fallbackCat) {
-      const byCat = accounts.find((a) => a.category === fallbackCat);
-      if (byCat) return byCat;
-    }
-    throw new Error(`Missing required ledger account (${code}).`);
-  };
+  // ROOT-CAUSE FIX: system accounts used to be resolved eagerly for EVERY voucher type, so a
+  // Purchase threw "Missing required ledger account (SALES_MAIN)" whenever the Sales account was
+  // absent, and an absent account silently fell back to "first account in the same category".
+  // Accounts are now resolved lazily — only the ones the specific voucher type actually posts to —
+  // strictly by systemCode, so Sales and Purchase configurations are fully independent.
+  const sys = (code: string): Account => requireSystemAccount(accounts, code);
+  const cashAcc = (): Account => sys('CASH_MAIN');
+  /** For cash (partyless) trades the money moves through the selected Cash/Bank account. */
+  const settlementAcc = (): Account =>
+    paymentAccount && isCashOrBankAccount(paymentAccount) ? paymentAccount : cashAcc();
+  const taxAcc = (): Account => sys('TAX_PAYABLE');
+  const discAllowedAcc = (): Account => sys('DISCOUNT_ALLOWED');
+  const discReceivedAcc = (): Account => sys('DISCOUNT_RECEIVED');
+  const otherChargesAcc = (): Account => sys('OTHER_CHARGES');
 
-  const cashAcc = findSys('CASH_MAIN', 'Cash-in-hand');
-  const salesAcc = primaryAccount || findSys('SALES_MAIN', 'Income Accounts');
-  const purchaseAcc = primaryAccount || findSys('PURCHASE_MAIN', 'Expense Accounts');
-  const taxAcc = findSys('TAX_PAYABLE', 'Liabilities');
-  const discAllowedAcc = findSys('DISCOUNT_ALLOWED', 'Expense Accounts');
-  const discReceivedAcc = findSys('DISCOUNT_RECEIVED', 'Income Accounts');
-  const otherChargesAcc = findSys('OTHER_CHARGES', 'Income Accounts');
+  const isSalesSide = voucherType === 'sales' || voucherType === 'sales_return' || voucherType === 'credit_note';
+  const isPurchaseSide =
+    voucherType === 'purchase' || voucherType === 'purchase_return' || voucherType === 'debit_note';
+
+  if (isSalesSide && primaryAccount && !isEligibleSalesAccount(primaryAccount)) {
+    throw new Error(
+      `"${primaryAccount.name}" (${primaryAccount.category}) cannot be used as the Sales account. Choose an active Income account such as Sales Account.`
+    );
+  }
+  if (isPurchaseSide && primaryAccount && !isEligiblePurchaseAccount(primaryAccount)) {
+    throw new Error(
+      `"${primaryAccount.name}" (${primaryAccount.category}) cannot be used as the Purchase account. Choose Inventory, Purchase Account or another expense/asset account.`
+    );
+  }
+  if (paymentAccount && !isCashOrBankAccount(paymentAccount) && voucherType !== 'contra') {
+    throw new Error(`"${paymentAccount.name}" is not a Cash or Bank account and cannot be used for payment.`);
+  }
+
+  const salesAccOnce = { v: null as Account | null };
+  const salesAcc = (): Account => (salesAccOnce.v ||= primaryAccount || sys('SALES_MAIN'));
+  const purchaseAccOnce = { v: null as Account | null };
+  const purchaseAcc = (): Account => (purchaseAccOnce.v ||= primaryAccount || sys('PURCHASE_MAIN'));
 
   const lines: JournalLineInput[] = [];
 
   if (voucherType === 'sales') {
-    const debitTarget = partyAccount || cashAcc;
+    const debitTarget = partyAccount || settlementAcc();
     const salesCreditAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
     lines.push({
       accountId: debitTarget.id,
@@ -373,9 +452,9 @@ export function buildVoucherJournalLines(params: {
     });
     if (discountAmount > 0) {
       lines.push({
-        accountId: discAllowedAcc.id,
-        accountName: discAllowedAcc.name,
-        accountCategory: discAllowedAcc.category,
+        accountId: discAllowedAcc().id,
+        accountName: discAllowedAcc().name,
+        accountCategory: discAllowedAcc().category,
         debit: round2(discountAmount),
         credit: 0,
         narration: 'Sales Discount',
@@ -383,9 +462,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (salesCreditAmount > 0) {
       lines.push({
-        accountId: salesAcc.id,
-        accountName: salesAcc.name,
-        accountCategory: salesAcc.category,
+        accountId: salesAcc().id,
+        accountName: salesAcc().name,
+        accountCategory: salesAcc().category,
         debit: 0,
         credit: salesCreditAmount,
         narration: narration || 'Sales Revenue',
@@ -393,9 +472,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (taxAmount > 0) {
       lines.push({
-        accountId: taxAcc.id,
-        accountName: taxAcc.name,
-        accountCategory: taxAcc.category,
+        accountId: taxAcc().id,
+        accountName: taxAcc().name,
+        accountCategory: taxAcc().category,
         debit: 0,
         credit: round2(taxAmount),
         narration: 'Output GST / Tax',
@@ -403,9 +482,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (otherCharges > 0) {
       lines.push({
-        accountId: otherChargesAcc.id,
-        accountName: otherChargesAcc.name,
-        accountCategory: otherChargesAcc.category,
+        accountId: otherChargesAcc().id,
+        accountName: otherChargesAcc().name,
+        accountCategory: otherChargesAcc().category,
         debit: 0,
         credit: round2(otherCharges),
         narration: 'Other Charges',
@@ -413,7 +492,7 @@ export function buildVoucherJournalLines(params: {
     }
 
     if (partyAccount && paidAmount > 0) {
-      const payTarget = paymentAccount || cashAcc;
+      const payTarget = paymentAccount || cashAcc();
       lines.push({
         accountId: payTarget.id,
         accountName: payTarget.name,
@@ -435,13 +514,13 @@ export function buildVoucherJournalLines(params: {
   }
 
   if (voucherType === 'purchase') {
-    const creditTarget = partyAccount || cashAcc;
+    const creditTarget = partyAccount || settlementAcc();
     const purchaseDebitAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
     if (purchaseDebitAmount > 0) {
       lines.push({
-        accountId: purchaseAcc.id,
-        accountName: purchaseAcc.name,
-        accountCategory: purchaseAcc.category,
+        accountId: purchaseAcc().id,
+        accountName: purchaseAcc().name,
+        accountCategory: purchaseAcc().category,
         debit: purchaseDebitAmount,
         credit: 0,
         narration: narration || 'Purchases',
@@ -449,9 +528,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (taxAmount > 0) {
       lines.push({
-        accountId: taxAcc.id,
-        accountName: taxAcc.name,
-        accountCategory: taxAcc.category,
+        accountId: taxAcc().id,
+        accountName: taxAcc().name,
+        accountCategory: taxAcc().category,
         debit: round2(taxAmount),
         credit: 0,
         narration: 'Input GST / Tax',
@@ -459,9 +538,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (otherCharges > 0) {
       lines.push({
-        accountId: purchaseAcc.id,
-        accountName: purchaseAcc.name,
-        accountCategory: purchaseAcc.category,
+        accountId: purchaseAcc().id,
+        accountName: purchaseAcc().name,
+        accountCategory: purchaseAcc().category,
         debit: round2(otherCharges),
         credit: 0,
         narration: 'Purchase Freight / Other Charges',
@@ -469,9 +548,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (discountAmount > 0) {
       lines.push({
-        accountId: discReceivedAcc.id,
-        accountName: discReceivedAcc.name,
-        accountCategory: discReceivedAcc.category,
+        accountId: discReceivedAcc().id,
+        accountName: discReceivedAcc().name,
+        accountCategory: discReceivedAcc().category,
         debit: 0,
         credit: round2(discountAmount),
         narration: 'Purchase Discount',
@@ -487,7 +566,7 @@ export function buildVoucherJournalLines(params: {
     });
 
     if (partyAccount && paidAmount > 0) {
-      const paySource = paymentAccount || cashAcc;
+      const paySource = paymentAccount || cashAcc();
       lines.push({
         accountId: partyAccount.id,
         accountName: partyAccount.name,
@@ -510,13 +589,13 @@ export function buildVoucherJournalLines(params: {
 
   if (voucherType === 'sales_return' || voucherType === 'credit_note') {
     const isCN = voucherType === 'credit_note';
-    const creditTarget = partyAccount || cashAcc;
+    const creditTarget = partyAccount || settlementAcc();
     const salesDebitAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
     if (salesDebitAmount > 0) {
       lines.push({
-        accountId: salesAcc.id,
-        accountName: salesAcc.name,
-        accountCategory: salesAcc.category,
+        accountId: salesAcc().id,
+        accountName: salesAcc().name,
+        accountCategory: salesAcc().category,
         debit: salesDebitAmount,
         credit: 0,
         narration: narration || (isCN ? 'Credit Note Revenue Adjustment' : 'Sales Return'),
@@ -524,9 +603,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (taxAmount > 0) {
       lines.push({
-        accountId: taxAcc.id,
-        accountName: taxAcc.name,
-        accountCategory: taxAcc.category,
+        accountId: taxAcc().id,
+        accountName: taxAcc().name,
+        accountCategory: taxAcc().category,
         debit: round2(taxAmount),
         credit: 0,
         narration: isCN ? 'Credit Note Tax Reversal' : 'Sales Return Tax Reversal',
@@ -534,9 +613,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (otherCharges > 0) {
       lines.push({
-        accountId: otherChargesAcc.id,
-        accountName: otherChargesAcc.name,
-        accountCategory: otherChargesAcc.category,
+        accountId: otherChargesAcc().id,
+        accountName: otherChargesAcc().name,
+        accountCategory: otherChargesAcc().category,
         debit: round2(otherCharges),
         credit: 0,
         narration: 'Return Other Charges',
@@ -544,9 +623,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (discountAmount > 0) {
       lines.push({
-        accountId: discAllowedAcc.id,
-        accountName: discAllowedAcc.name,
-        accountCategory: discAllowedAcc.category,
+        accountId: discAllowedAcc().id,
+        accountName: discAllowedAcc().name,
+        accountCategory: discAllowedAcc().category,
         debit: 0,
         credit: round2(discountAmount),
         narration: 'Discount Reversal',
@@ -562,7 +641,7 @@ export function buildVoucherJournalLines(params: {
     });
 
     if (partyAccount && paidAmount > 0) {
-      const paySource = paymentAccount || cashAcc;
+      const paySource = paymentAccount || cashAcc();
       lines.push({
         accountId: partyAccount.id,
         accountName: partyAccount.name,
@@ -585,7 +664,7 @@ export function buildVoucherJournalLines(params: {
 
   if (voucherType === 'purchase_return' || voucherType === 'debit_note') {
     const isDN = voucherType === 'debit_note';
-    const debitTarget = partyAccount || cashAcc;
+    const debitTarget = partyAccount || settlementAcc();
     const purCreditAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
     lines.push({
       accountId: debitTarget.id,
@@ -597,9 +676,9 @@ export function buildVoucherJournalLines(params: {
     });
     if (discountAmount > 0) {
       lines.push({
-        accountId: discReceivedAcc.id,
-        accountName: discReceivedAcc.name,
-        accountCategory: discReceivedAcc.category,
+        accountId: discReceivedAcc().id,
+        accountName: discReceivedAcc().name,
+        accountCategory: discReceivedAcc().category,
         debit: round2(discountAmount),
         credit: 0,
         narration: 'Discount Reversal',
@@ -607,9 +686,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (purCreditAmount > 0) {
       lines.push({
-        accountId: purchaseAcc.id,
-        accountName: purchaseAcc.name,
-        accountCategory: purchaseAcc.category,
+        accountId: purchaseAcc().id,
+        accountName: purchaseAcc().name,
+        accountCategory: purchaseAcc().category,
         debit: 0,
         credit: purCreditAmount,
         narration: narration || (isDN ? 'Debit Note Purchase Adjustment' : 'Purchase Return'),
@@ -617,9 +696,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (taxAmount > 0) {
       lines.push({
-        accountId: taxAcc.id,
-        accountName: taxAcc.name,
-        accountCategory: taxAcc.category,
+        accountId: taxAcc().id,
+        accountName: taxAcc().name,
+        accountCategory: taxAcc().category,
         debit: 0,
         credit: round2(taxAmount),
         narration: isDN ? 'Debit Note Tax Reversal' : 'Purchase Return Tax Reversal',
@@ -627,9 +706,9 @@ export function buildVoucherJournalLines(params: {
     }
     if (otherCharges > 0) {
       lines.push({
-        accountId: purchaseAcc.id,
-        accountName: purchaseAcc.name,
-        accountCategory: purchaseAcc.category,
+        accountId: purchaseAcc().id,
+        accountName: purchaseAcc().name,
+        accountCategory: purchaseAcc().category,
         debit: 0,
         credit: round2(otherCharges),
         narration: 'Return Other Charges',
@@ -637,7 +716,7 @@ export function buildVoucherJournalLines(params: {
     }
 
     if (partyAccount && paidAmount > 0) {
-      const payTarget = paymentAccount || cashAcc;
+      const payTarget = paymentAccount || cashAcc();
       lines.push({
         accountId: payTarget.id,
         accountName: payTarget.name,
@@ -874,6 +953,12 @@ export function generateCashFlowStatement(params: {
   const isCashOrBank = (cat: AccountCategory) =>
     cat === 'Cash-in-hand' || cat === 'Bank Accounts';
   const cashAccountIds = new Set(accounts.filter((a) => isCashOrBank(a.category)).map((a) => a.id));
+  const operatingAssetIds = new Set(
+    accounts
+      .filter((a) => a.systemCode === 'INVENTORY_MAIN' || a.systemCode === 'ACCOUNTS_RECEIVABLE')
+      .map((a) => a.id)
+  );
+  const taxAccountIds = new Set(accounts.filter((a) => a.systemCode === 'TAX_PAYABLE').map((a) => a.id));
 
   let openingMinor = accounts
     .filter((a) => cashAccountIds.has(a.id))
@@ -928,7 +1013,13 @@ export function generateCashFlowStatement(params: {
       continue;
     }
 
-    const cats = new Set(counterparts.map((c) => c.accountCategory));
+    // Trade-related counterparts (inventory, receivable control, tax on a trade invoice) are
+    // operating items, not investing/financing — classify on the remaining counterparts.
+    const nonTradeCounterparts = counterparts.filter(
+      (c) => !operatingAssetIds.has(c.accountId) && !(taxAccountIds.has(c.accountId) && counterparts.length > 1)
+    );
+    const classifyOn = nonTradeCounterparts.length > 0 ? nonTradeCounterparts : [];
+    const cats = new Set(classifyOn.map((c) => c.accountCategory));
     if (cats.has('Capital Accounts') || cats.has('Liabilities')) {
       // Distinguish tax/payable vs capital/loans if possible; Capital & Loan Liabilities -> Financing
       const isTaxOnly =
@@ -1322,9 +1413,24 @@ export function generateFinancialReports(params: {
     discReceived ? discReceived.displayBalance : 0
   );
 
+  // Perpetual-inventory support. Stock bought through the Inventory account (INVENTORY_MAIN) and
+  // issued through Cost of Goods Sold is already in the ledger; stock bought through the legacy
+  // Purchase Account (periodic method) is not. Only the part of closing stock NOT already carried
+  // by the Inventory ledger is added back, so mixed legacy + new data is never double-counted:
+  //   cost of sales = opening stock + net purchases − (closing stock − inventory ledger) + COGS ledger
+  const inventoryLedger = balances.find((b) => b.systemCode === 'INVENTORY_MAIN');
+  const cogsLedger = balances.find((b) => b.systemCode === 'COST_OF_GOODS_SOLD');
+  const inventoryLedgerSigned = inventoryLedger
+    ? inventoryLedger.balanceSide === 'Dr'
+      ? inventoryLedger.netBalance
+      : -inventoryLedger.netBalance
+    : 0;
+  const cogsPosted = cogsLedger ? cogsLedger.displayBalance : 0;
+  const closingStockOutsideLedger = subMoney(closingStockValue, inventoryLedgerSigned);
+
   const grossProfit = subMoney(
-    addMoney(netSales, closingStockValue),
-    addMoney(openingStockValue, netPurchases)
+    addMoney(netSales, closingStockOutsideLedger),
+    addMoney(addMoney(openingStockValue, netPurchases), cogsPosted)
   );
 
   const otherIncome = round2(
@@ -1344,7 +1450,8 @@ export function generateFinancialReports(params: {
         (b) =>
           b.category === 'Expense Accounts' &&
           b.systemCode !== 'PURCHASE_MAIN' &&
-          b.systemCode !== 'DISCOUNT_ALLOWED'
+          b.systemCode !== 'DISCOUNT_ALLOWED' &&
+          b.systemCode !== 'COST_OF_GOODS_SOLD'
       )
       .reduce((s, b) => addMoney(s, b.displayBalance), 0)
   );
@@ -1358,6 +1465,8 @@ export function generateFinancialReports(params: {
           b.category === 'Bank Accounts' ||
           b.category === 'Customers' ||
           b.category === 'Assets') &&
+        // Inventory ledger is reported through the single closing-stock line below.
+        b.systemCode !== 'INVENTORY_MAIN' &&
         Math.abs(b.displayBalance) > 0.001
     )
     .map((b) => ({ name: b.name, category: b.category, amount: b.displayBalance }));

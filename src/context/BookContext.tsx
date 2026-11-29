@@ -35,11 +35,14 @@ import {
 } from '../types/accounting';
 import { computeAccountBalances } from '../lib/accountingEngine';
 import {
+  ChartOfAccountsReport,
+  ensureChartOfAccounts,
   formatDocSequenceNumber,
   generateInvoiceFromRecurringRule,
   initializeBusinessIfNeeded,
   syncUserProfile,
 } from '../services/firestoreService';
+import { SYSTEM_ACCOUNT_CODES, findSystemAccount } from '../lib/chartOfAccounts';
 import { hasMemberPermission } from '../lib/rbac';
 import { TRANSLATIONS } from '../lib/i18n';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -113,6 +116,11 @@ interface BookContextValue {
   activeCommercialModal: CommercialDocType | null;
   activeCommercialEdit: CommercialDocument | null;
   openCommercialModal: (docType: CommercialDocType | null, editDoc?: CommercialDocument | null) => void;
+  /** System ledger codes missing from the active business's chart of accounts (live). */
+  missingSystemAccounts: string[];
+  chartRepairing: boolean;
+  chartReport: ChartOfAccountsReport | null;
+  repairChartOfAccounts: () => Promise<ChartOfAccountsReport | null>;
 }
 
 const BookContext = createContext<BookContextValue | null>(null);
@@ -172,11 +180,17 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeCommercialEdit, setActiveCommercialEdit] = useState<CommercialDocument | null>(null);
 
   const recurringCheckedRef = useRef<string>('');
+  const chartCheckedRef = useRef<string>('');
+  const [chartRepairing, setChartRepairing] = useState(false);
+  const [chartReport, setChartReport] = useState<ChartOfAccountsReport | null>(null);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
 
   const clearBusinessSubCollections = () => {
     setMembers([]);
     setBusiness(null);
     setAccounts([]);
+    setAccountsLoaded(false);
+    setChartReport(null);
     setCustomers([]);
     setSuppliers([]);
     setWarehouses([]);
@@ -453,7 +467,11 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
     };
 
-    bindCollection<Account>('accounts', setAccounts, (a, b) => a.name.localeCompare(b.name));
+    const setAccountsAndLoaded: React.Dispatch<React.SetStateAction<Account[]>> = (v) => {
+      setAccounts(v);
+      setAccountsLoaded(true);
+    };
+    bindCollection<Account>('accounts', setAccountsAndLoaded, (a, b) => a.name.localeCompare(b.name));
     bindCollection<CustomerRecord>('customers', setCustomers, (a, b) =>
       a.customerName.localeCompare(b.customerName)
     );
@@ -567,6 +585,45 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     currentMember,
     isLegacyOrDirectOwner,
   ]);
+
+  // Live view of which system ledger accounts the active business is missing.
+  const missingSystemAccounts = useMemo(() => {
+    if (!accountsLoaded) return [];
+    return SYSTEM_ACCOUNT_CODES.filter((code) => !findSystemAccount(accounts, code));
+  }, [accounts, accountsLoaded]);
+
+  const canRepairChart = hasMemberPermission(currentMember, 'manageAccounts', isLegacyOrDirectOwner);
+
+  const repairChartOfAccounts = async (): Promise<ChartOfAccountsReport | null> => {
+    if (!user || !activeBusinessId) return null;
+    if (!canRepairChart) {
+      setErrorMsg('Only the business owner or users with "Manage Accounts" permission can repair the chart of accounts.');
+      return null;
+    }
+    setChartRepairing(true);
+    try {
+      const report = await ensureChartOfAccounts(activeBusinessId);
+      setChartReport(report);
+      return report;
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err, 'Unable to repair the chart of accounts.'));
+      return null;
+    } finally {
+      setChartRepairing(false);
+    }
+  };
+
+  // Idempotent automatic repair: once per business per session, after accounts have loaded,
+  // create only the missing system ledger accounts (the onSnapshot listener then refreshes
+  // every account dropdown automatically).
+  useEffect(() => {
+    if (!user || !activeBusinessId || !business || !accountsLoaded || !canRepairChart) return;
+    if (chartCheckedRef.current === activeBusinessId) return;
+    chartCheckedRef.current = activeBusinessId;
+    if (missingSystemAccounts.length === 0) return;
+    void repairChartOfAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, activeBusinessId, business, accountsLoaded, canRepairChart, missingSystemAccounts.length]);
 
   const switchBusiness = async (businessId: string) => {
     if (!user || !businessId || businessId === activeBusinessId) return;
@@ -702,6 +759,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeCommercialModal,
         activeCommercialEdit,
         openCommercialModal,
+        missingSystemAccounts,
+        chartRepairing,
+        chartReport,
+        repairChartOfAccounts,
       }}
     >
       {children}

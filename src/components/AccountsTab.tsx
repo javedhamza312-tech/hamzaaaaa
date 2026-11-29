@@ -33,6 +33,7 @@ import {
   createAccount,
   deleteAccount,
   reconcileJournalEntries,
+  setAccountActive,
   updateAccount,
   updateChequeStatus,
 } from '../services/firestoreService';
@@ -69,8 +70,20 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   autoOpenCreate = false,
   onAutoOpenConsumed,
 }) => {
-  const { activeBusinessId, can, business, accountsWithBalances, journalEntries, vouchers, openVoucherModal, t } =
-    useBook();
+  const {
+    activeBusinessId,
+    can,
+    business,
+    accountsWithBalances,
+    journalEntries,
+    vouchers,
+    openVoucherModal,
+    t,
+    missingSystemAccounts,
+    chartRepairing,
+    chartReport,
+    repairChartOfAccounts,
+  } = useBook();
   const [viewMode, setViewMode] = useState<'coa' | 'reconcile' | 'cheques'>('coa');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [groupFilter, setGroupFilter] = useState<string>('All');
@@ -422,7 +435,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       return;
     }
     if (acc.transactionCount > 0) {
-      setBannerNotice('Cannot delete an account with posted transactions. Delete or reverse related vouchers first.');
+      setBannerNotice('Cannot delete an account with posted transactions. Use Deactivate instead — the history stays intact and the account is hidden from new entries.');
       return;
     }
     setBannerNotice(null);
@@ -432,6 +445,38 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     } catch (err) {
       setBannerNotice(getFriendlyErrorMessage(err, 'Failed to delete account.'));
     }
+  };
+
+  const handleToggleActive = async (acc: AccountWithBalance) => {
+    if (!activeBusinessId || acc.isSystem) return;
+    if (!can('manageAccounts')) {
+      setBannerNotice('Only users with Manage Accounts permission can deactivate accounts.');
+      return;
+    }
+    const nextActive = acc.isActive === false;
+    setBannerNotice(null);
+    try {
+      await setAccountActive(activeBusinessId, acc, nextActive);
+      setBannerNotice(
+        nextActive
+          ? `"${acc.name}" reactivated.`
+          : `"${acc.name}" deactivated. Its history and balance are unchanged; it no longer appears in new entries.`
+      );
+    } catch (err) {
+      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to update account status.'));
+    }
+  };
+
+  const handleRepairChart = async () => {
+    setBannerNotice(null);
+    const report = await repairChartOfAccounts();
+    if (!report) return;
+    const parts: string[] = [];
+    parts.push(report.created.length ? `Created: ${report.created.join(', ')}.` : 'No accounts needed creating.');
+    if (report.linked.length) parts.push(`Linked existing: ${report.linked.join('; ')}.`);
+    if (report.missingAfterRepair.length) parts.push(`NOT verified: ${report.missingAfterRepair.join(', ')}.`);
+    if (report.conflicts.length) parts.push(`Needs review: ${report.conflicts.join(' | ')}`);
+    setBannerNotice(parts.join(' '));
   };
 
   const handleExportLedgerPDF = () => {
@@ -578,6 +623,25 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           <button onClick={() => setBannerNotice(null)} className="font-bold underline cursor-pointer shrink-0">
             Dismiss
           </button>
+        </div>
+      )}
+
+      {(missingSystemAccounts.length > 0 || (chartReport && chartReport.conflicts.length > 0)) && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {missingSystemAccounts.length > 0
+              ? `Missing system ledger accounts: ${missingSystemAccounts.join(', ')}. Sales/Purchase posting needs them.`
+              : `Chart of accounts needs review: ${chartReport?.conflicts.join(' | ')}`}
+          </span>
+          {can('manageAccounts') && (
+            <button
+              onClick={() => void handleRepairChart()}
+              disabled={chartRepairing}
+              className="px-2.5 py-1 bg-amber-600 text-white rounded font-semibold disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              {chartRepairing ? 'Repairing…' : 'Repair Chart of Accounts'}
+            </button>
+          )}
         </div>
       )}
 
@@ -766,6 +830,15 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 >
                   <Edit2 className="w-4 h-4" />
                 </button>
+                {!selectedAccount.isSystem && can('manageAccounts') && (
+                  <button
+                    onClick={() => void handleToggleActive(selectedAccount)}
+                    className="px-2 py-1 text-[11px] font-semibold text-slate-600 border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
+                    title={selectedAccount.isActive === false ? 'Reactivate account' : 'Deactivate account (keeps history)'}
+                  >
+                    {selectedAccount.isActive === false ? 'Reactivate' : 'Deactivate'}
+                  </button>
+                )}
                 {!selectedAccount.isSystem && (
                   <button
                     onClick={() => handleDelete(selectedAccount)}

@@ -1,0 +1,378 @@
+/**
+ * Chart of Accounts + Sales/Purchase posting regression suite.
+ * Run: npx tsx tests/chartOfAccountsPosting.test.ts
+ *
+ * Pure-function tests (no Firestore). They pin down the accounting behaviour that the
+ * Firestore transaction in postVoucher() persists.
+ */
+import assert from 'node:assert/strict';
+import {
+  buildCogsJournalLines,
+  buildVoucherJournalLines,
+  generateCashFlowStatement,
+  generateFinancialReports,
+} from '../src/lib/accountingEngine.ts';
+import {
+  SYSTEM_ACCOUNT_DEFINITIONS,
+  findSystemAccount,
+  isEligiblePurchaseAccount,
+  isEligibleSalesAccount,
+  planChartOfAccountsRepair,
+} from '../src/lib/chartOfAccounts.ts';
+import type { Account, JournalEntry, JournalLineInput, Product, Voucher } from '../src/types/accounting.ts';
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`PASS: ${name}`);
+  } catch (err) {
+    console.error(`FAIL: ${name}`);
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fixtures — a "separate test business" built from the canonical system chart
+// ---------------------------------------------------------------------------
+const BIZ = 'biz_test';
+function sysAccounts(exclude: string[] = []): Account[] {
+  return SYSTEM_ACCOUNT_DEFINITIONS.filter((d) => !exclude.includes(d.code)).map((d) => ({
+    id: d.id,
+    userId: 'u_test',
+    businessId: BIZ,
+    name: d.name,
+    category: d.category,
+    openingBalance: 0,
+    openingType: d.openingType,
+    isSystem: true,
+    systemCode: d.code,
+    accountCode: d.accountCode,
+    isActive: true,
+  }));
+}
+const supplier: Account = {
+  id: 'acc_supplier_1', userId: 'u_test', businessId: BIZ, name: 'Test Supplier', category: 'Suppliers',
+  openingBalance: 0, openingType: 'Cr', isSystem: false, isActive: true,
+};
+const customer: Account = {
+  id: 'acc_customer_1', userId: 'u_test', businessId: BIZ, name: 'Test Customer', category: 'Customers',
+  openingBalance: 0, openingType: 'Dr', isSystem: false, isActive: true,
+};
+const extraBank: Account = {
+  id: 'acc_bank_hbl', userId: 'u_test', businessId: BIZ, name: 'HBL Current', category: 'Bank Accounts',
+  openingBalance: 0, openingType: 'Dr', isSystem: false, isActive: true,
+};
+const ACCOUNTS: Account[] = [...sysAccounts(), supplier, customer, extraBank];
+const acc = (code: string) => findSystemAccount(ACCOUNTS, code)!;
+
+function sumDr(lines: JournalLineInput[]) {
+  return Math.round(lines.reduce((s, l) => s + l.debit, 0) * 100) / 100;
+}
+function sumCr(lines: JournalLineInput[]) {
+  return Math.round(lines.reduce((s, l) => s + l.credit, 0) * 100) / 100;
+}
+function net(lines: JournalLineInput[], accountId: string) {
+  return Math.round(
+    lines.filter((l) => l.accountId === accountId).reduce((s, l) => s + l.debit - l.credit, 0) * 100
+  ) / 100;
+}
+const purchase500 = (extra: Partial<Parameters<typeof buildVoucherJournalLines>[0]> = {}) =>
+  buildVoucherJournalLines({
+    voucherType: 'purchase',
+    accounts: ACCOUNTS,
+    primaryAccount: acc('INVENTORY_MAIN'),
+    subtotal: 500,
+    discountAmount: 0,
+    taxAmount: 0,
+    otherCharges: 0,
+    grandTotal: 500,
+    paidAmount: 0,
+    ...extra,
+  });
+
+// ---------------------------------------------------------------------------
+// ROOT CAUSE regression
+// ---------------------------------------------------------------------------
+test('ROOT CAUSE: a Purchase no longer requires SALES_MAIN (or any sales-side account)', () => {
+  // Business whose chart has NO income accounts at all — exactly the screenshot's situation.
+  const noSales = [
+    ...sysAccounts(['SALES_MAIN', 'OTHER_INCOME', 'DISCOUNT_RECEIVED', 'OTHER_CHARGES']),
+    supplier,
+  ];
+  const lines = buildVoucherJournalLines({
+    voucherType: 'purchase',
+    accounts: noSales,
+    partyAccount: supplier,
+    primaryAccount: findSystemAccount(noSales, 'INVENTORY_MAIN'),
+    subtotal: 500, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 500, paidAmount: 0,
+  });
+  assert.equal(sumDr(lines), 500);
+  assert.ok(!lines.some((l) => /sales/i.test(l.accountName)));
+});
+
+test('ROOT CAUSE: missing account error names the account actually needed, never SALES_MAIN for a purchase', () => {
+  const onlyCash = sysAccounts().filter((a) => a.systemCode === 'CASH_MAIN');
+  assert.throws(
+    () =>
+      buildVoucherJournalLines({
+        voucherType: 'purchase', accounts: onlyCash, subtotal: 500, discountAmount: 0, taxAmount: 0,
+        otherCharges: 0, grandTotal: 500, paidAmount: 0,
+      }),
+    (err: Error) => /PURCHASE_MAIN/.test(err.message) && !/SALES_MAIN/.test(err.message)
+  );
+});
+
+test('Purchase refuses an Income/Sales account as its debit account', () => {
+  assert.throws(() => purchase500({ primaryAccount: acc('SALES_MAIN') }), /cannot be used as the Purchase account/);
+  assert.equal(isEligiblePurchaseAccount(acc('SALES_MAIN')), false);
+  assert.equal(isEligiblePurchaseAccount(acc('INVENTORY_MAIN')), true);
+  assert.equal(isEligiblePurchaseAccount(acc('PURCHASE_MAIN')), true);
+  assert.equal(isEligiblePurchaseAccount(acc('ACCOUNTS_RECEIVABLE')), false);
+});
+
+test('Sales refuses expense/inventory accounts as its revenue account', () => {
+  assert.throws(
+    () =>
+      buildVoucherJournalLines({
+        voucherType: 'sales', accounts: ACCOUNTS, primaryAccount: acc('PURCHASE_MAIN'),
+        subtotal: 500, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 500, paidAmount: 500,
+      }),
+    /cannot be used as the Sales account/
+  );
+  assert.equal(isEligibleSalesAccount(acc('SALES_MAIN')), true);
+  assert.equal(isEligibleSalesAccount(acc('DISCOUNT_RECEIVED')), false);
+});
+
+// ---------------------------------------------------------------------------
+// TEST 3 / 4 / 5 — purchase postings
+// ---------------------------------------------------------------------------
+test('TEST 3: credit purchase PKR 500 → Dr Inventory 500 / Cr Supplier 500', () => {
+  const lines = purchase500({ partyAccount: supplier });
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), 500);
+  assert.equal(net(lines, supplier.id), -500);
+  assert.equal(sumDr(lines), sumCr(lines));
+  assert.equal(lines.length, 2);
+});
+
+test('TEST 4: cash purchase PKR 500 → Dr Inventory 500 / Cr Cash 500', () => {
+  const lines = purchase500({ paymentAccount: acc('CASH_MAIN') });
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), 500);
+  assert.equal(net(lines, acc('CASH_MAIN').id), -500);
+  assert.equal(sumDr(lines), sumCr(lines));
+});
+
+test('TEST 5: bank purchase PKR 500 → Dr Inventory 500 / Cr selected Bank 500 (not Cash)', () => {
+  const lines = purchase500({ paymentAccount: extraBank });
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), 500);
+  assert.equal(net(lines, extraBank.id), -500);
+  assert.equal(net(lines, acc('CASH_MAIN').id), 0);
+});
+
+test('Supplier purchase partly paid by bank: payable reduced, bank credited, balanced', () => {
+  const lines = purchase500({ partyAccount: supplier, paymentAccount: extraBank, paidAmount: 200 });
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), 500);
+  assert.equal(net(lines, supplier.id), -300); // remaining payable
+  assert.equal(net(lines, extraBank.id), -200);
+  assert.equal(sumDr(lines), sumCr(lines));
+});
+
+test('Expense purchase: Dr chosen expense account / Cr Cash', () => {
+  const lines = purchase500({ primaryAccount: acc('OPERATING_EXPENSES'), paymentAccount: acc('CASH_MAIN') });
+  assert.equal(net(lines, acc('OPERATING_EXPENSES').id), 500);
+  assert.equal(net(lines, acc('CASH_MAIN').id), -500);
+});
+
+test('Purchase with input tax, discount and freight stays balanced and uses purchase-side accounts', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'purchase', accounts: ACCOUNTS, partyAccount: supplier, primaryAccount: acc('INVENTORY_MAIN'),
+    subtotal: 1000, discountAmount: 100, taxAmount: 153, otherCharges: 50, grandTotal: 1103, paidAmount: 0,
+  });
+  assert.equal(net(lines, acc('TAX_PAYABLE').id), 153); // input tax receivable (Dr)
+  assert.equal(net(lines, acc('DISCOUNT_RECEIVED').id), -100);
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), 1050); // goods + capitalised freight
+  assert.equal(net(lines, supplier.id), -1103);
+  assert.equal(sumDr(lines), sumCr(lines));
+});
+
+test('Purchase return through Inventory credits Inventory and debits Supplier', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'purchase_return', accounts: ACCOUNTS, partyAccount: supplier, primaryAccount: acc('INVENTORY_MAIN'),
+    subtotal: 100, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 100, paidAmount: 0,
+  });
+  assert.equal(net(lines, acc('INVENTORY_MAIN').id), -100);
+  assert.equal(net(lines, supplier.id), 100);
+});
+
+// ---------------------------------------------------------------------------
+// TEST 6 — sales postings use SALES_MAIN, plus COGS
+// ---------------------------------------------------------------------------
+test('TEST 6a: credit sale → Dr Customer / Cr SALES_MAIN', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer,
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 0,
+  });
+  assert.equal(net(lines, customer.id), 800);
+  assert.equal(net(lines, acc('SALES_MAIN').id), -800);
+});
+
+test('TEST 6b: cash sale → Dr Cash / Cr SALES_MAIN; bank sale → Dr selected Bank / Cr SALES_MAIN', () => {
+  const cash = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 800,
+  });
+  assert.equal(net(cash, acc('CASH_MAIN').id), 800);
+  assert.equal(net(cash, acc('SALES_MAIN').id), -800);
+  const bank = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, paymentAccount: extraBank,
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 800,
+  });
+  assert.equal(net(bank, extraBank.id), 800);
+  assert.equal(net(bank, acc('CASH_MAIN').id), 0);
+});
+
+test('TEST 6c: sale with output tax and discount is balanced; tax credited to TAX_PAYABLE', () => {
+  const lines = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer, paymentAccount: acc('CASH_MAIN'),
+    subtotal: 1000, discountAmount: 50, taxAmount: 171, otherCharges: 29, grandTotal: 1150, paidAmount: 500,
+  });
+  assert.equal(net(lines, acc('TAX_PAYABLE').id), -171);
+  assert.equal(net(lines, acc('SALES_MAIN').id), -1000);
+  assert.equal(net(lines, customer.id), 650);
+  assert.equal(sumDr(lines), sumCr(lines));
+});
+
+test('COGS: sale of stock items posts Dr COGS / Cr Inventory at cost; returns reverse it', () => {
+  const products = new Map<string, Pick<Product, 'id' | 'purchaseRate'>>([['p1', { id: 'p1', purchaseRate: 50 }]]);
+  const items = [
+    { productId: 'p1', name: 'Widget', unit: 'Pcs', quantity: 10, rate: 80, discountPercent: 0, discountAmount: 0, taxRateId: '', taxName: '', taxRate: 0, taxAmount: 0, lineTotal: 800 },
+    { productId: '', name: 'Delivery service', unit: 'Job', quantity: 1, rate: 100, discountPercent: 0, discountAmount: 0, taxRateId: '', taxName: '', taxRate: 0, taxAmount: 0, lineTotal: 100 },
+  ];
+  const sale = buildCogsJournalLines({ voucherType: 'sales', items, productsById: products, accounts: ACCOUNTS });
+  assert.equal(net(sale, acc('COST_OF_GOODS_SOLD').id), 500);
+  assert.equal(net(sale, acc('INVENTORY_MAIN').id), -500);
+  const ret = buildCogsJournalLines({ voucherType: 'sales_return', items: [items[0]], productsById: products, accounts: ACCOUNTS });
+  assert.equal(net(ret, acc('INVENTORY_MAIN').id), 500);
+  const noStock = buildCogsJournalLines({ voucherType: 'credit_note', items: [items[0]], productsById: products, accounts: ACCOUNTS, returnStock: false });
+  assert.equal(noStock.length, 0);
+  assert.equal(buildCogsJournalLines({ voucherType: 'purchase', items, productsById: products, accounts: ACCOUNTS }).length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Chart of Accounts: idempotent initialisation
+// ---------------------------------------------------------------------------
+test('COA: empty business → every required system account is planned exactly once', () => {
+  const plan = planChartOfAccountsRepair([]);
+  const required = [
+    'CASH_MAIN', 'BANK_MAIN', 'ACCOUNTS_RECEIVABLE', 'INVENTORY_MAIN', 'FIXED_ASSETS',
+    'ACCOUNTS_PAYABLE', 'TAX_PAYABLE', 'LOANS_PAYABLE', 'OWNER_CAPITAL', 'RETAINED_EARNINGS', 'DRAWINGS',
+    'SALES_MAIN', 'OTHER_INCOME', 'PURCHASE_MAIN', 'COST_OF_GOODS_SOLD', 'OPERATING_EXPENSES', 'OTHER_EXPENSES',
+  ];
+  for (const code of required) assert.ok(plan.toCreate.some((d) => d.code === code), `missing ${code}`);
+  assert.equal(new Set(plan.toCreate.map((d) => d.id)).size, plan.toCreate.length, 'ids unique');
+  assert.equal(new Set(plan.toCreate.map((d) => d.accountCode)).size, plan.toCreate.length, 'codes unique');
+  assert.equal(plan.conflicts.length, 0);
+});
+
+test('COA: legacy business with the original 8 system accounts keeps their ids; only missing ones are created', () => {
+  const legacyCodes = ['CASH_MAIN', 'SALES_MAIN', 'PURCHASE_MAIN', 'TAX_PAYABLE', 'DISCOUNT_ALLOWED', 'DISCOUNT_RECEIVED', 'OTHER_CHARGES', 'INVENTORY_ADJ'];
+  const legacy = sysAccounts().filter((a) => legacyCodes.includes(a.systemCode!)).map((a) => ({ ...a, isActive: undefined, accountCode: undefined }));
+  const plan = planChartOfAccountsRepair(legacy);
+  assert.ok(plan.toCreate.every((d) => !legacyCodes.includes(d.code)));
+  assert.equal(plan.toCreate.length, SYSTEM_ACCOUNT_DEFINITIONS.length - legacyCodes.length);
+  assert.deepEqual(plan.toAdopt, []);
+});
+
+test('COA: re-running after initialisation creates nothing (idempotent — no duplicates on every load)', () => {
+  const plan = planChartOfAccountsRepair(ACCOUNTS);
+  assert.equal(plan.toCreate.length, 0);
+  assert.equal(plan.toAdopt.length, 0);
+});
+
+test('COA: the screenshot case — business with only party/cash accounts gets the missing system accounts', () => {
+  const userCash: Account = { id: 'acc_cash_user', userId: 'u', name: 'Cash', category: 'Cash-in-hand', openingBalance: 2500, openingType: 'Dr', isSystem: false };
+  const plan = planChartOfAccountsRepair([userCash, supplier]);
+  assert.ok(plan.toCreate.some((d) => d.code === 'SALES_MAIN'));
+  assert.ok(plan.toCreate.some((d) => d.code === 'PURCHASE_MAIN'));
+  assert.ok(plan.toCreate.some((d) => d.code === 'INVENTORY_MAIN'));
+  // The user's own "Cash" account is linked as CASH_MAIN (keeps id + opening balance), not duplicated.
+  assert.deepEqual(plan.toAdopt.map((a) => [a.accountId, a.definition.code]), [['acc_cash_user', 'CASH_MAIN']]);
+  assert.ok(!plan.toCreate.some((d) => d.code === 'CASH_MAIN'));
+});
+
+test('COA: ambiguous matches and wrong categories are reported, never auto-duplicated', () => {
+  const a1: Account = { id: 'x1', userId: 'u', name: 'Inventory', category: 'Assets', openingBalance: 0, openingType: 'Dr', isSystem: false };
+  const a2: Account = { id: 'x2', userId: 'u', name: 'Stock', category: 'Assets', openingBalance: 0, openingType: 'Dr', isSystem: false };
+  const wrongCat: Account = { id: 'sys_sales_main', userId: 'u', name: 'Sales Account', category: 'Expense Accounts', openingBalance: 0, openingType: 'Cr', isSystem: true, systemCode: 'SALES_MAIN' };
+  const plan = planChartOfAccountsRepair([a1, a2, wrongCat]);
+  assert.ok(!plan.toCreate.some((d) => d.code === 'INVENTORY_MAIN'));
+  assert.ok(plan.conflicts.some((c) => c.startsWith('INVENTORY_MAIN')));
+  assert.ok(plan.conflicts.some((c) => c.startsWith('SALES_MAIN') && /should be "Income Accounts"/.test(c)));
+});
+
+test('COA: duplicate system codes resolve deterministically to the canonical document', () => {
+  const dup: Account = { ...acc('SALES_MAIN'), id: 'acc_zzz_sales_copy' };
+  const list = [dup, ...ACCOUNTS];
+  assert.equal(findSystemAccount(list, 'SALES_MAIN')!.id, 'sys_sales_main');
+  assert.ok(planChartOfAccountsRepair(list).conflicts.some((c) => c.startsWith('SALES_MAIN')));
+});
+
+test('Inactive accounts are excluded from posting lookups', () => {
+  const list = ACCOUNTS.map((a) => (a.systemCode === 'PURCHASE_MAIN' ? { ...a, isActive: false } : a));
+  assert.equal(findSystemAccount(list, 'PURCHASE_MAIN'), null);
+  assert.equal(isEligiblePurchaseAccount(list.find((a) => a.id === 'sys_purchase_main')), false);
+});
+
+// ---------------------------------------------------------------------------
+// TEST 9 / 10 — ledger integrity and reports
+// ---------------------------------------------------------------------------
+function toEntries(voucherId: string, type: Voucher['voucherType'], lines: JournalLineInput[]): JournalEntry[] {
+  return lines.map((l, i) => ({
+    id: `${voucherId}_${i}`, userId: 'u_test', voucherId, voucherNumber: voucherId, voucherType: type,
+    date: '2026-11-20', accountId: l.accountId, accountName: l.accountName, accountCategory: l.accountCategory,
+    debit: l.debit, credit: l.credit,
+  }));
+}
+
+test('TEST 9 + reports: perpetual flow (buy 500 to Inventory, sell for 800 with COGS 500) → GP 300, TB balanced, BS balances', () => {
+  const buy = purchase500({ partyAccount: supplier });
+  const sell = buildVoucherJournalLines({
+    voucherType: 'sales', accounts: ACCOUNTS, partyAccount: customer,
+    subtotal: 800, discountAmount: 0, taxAmount: 0, otherCharges: 0, grandTotal: 800, paidAmount: 0,
+  });
+  const cogs = buildCogsJournalLines({
+    voucherType: 'sales',
+    items: [{ productId: 'p1', name: 'W', unit: 'Pcs', quantity: 10, rate: 80, discountPercent: 0, discountAmount: 0, taxRateId: '', taxName: '', taxRate: 0, taxAmount: 0, lineTotal: 800 }],
+    productsById: new Map([['p1', { id: 'p1', purchaseRate: 50 }]]),
+    accounts: ACCOUNTS,
+  });
+  const entries = [...toEntries('v_buy', 'purchase', buy), ...toEntries('v_sell', 'sales', [...sell, ...cogs])];
+  const product: Product = { id: 'p1', userId: 'u', name: 'W', unit: 'Pcs', purchaseRate: 50, saleRate: 80, openingStock: 0, currentStock: 0, minStock: 0 };
+  const r = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: entries, vouchers: [], products: [product], taxRates: [] });
+  assert.equal(r.trialTotalDebit, r.trialTotalCredit);
+  assert.equal(r.grossProfit, 300);
+  assert.equal(r.netProfit, 300);
+  assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
+  assert.ok(!r.assets.some((a) => a.name === 'Inventory / Stock'), 'inventory ledger not double-listed');
+});
+
+test('TEST 10: legacy periodic data (Purchase Account + closing stock) reports exactly as before', () => {
+  const buy = purchase500({ partyAccount: supplier, primaryAccount: acc('PURCHASE_MAIN') });
+  const entries = toEntries('v_old', 'purchase', buy);
+  const product: Product = { id: 'p1', userId: 'u', name: 'W', unit: 'Pcs', purchaseRate: 50, saleRate: 80, openingStock: 0, currentStock: 10, minStock: 0 };
+  const r = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: entries, vouchers: [], products: [product], taxRates: [] });
+  // Old formula: GP = sales + closing − opening − purchases = 0 + 500 − 0 − 500 = 0
+  assert.equal(r.grossProfit, 0);
+  assert.equal(r.closingStockValue, 500);
+  assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
+});
+
+test('Cash flow: paying cash for inventory is Operating, not Investing', () => {
+  const buy = purchase500({ paymentAccount: acc('CASH_MAIN') });
+  const cf = generateCashFlowStatement({ accounts: ACCOUNTS, journalEntries: toEntries('v_cf', 'purchase', buy) });
+  assert.equal(cf.netOperatingCash, -500);
+  assert.equal(cf.investingCashFlow, 0);
+});
+
+console.log(`\nAll ${passed} Chart of Accounts & posting checks passed.`);

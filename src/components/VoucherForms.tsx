@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
@@ -15,7 +15,15 @@ import {
   Voucher,
   VoucherLineItem,
   VoucherType,
+  generateSafeId,
 } from '../types/accounting';
+import {
+  findSystemAccount,
+  isActiveAccount,
+  isEligiblePurchaseAccount,
+  isEligibleSalesAccount,
+  sortPurchaseAccounts,
+} from '../lib/chartOfAccounts';
 
 import { AddInvoiceScreen } from './AddInvoiceScreen';
 import { NumericInput } from './NumericInput';
@@ -126,26 +134,33 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
 
+  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can } = useBook();
+  const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
+  const activeAccounts = useMemo(() => accounts.filter(isActiveAccount), [accounts]);
   const cashBankAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Cash-in-hand' || a.category === 'Bank Accounts'),
-    [accounts]
+    () => activeAccounts.filter((a) => a.category === 'Cash-in-hand' || a.category === 'Bank Accounts'),
+    [activeAccounts]
   );
   const customerAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Customers'),
-    [accounts]
+    () => activeAccounts.filter((a) => a.category === 'Customers'),
+    [activeAccounts]
   );
   const supplierAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Suppliers'),
-    [accounts]
+    () => activeAccounts.filter((a) => a.category === 'Suppliers'),
+    [activeAccounts]
   );
-  const salesAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Income Accounts'),
-    [accounts]
-  );
+  const salesAccounts = useMemo(() => accounts.filter(isEligibleSalesAccount), [accounts]);
+  // Purchase side: Inventory, Purchase Account, other expense & asset accounts — never Income/Sales.
   const purchaseAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Expense Accounts'),
+    () => sortPurchaseAccounts(accounts.filter(isEligiblePurchaseAccount)),
     [accounts]
   );
+  const expenseAccounts = useMemo(
+    () => activeAccounts.filter((a) => a.category === 'Expense Accounts'),
+    [activeAccounts]
+  );
+  const inventoryAccountId = useMemo(() => findSystemAccount(accounts, 'INVENTORY_MAIN')?.id || '', [accounts]);
+  const purchaseMainAccountId = useMemo(() => findSystemAccount(accounts, 'PURCHASE_MAIN')?.id || '', [accounts]);
 
   const isSalesSide = type === 'sales' || type === 'sales_return' || type === 'credit_note';
   const isPurchaseSide =
@@ -176,28 +191,18 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       seedVoucher?.partyAccountId ||
       ''
   );
+  // '' = not explicitly chosen yet → the correct default for this voucher type is applied below.
+  // Editing/duplicating restores the account id saved on the voucher; a return linked to an
+  // original bill/invoice reverses through the same account the original used.
   const [primaryAccountId, setPrimaryAccountId] = useState<string>(() => {
     if (seedVoucher?.primaryAccountId) return seedVoucher.primaryAccountId;
-    if (isSalesSide) {
-      return accounts.find((a) => a.systemCode === 'SALES_MAIN')?.id || salesAccounts[0]?.id || '';
-    }
-    if (isPurchaseSide) {
-      return (
-        accounts.find((a) => a.systemCode === 'PURCHASE_MAIN')?.id || purchaseAccounts[0]?.id || ''
-      );
-    }
+    if (isReturnOrNote && prefill?.linkedVoucher?.primaryAccountId) return prefill.linkedVoucher.primaryAccountId;
     if (type === 'contra') {
       return cashBankAccounts[1]?.id || cashBankAccounts[0]?.id || '';
     }
     return '';
   });
-  const [paymentAccountId, setPaymentAccountId] = useState<string>(
-    () =>
-      seedVoucher?.paymentAccountId ||
-      accounts.find((a) => a.systemCode === 'CASH_MAIN')?.id ||
-      cashBankAccounts[0]?.id ||
-      ''
-  );
+  const [paymentAccountId, setPaymentAccountId] = useState<string>(() => seedVoucher?.paymentAccountId || '');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     seedVoucher?.paymentMethod || 'Cash'
   );
@@ -231,6 +236,57 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     }
     return [makeEmptyItem()];
   });
+  // Purchase default: Inventory when every line is a stock product (perpetual inventory),
+  // otherwise the Purchase Account. Never an Income/Sales account.
+  const autoPurchaseAccountId = useMemo(() => {
+    const named = items.filter((r) => r.productId || r.name.trim());
+    const allStock = named.length > 0 && named.every((r) => Boolean(r.productId));
+    return (allStock && inventoryAccountId) || purchaseMainAccountId || purchaseAccounts[0]?.id || '';
+  }, [items, inventoryAccountId, purchaseMainAccountId, purchaseAccounts]);
+  const defaultPrimaryAccountId = isSalesSide
+    ? findSystemAccount(accounts, 'SALES_MAIN')?.id || salesAccounts[0]?.id || ''
+    : isPurchaseSide
+      ? autoPurchaseAccountId
+      : type === 'contra'
+        ? cashBankAccounts[1]?.id || cashBankAccounts[0]?.id || ''
+        : '';
+  const effectivePrimaryAccountId = primaryAccountId || defaultPrimaryAccountId;
+  const effectivePaymentAccountId =
+    paymentAccountId || findSystemAccount(accounts, 'CASH_MAIN')?.id || cashBankAccounts[0]?.id || '';
+
+  // Options for the Sales/Purchase account selector. A saved voucher's account is always shown
+  // (even if since deactivated) so editing restores the exact mapping.
+  const primaryOptions = useMemo(() => {
+    const base = isSalesSide ? salesAccounts : purchaseAccounts;
+    if (effectivePrimaryAccountId && !base.some((a) => a.id === effectivePrimaryAccountId)) {
+      const saved = accounts.find((a) => a.id === effectivePrimaryAccountId);
+      if (saved) return [saved, ...base];
+    }
+    return base;
+  }, [isSalesSide, salesAccounts, purchaseAccounts, effectivePrimaryAccountId, accounts]);
+
+  const handlePaymentMethodChange = (method: PaymentMethod) => {
+    setPaymentMethod(method);
+    const current = accounts.find((a) => a.id === effectivePaymentAccountId);
+    const wantsBank = method !== 'Cash' && method !== 'Other';
+    if (wantsBank && current?.category !== 'Bank Accounts') {
+      const bank =
+        findSystemAccount(accounts, 'BANK_MAIN') || cashBankAccounts.find((a) => a.category === 'Bank Accounts');
+      if (bank) setPaymentAccountId(bank.id);
+    } else if (method === 'Cash' && current?.category !== 'Cash-in-hand') {
+      const cash = findSystemAccount(accounts, 'CASH_MAIN') || cashBankAccounts.find((a) => a.category === 'Cash-in-hand');
+      if (cash) setPaymentAccountId(cash.id);
+    }
+  };
+
+  const handlePaymentAccountChange = (id: string) => {
+    setPaymentAccountId(id);
+    const acc = accounts.find((a) => a.id === id);
+    // Keep the payment method label consistent with the ledger account actually used.
+    if (acc?.category === 'Bank Accounts' && paymentMethod === 'Cash') setPaymentMethod('Bank Transfer');
+    if (acc?.category === 'Cash-in-hand' && paymentMethod !== 'Cash') setPaymentMethod('Cash');
+  };
+
   const [extraDiscount, setExtraDiscount] = useState(
     seedVoucher?.invoiceDiscountAmount ? String(seedVoucher.invoiceDiscountAmount) : ''
   );
@@ -345,11 +401,12 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     const taxAmount = round2(items.reduce((s, r) => s + r.taxAmount, 0));
     const other = round2(Math.max(0, Number(otherCharges) || 0));
     const grandTotal = round2(Math.max(0, subtotal - discountAmount + taxAmount + other));
-    const paid = partyAccountId
-      ? round2(Math.min(grandTotal, Math.max(0, Number(paidAmountInput) || 0)))
-      : grandTotal;
+    // The entered amount is never silently overwritten: an overpayment is reported, not trimmed.
+    const enteredPaid = round2(Math.max(0, Number(paidAmountInput) || 0));
+    const paid = partyAccountId ? enteredPaid : grandTotal;
+    const overpaidBy = partyAccountId ? round2(Math.max(0, enteredPaid - grandTotal)) : 0;
     const remaining = round2(Math.max(0, grandTotal - paid));
-    return { subtotal, discountAmount, taxAmount, other, grandTotal, paid, remaining };
+    return { subtotal, discountAmount, taxAmount, other, grandTotal, paid, remaining, overpaidBy };
   }, [items, extraDiscount, otherCharges, paidAmountInput, partyAccountId]);
 
   const journalTotals = useMemo(() => {
@@ -401,6 +458,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     if (lv) {
       if (lv.partyAccountId) setPartyAccountId(lv.partyAccountId);
       if (lv.items && lv.items.length > 0) setItems(lv.items);
+      // Reverse through the same Sales/Purchase (or Inventory) account the original posted to.
+      if (lv.primaryAccountId) setPrimaryAccountId(lv.primaryAccountId);
     }
   };
 
@@ -455,6 +514,24 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           );
           return;
         }
+        if (!saveAsDraft && invoiceTotals.overpaidBy > 0) {
+          setError(
+            `Paid amount (${formatCurrency(Number(paidAmountInput) || 0, currency)}) is more than the total (${formatCurrency(
+              invoiceTotals.grandTotal,
+              currency
+            )}). Enter at most ${formatCurrency(invoiceTotals.grandTotal, currency)} and record the extra ${formatCurrency(
+              invoiceTotals.overpaidBy,
+              currency
+            )} as an advance ${isSalesSide ? 'receipt' : 'payment'} so it stays in the party ledger.`
+          );
+          return;
+        }
+        if (!saveAsDraft && !effectivePrimaryAccountId) {
+          setError(
+            `No ${isSalesSide ? 'Sales' : 'Purchase'} account is available. Use "Repair Chart of Accounts" below, or create one in Accounts.`
+          );
+          return;
+        }
         finalSubtotal = invoiceTotals.subtotal;
         finalDiscount = invoiceTotals.discountAmount;
         finalTax = invoiceTotals.taxAmount;
@@ -478,7 +555,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           setError('Please select a Party / Account.');
           return;
         }
-        if (type === 'contra' && primaryAccountId === paymentAccountId) {
+        if (type === 'contra' && effectivePrimaryAccountId === effectivePaymentAccountId) {
           setError('Source and destination accounts must be different.');
           return;
         }
@@ -486,10 +563,14 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         finalPaid = amt;
       }
 
-      setSaving(true);
       const partyAccount = accounts.find((a) => a.id === partyAccountId) || null;
-      const primaryAccount = accounts.find((a) => a.id === primaryAccountId) || null;
-      const paymentAccount = accounts.find((a) => a.id === paymentAccountId) || null;
+      if (partyAccountId && !partyAccount) {
+        setError('The selected party account is still syncing from the database. Please wait a moment and try again.');
+        return;
+      }
+      setSaving(true);
+      const primaryAccount = accounts.find((a) => a.id === effectivePrimaryAccountId) || null;
+      const paymentAccount = accounts.find((a) => a.id === effectivePaymentAccountId) || null;
 
       const saved = await postVoucher(uid, {
         voucherType: type,
@@ -520,6 +601,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         isDraft: saveAsDraft,
         existingDraftId: prefill?.editDraft?.id,
         returnStock: isReturnOrNote ? returnStock : true,
+        // One key per opened form: a double-click or retry can never post the voucher twice.
+        idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
 
       if (afterAction === 'pdf') {
@@ -693,21 +776,54 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {isSalesSide ? 'Sales Account' : 'Purchase Account'}
+                    {isSalesSide ? 'Sales Account' : 'Purchase / Inventory Account'}
                   </label>
                   <select
-                    value={primaryAccountId}
+                    value={effectivePrimaryAccountId}
                     onChange={(e) => setPrimaryAccountId(e.target.value)}
                     className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
                   >
-                    {(isSalesSide ? salesAccounts : purchaseAccounts).map((a) => (
+                    {primaryOptions.length === 0 && (
+                      <option value="">
+                        {chartRepairing ? 'Setting up accounts…' : 'No eligible account found'}
+                      </option>
+                    )}
+                    {primaryOptions.map((a) => (
                       <option key={a.id} value={a.id}>
+                        {a.accountCode ? `${a.accountCode} · ` : ''}
                         {a.name}
+                        {a.isActive === false ? ' (inactive)' : ''}
                       </option>
                     ))}
                   </select>
+                  {isPurchaseSide && effectivePrimaryAccountId && effectivePrimaryAccountId === inventoryAccountId && (
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Stock items: Dr Inventory now, Cost of Goods Sold is posted when sold.
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {missingSystemAccounts.length > 0 && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded p-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    This business is missing system ledger accounts ({missingSystemAccounts.join(', ')}).
+                    {can('manageAccounts')
+                      ? ' Repair them to post transactions — existing accounts and balances are not changed.'
+                      : ' Ask the business owner or an account manager to open the app so they are created.'}
+                  </span>
+                  {can('manageAccounts') && (
+                    <button
+                      type="button"
+                      disabled={chartRepairing}
+                      onClick={() => void repairChartOfAccounts()}
+                      className="px-2.5 py-1 bg-amber-600 text-white rounded font-semibold disabled:opacity-60 cursor-pointer"
+                    >
+                      {chartRepairing ? 'Repairing…' : 'Repair Chart of Accounts'}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {quickPartyOpen && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded p-3 flex flex-wrap items-end gap-2">
@@ -890,27 +1006,40 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs"
                     />
                   )}
-                  {partyAccountId && (type === 'sales' || type === 'purchase') && (
+                  {(type === 'sales' || type === 'purchase') && (
                     <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded border border-slate-200">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          {t.common.paidAmount}
-                        </label>
-                        <NumericInput
-                          min={0}
-                          value={paidAmountInput}
-                          onValueChange={(raw) => setPaidAmountInput(raw)}
-                          placeholder="0.00"
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-sm font-mono-num bg-white"
-                        />
-                      </div>
+                      {partyAccountId ? (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            {t.common.paidAmount}
+                          </label>
+                          <NumericInput
+                            min={0}
+                            value={paidAmountInput}
+                            onValueChange={(raw) => setPaidAmountInput(raw)}
+                            placeholder="0.00"
+                            className={`w-full border rounded px-2 py-1 text-sm font-mono-num bg-white ${
+                              invoiceTotals.overpaidBy > 0 ? 'border-red-400' : 'border-slate-300'
+                            }`}
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            {type === 'purchase' ? 'Paid in full' : 'Received in full'}
+                          </label>
+                          <div className="px-2 py-1 text-sm font-mono-num text-slate-700">
+                            {formatNumber(invoiceTotals.grandTotal)}
+                          </div>
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Method
                         </label>
                         <select
                           value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                          onChange={(e) => handlePaymentMethodChange(e.target.value as PaymentMethod)}
                           className="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white"
                         >
                           {PAYMENT_METHODS.map((m) => (
@@ -925,10 +1054,11 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           Via Cash/Bank
                         </label>
                         <select
-                          value={paymentAccountId}
-                          onChange={(e) => setPaymentAccountId(e.target.value)}
+                          value={effectivePaymentAccountId}
+                          onChange={(e) => handlePaymentAccountChange(e.target.value)}
                           className="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white"
                         >
+                          {cashBankAccounts.length === 0 && <option value="">No cash/bank account</option>}
                           {cashBankAccounts.map((cb) => (
                             <option key={cb.id} value={cb.id}>
                               {cb.name}
@@ -936,6 +1066,13 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           ))}
                         </select>
                       </div>
+                      {invoiceTotals.overpaidBy > 0 && (
+                        <p className="col-span-3 text-[11px] text-red-600">
+                          Paid amount exceeds the total by {formatCurrency(invoiceTotals.overpaidBy, currency)}. Overpayments
+                          are not trimmed automatically — enter at most {formatCurrency(invoiceTotals.grandTotal, currency)} and
+                          record the excess as an advance {type === 'purchase' ? 'payment to the supplier' : 'receipt from the customer'}.
+                        </p>
+                      )}
                     </div>
                   )}
                   <div>
@@ -1008,8 +1145,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       From Account (Credit)
                     </label>
                     <select
-                      value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
+                      value={effectivePaymentAccountId}
+                      onChange={(e) => handlePaymentAccountChange(e.target.value)}
                       className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
                     >
                       {cashBankAccounts.map((a) => (
@@ -1024,7 +1161,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       To Account (Debit)
                     </label>
                     <select
-                      value={primaryAccountId}
+                      value={effectivePrimaryAccountId}
                       onChange={(e) => setPrimaryAccountId(e.target.value)}
                       className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
                     >
@@ -1043,8 +1180,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       {type === 'receipt' ? 'Deposit To (Cash / Bank)' : 'Paid From (Cash / Bank)'}
                     </label>
                     <select
-                      value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
+                      value={effectivePaymentAccountId}
+                      onChange={(e) => handlePaymentAccountChange(e.target.value)}
                       className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
                     >
                       {cashBankAccounts.map((a) => (
@@ -1094,7 +1231,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       {isExpenseMode ? (
                         <>
                           <optgroup label="Expense Accounts">
-                            {purchaseAccounts.map((a) => (
+                            {expenseAccounts.map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}
                               </option>

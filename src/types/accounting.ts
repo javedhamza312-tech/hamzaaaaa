@@ -307,6 +307,11 @@ export interface Account {
   source?: 'manual' | 'phone_contact';
   isSystem: boolean;
   systemCode?: string;
+  /** Chart-of-accounts code, e.g. "1010". Optional for legacy accounts. */
+  accountCode?: string;
+  /** Inactive accounts are hidden from selectors and cannot receive new postings. Undefined = active (legacy). */
+  isActive?: boolean;
+  businessId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
