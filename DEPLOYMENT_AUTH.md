@@ -1,29 +1,35 @@
-# Google sign-in on iPhone / mobile (Vercel)
+# Google sign-in (redirect flow) — setup & verification
 
-## What the app does
-- **Phones and in-app browsers** (WhatsApp, Instagram, Facebook links): sign-in uses a full-page
-  **redirect** to Google instead of a popup, because mobile Safari blocks popups.
-- **Desktop:** popup; if the browser blocks it, the app falls back to a redirect automatically.
+## Implementation
+- Provider: **Firebase Authentication — Google** (unchanged; same users, same rules).
+- `signInWithRedirect` on **every** browser (no popups). The app navigates to Google and back;
+  `getRedirectResult` completes sign-in on return. Sessions persist (Firebase local persistence).
+- Duplicate requests are blocked (in-flight guard + disabled button with "Signing in with Google…").
+- Errors from the round trip are shown on the sign-in card. If the browser returns without a
+  session, the card says so instead of silently showing the form again.
 
-## One-time setup so redirects also work in Safari (iPhone/iPad/Mac)
-Safari blocks the cross-site storage a redirect needs when sign-in goes through
-`quantum-sublime-hflln.firebaseapp.com`. The fix is to run the auth handler on your own domain;
-`vercel.json` already proxies `/__/auth/*` to Firebase.
+## Verified configuration (2026-11-29)
+| Item | Status |
+|---|---|
+| `hamzaaaaa.vercel.app` in Firebase → Authentication → Authorized domains | ✅ present |
+| OAuth redirect URI `https://quantum-sublime-hflln.firebaseapp.com/__/auth/handler` | ✅ registered |
+| OAuth redirect URI `https://hamzaaaaa.vercel.app/__/auth/handler` | ❌ **not registered — required for Safari/iPhone/Firefox** |
+| `vercel.json` proxy `/__/auth/*` → Firebase | ✅ in repo (live after merge) |
 
-Replace `YOUR-DOMAIN` with your live domain, e.g. `hamzaaaaa.vercel.app` (no `https://`).
+## Why the same-domain handler is required
+Safari (iPhone, iPad, Mac) and Firefox isolate third-party storage. With the default auth domain
+(`*.firebaseapp.com`) the redirect returns to the app **without** a session. Running the handler on
+the app's own domain (via the Vercel proxy) fixes this. Chrome (desktop/Android) works either way.
 
-1. **Firebase Console → Authentication → Settings → Authorized domains:** make sure `YOUR-DOMAIN` is listed.
-2. **Google Cloud Console → APIs & Services → Credentials →** open the OAuth 2.0 Client ID
-   named *"Web client (auto created by Google Service)"* → **Authorized redirect URIs → Add URI:**
-   `https://YOUR-DOMAIN/__/auth/handler` → Save. (Keep the existing firebaseapp.com URI.)
-3. **Vercel → Project → Settings → Environment Variables:** add
-   `VITE_FIREBASE_AUTH_DOMAIN` = `YOUR-DOMAIN` for **Production**.
-4. **Redeploy** on Vercel (environment variables are read at build time).
+## Steps (in this order)
+1. Merge the PR and wait for Vercel to deploy. Check that
+   `https://hamzaaaaa.vercel.app/__/auth/handler` loads a Firebase page (not 404, not the app).
+2. **Google Cloud Console → APIs & Services → Credentials →** OAuth 2.0 Client ID
+   `712722776980-hthfdgmvjf7jn5466o09psqc71t2t09j` → **Authorized redirect URIs → Add**
+   `https://hamzaaaaa.vercel.app/__/auth/handler` → Save. Keep the firebaseapp.com URI.
+3. **Vercel → Project → Settings → Environment Variables:** `VITE_FIREBASE_AUTH_DOMAIN` =
+   `hamzaaaaa.vercel.app` (Production) → **Redeploy**.
+4. Test on iPhone Safari, WhatsApp link, Android Chrome, desktop Chrome/Firefox/Safari.
 
-Do step 2 **before** step 3: if the redirect URI is not registered, Google rejects sign-in with
-`redirect_uri_mismatch` on every device.
-
-Verify: open `https://YOUR-DOMAIN/__/auth/handler` — it should load a Firebase page (not your app).
-
-Preview deployments (`*-git-*.vercel.app`) use the default firebaseapp.com handler unless you add
-the variable to Preview too and register each preview domain — test sign-in on the production domain.
+Step 2 must be done before step 3, otherwise Google answers `redirect_uri_mismatch` everywhere.
+To undo, delete the Vercel variable and redeploy.

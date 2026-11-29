@@ -27,15 +27,6 @@ const app = initializeApp(
   authDomainOverride ? { ...firebaseConfig, authDomain: authDomainOverride } : firebaseConfig
 );
 
-/** Phones and in-app browsers (WhatsApp, Instagram, Facebook…) block or mishandle OAuth popups. */
-export function shouldUseRedirectSignIn(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isMobile = /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua);
-  return isMobile || isInApp;
-}
-
 function createFirestore(): Firestore {
   if (typeof window !== 'undefined') {
     try {

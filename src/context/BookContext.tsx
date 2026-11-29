@@ -2,7 +2,6 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import {
   getRedirectResult,
   onAuthStateChanged,
-  signInWithPopup,
   signInWithRedirect,
   signOut,
   User,
@@ -14,7 +13,6 @@ import {
   googleAuthProvider,
   handleFirestoreError,
   OperationType,
-  shouldUseRedirectSignIn,
 } from '../lib/firebase';
 import {
   Account,
@@ -84,6 +82,8 @@ interface BookContextValue {
   errorMsg: string | null;
   clearError: () => void;
   signInWithGoogle: () => Promise<void>;
+  /** True while redirecting to Google or completing the return trip. */
+  signingIn: boolean;
   logout: () => Promise<void>;
   userProfile: UserProfile | null;
   memberships: UserBusinessMembership[];
@@ -138,6 +138,31 @@ interface BookContextValue {
   repairChartOfAccounts: () => Promise<ChartOfAccountsReport | null>;
 }
 
+const REDIRECT_PENDING_KEY = 'hisabpro_google_redirect_pending';
+function markRedirectPending(): void {
+  try {
+    sessionStorage.setItem(REDIRECT_PENDING_KEY, String(Date.now()));
+  } catch {
+    // storage unavailable (private mode) — sign-in still works, we just can't show progress
+  }
+}
+function clearRedirectPending(): void {
+  try {
+    sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+  } catch {
+    // ignore
+  }
+}
+/** True for ~10 minutes after leaving for Google, so the return trip shows progress. */
+function isRedirectPending(): boolean {
+  try {
+    const t = Number(sessionStorage.getItem(REDIRECT_PENDING_KEY) || 0);
+    return t > 0 && Date.now() - t < 10 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 const BookContext = createContext<BookContextValue | null>(null);
 
 function activeBizStorageKey(uid: string): string {
@@ -150,6 +175,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [dataLoading, setDataLoading] = useState(false);
   const [readyForListeners, setReadyForListeners] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState<boolean>(() => isRedirectPending());
+  const signInInFlightRef = useRef<boolean>(isRedirectPending());
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<UserBusinessMembership[]>([]);
@@ -246,10 +273,26 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Complete a redirect sign-in (mobile) and surface its errors instead of failing silently.
-    getRedirectResult(auth).catch((err) => {
-      setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
-    });
+    // Returning from Google: complete the redirect sign-in and surface any error.
+    // If we came back signed-out (e.g. the browser blocked the cross-site storage the
+    // redirect relies on), say so instead of silently showing the sign-in screen again.
+    const wasPending = isRedirectPending();
+    getRedirectResult(auth)
+      .then((result) => {
+        if (wasPending && !result && !auth.currentUser) {
+          setErrorMsg(
+            'Google sign-in did not complete. If this keeps happening on iPhone/Safari, the site owner needs to finish the sign-in domain setup (see DEPLOYMENT_AUTH.md).'
+          );
+        }
+      })
+      .catch((err) => {
+        setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
+      })
+      .finally(() => {
+        clearRedirectPending();
+        signInInFlightRef.current = false;
+        setSigningIn(false);
+      });
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAuthLoading(false);
@@ -748,35 +791,22 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const lang = business?.language === 'ur' ? 'ur' : 'en';
   const t = TRANSLATIONS[lang];
 
+  // Google sign-in uses Firebase Auth's REDIRECT flow on every browser (no popups):
+  // the page navigates to Google and returns to the app, where getRedirectResult()
+  // completes the sign-in. A ref guards against duplicate requests (double taps).
   const signInWithGoogle = async () => {
+    if (signInInFlightRef.current) return;
+    signInInFlightRef.current = true;
+    setSigningIn(true);
     setErrorMsg(null);
-    // Phones / in-app browsers: full-page redirect (popups are blocked or open in a lost tab).
-    if (shouldUseRedirectSignIn()) {
-      try {
-        await signInWithRedirect(auth, googleAuthProvider);
-      } catch (err) {
-        setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
-      }
-      return;
-    }
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      markRedirectPending();
+      await signInWithRedirect(auth, googleAuthProvider);
+      // The browser navigates away; nothing after this runs on success.
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      // Desktop browser blocked the popup → fall back to a redirect instead of failing.
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment' ||
-        code === 'auth/web-storage-unsupported'
-      ) {
-        try {
-          await signInWithRedirect(auth, googleAuthProvider);
-          return;
-        } catch (redirectErr) {
-          setErrorMsg(getFriendlyErrorMessage(redirectErr, 'Google Sign-In failed. Please try again.'));
-          return;
-        }
-      }
+      clearRedirectPending();
+      signInInFlightRef.current = false;
+      setSigningIn(false);
       setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
     }
   };
@@ -798,6 +828,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errorMsg,
         clearError: () => setErrorMsg(null),
         signInWithGoogle,
+        signingIn,
         logout,
         userProfile,
         memberships,
