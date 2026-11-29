@@ -1,0 +1,1121 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Building2,
+  FileText,
+  Globe,
+  Hash,
+  History,
+  ImagePlus,
+  Lock,
+  LogOut,
+  Percent,
+  Plus,
+  ShieldCheck,
+  Stamp,
+  Trash2,
+} from 'lucide-react';
+import { useBook } from '../context/BookContext';
+import { formatCurrency } from '../lib/accountingEngine';
+import {
+  compressImageFileToDataUrl,
+  getBusinessLogo,
+  getBusinessStamp,
+  getSignatoryName,
+  setBusinessLogo,
+  setBusinessStamp,
+  setSignatoryName,
+} from '../lib/brandingStorage';
+import { getFriendlyErrorMessage } from '../lib/errorUtils';
+import {
+  DEFAULT_PREFIXES,
+  DEFAULT_SEQUENCES,
+  closeFinancialYear,
+  deleteTaxRate,
+  installTaxRatePresetBatch,
+  saveTaxRate,
+  updateBusinessProfile,
+} from '../services/firestoreService';
+import {
+  ALL_NUMBERING_KEYS,
+  ExchangeRateEntry,
+  LanguageCode,
+  NumberingDocKey,
+  TaxRate,
+  round2,
+  todayISO,
+} from '../types/accounting';
+import { BusinessSecurityPanel } from './BusinessSecurityPanel';
+import { NumericInput } from './NumericInput';
+
+const REGIONAL_TAX_PRESETS: Array<{
+  region: string;
+  items: Array<{ name: string; rate: number; taxType: TaxRate['taxType'] }>;
+}> = [
+  {
+    region: 'Pakistan (FBR / Provincial)',
+    items: [
+      { name: 'FBR Standard GST (18%)', rate: 18, taxType: 'GST' },
+      { name: 'FBR Reduced GST (5%)', rate: 5, taxType: 'GST' },
+      { name: 'Federal Excise Duty (1%)', rate: 1, taxType: 'FED' },
+      { name: 'Withholding Tax WHT (4%)', rate: 4, taxType: 'WHT' },
+      { name: 'Provincial Services PST (16%)', rate: 16, taxType: 'PST' },
+    ],
+  },
+  {
+    region: 'UAE (FTA VAT)',
+    items: [
+      { name: 'UAE Standard VAT (5%)', rate: 5, taxType: 'VAT' },
+      { name: 'UAE Zero-Rated VAT (0%)', rate: 0, taxType: 'Zero-Rated' },
+    ],
+  },
+  {
+    region: 'Saudi Arabia (ZATCA VAT)',
+    items: [
+      { name: 'KSA Standard VAT (15%)', rate: 15, taxType: 'VAT' },
+      { name: 'KSA Zero-Rated VAT (0%)', rate: 0, taxType: 'Zero-Rated' },
+    ],
+  },
+  {
+    region: 'United Kingdom (HMRC VAT)',
+    items: [
+      { name: 'UK Standard VAT (20%)', rate: 20, taxType: 'VAT' },
+      { name: 'UK Reduced VAT (5%)', rate: 5, taxType: 'VAT' },
+    ],
+  },
+  {
+    region: 'United States / Canada / Australia',
+    items: [
+      { name: 'US State Sales Tax (8.25%)', rate: 8.25, taxType: 'State' },
+      { name: 'Canada Federal GST (5%)', rate: 5, taxType: 'GST' },
+      { name: 'Canada Ontario HST (13%)', rate: 13, taxType: 'HST' },
+      { name: 'Australia GST (10%)', rate: 10, taxType: 'GST' },
+    ],
+  },
+  {
+    region: 'Universal Zero-Rated & Exempt',
+    items: [
+      { name: 'Zero-Rated Supply (0%)', rate: 0, taxType: 'Zero-Rated' },
+      { name: 'Tax Exempt (0%)', rate: 0, taxType: 'Exempt' },
+    ],
+  },
+];
+
+export const MoreTab: React.FC = () => {
+  const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, logout, t } =
+    useBook();
+
+  const [section, setSection] = useState<'business' | 'workspace' | 'taxes' | 'numbering' | 'audit'>(
+    pendingInvites.length > 0 ? 'workspace' : 'business'
+  );
+
+  // Business form state
+  const [businessName, setBusinessName] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [ntn, setNtn] = useState('');
+  const [strn, setStrn] = useState('');
+  const [currency, setCurrency] = useState('PKR');
+  const [language, setLanguage] = useState<LanguageCode>('en');
+  const [dateFormat, setDateFormat] = useState<'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY'>('YYYY-MM-DD');
+  const [numberFormatLocale, setNumberFormatLocale] = useState('en-US');
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRateEntry[]>([]);
+  const [newFxCurrency, setNewFxCurrency] = useState('USD');
+  const [newFxRate, setNewFxRate] = useState('278');
+  const [fyStart, setFyStart] = useState('');
+  const [fyEnd, setFyEnd] = useState('');
+  const [invoiceFooter, setInvoiceFooter] = useState('');
+  const [logoPreview, setLogoPreview] = useState('');
+  const [stampPreview, setStampPreview] = useState('');
+  const [signatoryInput, setSignatoryInput] = useState('');
+  const [savingBiz, setSavingBiz] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+
+  const [website, setWebsite] = useState('');
+  const [country, setCountry] = useState('Pakistan');
+  const [defaultTerms, setDefaultTerms] = useState('');
+  const [bankDetails, setBankDetails] = useState('');
+  const [enableYearPrefix, setEnableYearPrefix] = useState(false);
+
+  // Financial Year Closing state
+  const [closingDate, setClosingDate] = useState(todayISO());
+  const [closingEquityId, setClosingEquityId] = useState('');
+  const [closingBusy, setClosingBusy] = useState(false);
+
+  // Numbering state
+  const [prefixes, setPrefixes] = useState<Record<string, string>>({ ...DEFAULT_PREFIXES });
+  const [sequences, setSequences] = useState<Record<string, number>>({ ...DEFAULT_SEQUENCES });
+
+  // New Tax Rate form
+  const [taxName, setTaxName] = useState('');
+  const [taxRateVal, setTaxRateVal] = useState('');
+  const [taxType, setTaxType] = useState<TaxRate['taxType']>('GST');
+  const [taxBusy, setTaxBusy] = useState(false);
+
+  const capitalAccounts = useMemo(
+    () => accounts.filter((a) => a.category === 'Capital Accounts'),
+    [accounts]
+  );
+
+  const estimatedClosingNetProfit = useMemo(() => {
+    let credits = 0;
+    let debits = 0;
+    for (const acc of accounts) {
+      if (acc.category !== 'Income Accounts' && acc.category !== 'Expense Accounts') continue;
+      let signed = acc.openingType === 'Dr' ? acc.openingBalance : -acc.openingBalance;
+      for (const e of journalEntries) {
+        if (e.accountId === acc.id && e.date <= closingDate) {
+          signed = round2(signed + (Number(e.debit) || 0) - (Number(e.credit) || 0));
+        }
+      }
+      if (signed < 0) credits = round2(credits + Math.abs(signed));
+      else debits = round2(debits + signed);
+    }
+    return round2(credits - debits);
+  }, [accounts, journalEntries, closingDate]);
+
+  useEffect(() => {
+    if (!business) return;
+    setBusinessName(business.businessName || '');
+    setOwnerName(business.ownerName || '');
+    setPhone(business.phone || '');
+    setAddress(business.address || '');
+    setCity(business.city || '');
+    setNtn(business.ntn || '');
+    setStrn(business.strn || '');
+    setCurrency(business.currency || 'PKR');
+    setLanguage(business.language || 'en');
+    setDateFormat(business.dateFormat || 'YYYY-MM-DD');
+    setNumberFormatLocale(business.numberFormatLocale || 'en-US');
+    setExchangeRates(business.exchangeRates || []);
+    setFyStart(business.financialYearStart || '');
+    setFyEnd(business.financialYearEnd || '');
+    if (business.financialYearEnd) setClosingDate(business.financialYearEnd);
+    setInvoiceFooter(business.invoiceFooter || '');
+    setWebsite(business.website || '');
+    setCountry(business.country || 'Pakistan');
+    setDefaultTerms(business.defaultTerms || '');
+    setBankDetails(business.bankDetails || '');
+    setEnableYearPrefix(Boolean(business.enableYearPrefix));
+    if (activeBusinessId) {
+      setLogoPreview(getBusinessLogo(activeBusinessId));
+      setStampPreview(getBusinessStamp(activeBusinessId));
+      setSignatoryInput(getSignatoryName(activeBusinessId, business.ownerName || ''));
+    }
+    setPrefixes({ ...DEFAULT_PREFIXES, ...(business.prefixes || {}) });
+    setSequences({ ...DEFAULT_SEQUENCES, ...(business.sequences || {}) });
+  }, [business, activeBusinessId]);
+
+  const showNotice = (msg: string) => {
+    setErrorNotice(null);
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 3500);
+  };
+
+  const handleSaveBusiness = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBusinessId || !can('manageBusiness')) return;
+    setSavingBiz(true);
+    setErrorNotice(null);
+    try {
+      setSignatoryName(activeBusinessId, signatoryInput.trim());
+      await updateBusinessProfile(activeBusinessId, {
+        businessName,
+        ownerName,
+        phone,
+        website,
+        address,
+        city,
+        country,
+        ntn,
+        strn,
+        currency,
+        language,
+        dateFormat,
+        numberFormatLocale,
+        exchangeRates,
+        financialYearStart: fyStart,
+        financialYearEnd: fyEnd,
+        invoiceFooter,
+        defaultTerms,
+        bankDetails,
+      });
+      showNotice('Business settings & localization preferences saved.');
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Failed to save business settings.'));
+    } finally {
+      setSavingBiz(false);
+    }
+  };
+
+  const handleCloseFinancialYear = async () => {
+    if (!activeBusinessId || !business || !can('manageBusiness')) return;
+    const equityAcc =
+      capitalAccounts.find((a) => a.id === closingEquityId) || capitalAccounts[0];
+    if (!equityAcc) {
+      setErrorNotice('Create a Capital / Retained Earnings account first to transfer Net Profit/Loss.');
+      return;
+    }
+    setClosingBusy(true);
+    setErrorNotice(null);
+    try {
+      const res = await closeFinancialYear(activeBusinessId, {
+        closingDate,
+        equityAccount: equityAcc,
+        accounts,
+        journalEntries,
+        business,
+      });
+      showNotice(
+        `Financial year closed through ${closingDate} (${res.closingVoucherNumber}).`
+      );
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Failed to close financial year.'));
+    } finally {
+      setClosingBusy(false);
+    }
+  };
+
+  const handleInstallTaxPreset = async (
+    items: Array<{ name: string; rate: number; taxType: TaxRate['taxType'] }>,
+    regionLabel: string
+  ) => {
+    if (!activeBusinessId || !can('manageBusiness')) return;
+    setTaxBusy(true);
+    setErrorNotice(null);
+    try {
+      const count = await installTaxRatePresetBatch(activeBusinessId, items, taxRates);
+      showNotice(
+        count > 0
+          ? `Installed ${count} ${regionLabel} tax rate templates.`
+          : `All ${regionLabel} tax rates already exist.`
+      );
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Failed to install tax rate presets.'));
+    } finally {
+      setTaxBusy(false);
+    }
+  };
+
+  const handleSaveNumbering = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBusinessId || !can('manageBusiness')) return;
+    setSavingBiz(true);
+    setErrorNotice(null);
+    try {
+      const normalizedSequences: Record<string, number> = {};
+      for (const [k, v] of Object.entries(sequences)) {
+        normalizedSequences[k] = Math.max(1, Math.floor(Number(v) || 1));
+      }
+      await updateBusinessProfile(activeBusinessId, {
+        prefixes,
+        sequences: normalizedSequences,
+        enableYearPrefix,
+      });
+      setSequences(normalizedSequences);
+      showNotice('Invoice numbering settings saved.');
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Failed to save numbering.'));
+    } finally {
+      setSavingBiz(false);
+    }
+  };
+
+  const handleAddTax = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBusinessId || !taxName.trim() || !can('manageBusiness')) return;
+    await saveTaxRate(activeBusinessId, {
+      name: taxName.trim(),
+      rate: Number(taxRateVal) || 0,
+      taxType,
+      isActive: true,
+    });
+    setTaxName('');
+    setTaxRateVal('');
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-tabs */}
+      <div className="bg-white border border-slate-200 rounded-md p-2 flex items-center gap-1.5 overflow-x-auto">
+        <button
+          onClick={() => setSection('business')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            section === 'business' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5" /> Business Settings
+        </button>
+        <button
+          onClick={() => setSection('workspace')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            section === 'workspace' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" /> Multi-Business, Team &amp; Security
+          {pendingInvites.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold">
+              {pendingInvites.length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setSection('taxes')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            section === 'taxes' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          <Percent className="w-3.5 h-3.5" /> GST &amp; Tax Rates ({taxRates.length})
+        </button>
+        <button
+          onClick={() => setSection('numbering')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            section === 'numbering' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          <Hash className="w-3.5 h-3.5" /> Invoice Numbering
+        </button>
+        {can('viewAuditLogs') && (
+          <button
+            onClick={() => setSection('audit')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              section === 'audit' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" /> Audit History
+          </button>
+        )}
+      </div>
+
+      {section === 'workspace' && <BusinessSecurityPanel />}
+
+      {savedNotice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded">
+          {savedNotice}
+        </div>
+      )}
+      {errorNotice && (
+        <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-2 rounded">
+          {errorNotice}
+        </div>
+      )}
+
+      {/* BUSINESS & PAKISTAN SETTINGS */}
+      {section === 'business' && (
+        <form
+          onSubmit={handleSaveBusiness}
+          className="bg-white border border-slate-200 rounded-md p-4 space-y-4 text-sm"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Business Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Owner / Proprietor
+              </label>
+              <input
+                type="text"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">City</label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="Karachi / Lahore / Islamabad"
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                NTN (National Tax Number)
+              </label>
+              <input
+                type="text"
+                value={ntn}
+                onChange={(e) => setNtn(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                STRN (Sales Tax Reg #)
+              </label>
+              <input
+                type="text"
+                value={strn}
+                onChange={(e) => setStrn(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Business Address
+            </label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Currency</label>
+              <input
+                type="text"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                <Globe className="w-3.5 h-3.5" /> Language
+              </label>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+              >
+                <option value="en">English</option>
+                <option value="ur">اردو (Urdu)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Financial Year Start
+              </label>
+              <input
+                type="date"
+                value={fyStart}
+                onChange={(e) => setFyStart(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Financial Year End
+              </label>
+              <input
+                type="date"
+                value={fyEnd}
+                onChange={(e) => setFyEnd(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                <FileText className="w-3.5 h-3.5" /> Invoice Footer Note
+              </label>
+              <input
+                type="text"
+                value={invoiceFooter}
+                onChange={(e) => setInvoiceFooter(e.target.value)}
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Website / Country
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://example.com"
+                  className="w-full border border-slate-300 rounded px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  placeholder="Pakistan / UAE / UK"
+                  className="w-full border border-slate-300 rounded px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Default Terms &amp; Conditions
+              </label>
+              <textarea
+                rows={2}
+                value={defaultTerms}
+                onChange={(e) => setDefaultTerms(e.target.value)}
+                placeholder="Standard invoice payment & return terms..."
+                className="w-full border border-slate-300 rounded px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Bank / Payment Instructions
+              </label>
+              <textarea
+                rows={2}
+                value={bankDetails}
+                onChange={(e) => setBankDetails(e.target.value)}
+                placeholder="Bank Name, Account Title, IBAN / Swift..."
+                className="w-full border border-slate-300 rounded px-3 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Date Format</label>
+              <select
+                value={dateFormat}
+                onChange={(e) =>
+                  setDateFormat(e.target.value as 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY')
+                }
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              >
+                <option value="DD-MM-YYYY">DD-MM-YYYY (16-11-2026)</option>
+                <option value="YYYY-MM-DD">YYYY-MM-DD (2026-11-16)</option>
+                <option value="MM/DD/YYYY">MM/DD/YYYY (11/16/2026)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Number Locale</label>
+              <select
+                value={numberFormatLocale}
+                onChange={(e) => setNumberFormatLocale(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              >
+                <option value="en-US">International (1,000,000.00)</option>
+                <option value="en-PK">Pakistan / South Asia</option>
+                <option value="en-GB">United Kingdom</option>
+                <option value="en-AE">UAE / Gulf</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                FX Exchange Rates (1 Foreign Currency = X {currency})
+              </label>
+              <div className="flex flex-wrap gap-1.5 items-center">
+                <input
+                  type="text"
+                  value={newFxCurrency}
+                  onChange={(e) => setNewFxCurrency(e.target.value.toUpperCase())}
+                  placeholder="USD"
+                  maxLength={5}
+                  className="w-16 border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num uppercase"
+                />
+                <NumericInput
+                  min={0}
+                  value={newFxRate}
+                  onValueChange={(raw) => setNewFxRate(raw)}
+                  placeholder="Rate"
+                  className="w-24 border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = newFxCurrency.trim().toUpperCase();
+                    const r = Number(newFxRate) || 0;
+                    if (!code || r <= 0) return;
+                    setExchangeRates((prev) => [
+                      ...prev.filter((x) => x.currency !== code),
+                      { currency: code, rateToBase: r, updatedDate: todayISO() },
+                    ]);
+                  }}
+                  className="px-2.5 py-1.5 bg-emerald-50 border border-emerald-300 text-[#087C46] rounded text-xs font-semibold cursor-pointer"
+                >
+                  + Add FX Rate
+                </button>
+              </div>
+              {exchangeRates.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {exchangeRates.map((fx) => (
+                    <span
+                      key={fx.currency}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] font-mono-num text-slate-700"
+                    >
+                      1 {fx.currency} = {fx.rateToBase} {currency}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExchangeRates((prev) =>
+                            prev.filter((x) => x.currency !== fx.currency)
+                          )
+                        }
+                        className="text-red-500 hover:text-red-700 font-bold cursor-pointer ml-1"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Invoice Logo, Stamp & Authorized Signatory */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Business Logo
+              </label>
+              <div className="flex items-center gap-2.5">
+                {logoPreview ? (
+                  <img
+                    src={logoPreview}
+                    alt="Business Logo"
+                    className="w-12 h-12 rounded border border-slate-200 object-contain bg-white"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
+                    No Logo
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5" /> Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !activeBusinessId) return;
+                        try {
+                          const dataUrl = await compressImageFileToDataUrl(file, 160);
+                          setBusinessLogo(activeBusinessId, dataUrl);
+                          setLogoPreview(dataUrl);
+                        } catch {
+                          // ignore invalid image
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {logoPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!activeBusinessId) return;
+                        setBusinessLogo(activeBusinessId, '');
+                        setLogoPreview('');
+                      }}
+                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded text-xs font-semibold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Company Seal / Stamp
+              </label>
+              <div className="flex items-center gap-2.5">
+                {stampPreview ? (
+                  <img
+                    src={stampPreview}
+                    alt="Business Stamp"
+                    className="w-12 h-12 rounded border border-slate-200 object-contain bg-white"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
+                    No Stamp
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                    <Stamp className="w-3.5 h-3.5" /> Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !activeBusinessId) return;
+                        try {
+                          const dataUrl = await compressImageFileToDataUrl(file, 160);
+                          setBusinessStamp(activeBusinessId, dataUrl);
+                          setStampPreview(dataUrl);
+                        } catch {
+                          // ignore invalid image
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {stampPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!activeBusinessId) return;
+                        setBusinessStamp(activeBusinessId, '');
+                        setStampPreview('');
+                      }}
+                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded text-xs font-semibold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Authorized Signatory Name
+              </label>
+              <input
+                type="text"
+                value={signatoryInput}
+                onChange={(e) => setSignatoryInput(e.target.value)}
+                placeholder="e.g. Proprietor / Accounts Manager"
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+            <div className="text-xs text-slate-500">Signed in as {user?.email}</div>
+            <button
+              type="submit"
+              disabled={savingBiz}
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+            >
+              {savingBiz ? 'Saving...' : 'Save Business Settings'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* FINANCIAL YEAR CLOSING & PERIOD LOCK CARD */}
+      {section === 'business' && can('manageBusiness') && (
+        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-[#087C46]" /> Financial Year Closing &amp; Period Lock
+              </h3>
+              <p className="text-slate-500">
+                Closes Income &amp; Expense accounts into Retained Earnings / Owner Equity and locks entries on or before the closing date.
+              </p>
+            </div>
+            {business?.closedThroughDate && (
+              <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">
+                Books Locked Through: {business.closedThroughDate}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Closing Date</label>
+              <input
+                type="date"
+                value={closingDate}
+                onChange={(e) => setClosingDate(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Equity / Retained Earnings Account
+              </label>
+              <select
+                value={closingEquityId || capitalAccounts[0]?.id || ''}
+                onChange={(e) => setClosingEquityId(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+              >
+                {capitalAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded px-3 py-1.5">
+              <div className="text-[10px] text-slate-500">Estimated Net Profit / (Loss)</div>
+              <div
+                className={`font-mono-num font-bold ${
+                  estimatedClosingNetProfit >= 0 ? 'text-[#087C46]' : 'text-red-600'
+                }`}
+              >
+                {formatCurrency(estimatedClosingNetProfit, currency)}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={closingBusy}
+              onClick={handleCloseFinancialYear}
+              className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded font-bold cursor-pointer"
+            >
+              {closingBusy ? 'Closing...' : 'Close Year & Lock Period'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* CONFIGURABLE GST & TAXES */}
+      {section === 'taxes' && (
+        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Configurable GST &amp; Tax Rates</h3>
+            <p className="text-xs text-slate-500">
+              Define your own GST, PST, WHT, or custom tax rates. Nothing is hardcoded.
+            </p>
+          </div>
+
+          <form onSubmit={handleAddTax} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              required
+              value={taxName}
+              onChange={(e) => setTaxName(e.target.value)}
+              placeholder="Tax Name (e.g., Standard GST)"
+              className="sm:col-span-5 border border-slate-300 rounded px-3 py-2 text-sm"
+            />
+            <NumericInput
+              required
+              min={0}
+              max={100}
+              value={taxRateVal}
+              onValueChange={(raw) => setTaxRateVal(raw)}
+              placeholder="Rate %"
+              className="sm:col-span-3 border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+            />
+            <select
+              value={taxType}
+              onChange={(e) => setTaxType(e.target.value as TaxRate['taxType'])}
+              className="sm:col-span-2 border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+            >
+              <option value="GST">GST</option>
+              <option value="VAT">VAT</option>
+              <option value="HST">HST</option>
+              <option value="PST">PST</option>
+              <option value="FED">FED</option>
+              <option value="WHT">WHT</option>
+              <option value="State">State</option>
+              <option value="Zero-Rated">Zero-Rated</option>
+              <option value="Exempt">Exempt</option>
+              <option value="Other">Other</option>
+            </select>
+            <button
+              type="submit"
+              className="sm:col-span-2 bg-[#087C46] text-white text-xs font-semibold rounded px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add
+            </button>
+          </form>
+
+          {/* Regional International Tax Presets */}
+          {can('manageBusiness') && (
+            <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-2">
+              <div className="text-xs font-bold text-slate-800">
+                Regional Tax Templates (One-Click Install)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {REGIONAL_TAX_PRESETS.map((preset) => (
+                  <button
+                    key={preset.region}
+                    type="button"
+                    disabled={taxBusy}
+                    onClick={() => void handleInstallTaxPreset(preset.items, preset.region)}
+                    className="px-2.5 py-1.5 bg-white border border-emerald-300 text-[#087C46] hover:bg-emerald-50 rounded text-[11px] font-semibold cursor-pointer"
+                  >
+                    + {preset.region}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Disclaimer: Regional tax presets are convenience templates only. Please verify current statutory rates (FBR, FTA, ZATCA, HMRC, US State, CRA, ATO) with your local tax advisor before filing.
+              </p>
+            </div>
+          )}
+
+          {taxRates.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">
+              No tax rates configured yet. Add one above or install a regional preset to apply on invoices.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded">
+              {taxRates.map((tr) => (
+                <div key={tr.id} className="px-3.5 py-2.5 flex items-center justify-between text-sm">
+                  <div>
+                    <span className="font-semibold text-slate-900">{tr.name}</span>
+                    <span className="text-xs text-slate-500 ml-2">
+                      {tr.taxType} · {tr.rate}%
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() =>
+                        activeBusinessId &&
+                        can('manageBusiness') &&
+                        saveTaxRate(activeBusinessId, {
+                          id: tr.id,
+                          name: tr.name,
+                          rate: tr.rate,
+                          taxType: tr.taxType,
+                          isActive: !tr.isActive,
+                        })
+                      }
+                      className={`text-xs font-semibold px-2 py-1 rounded cursor-pointer ${
+                        tr.isActive
+                          ? 'bg-emerald-50 text-[#087C46]'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {tr.isActive ? 'Active' : 'Disabled'}
+                    </button>
+                    {can('manageBusiness') && (
+                      <button
+                        onClick={() => activeBusinessId && deleteTaxRate(activeBusinessId, tr.id)}
+                        className="text-red-600 p-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CUSTOM INVOICE NUMBERING */}
+      {section === 'numbering' && (
+        <form
+          onSubmit={handleSaveNumbering}
+          className="bg-white border border-slate-200 rounded-md p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">Custom Invoice &amp; Document Numbering</h3>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enableYearPrefix}
+                onChange={(e) => setEnableYearPrefix(e.target.checked)}
+                className="accent-[#087C46]"
+              />
+              Include Financial Year Tag (e.g. INV-2026-0001)
+            </label>
+          </div>
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded">
+            {ALL_NUMBERING_KEYS.map((key: NumberingDocKey) => {
+              const labelMap: Record<string, string> = {
+                ...t.vouchers,
+                proforma: 'Proforma Invoice',
+                quotation: 'Quotation',
+                estimate: 'Estimate',
+                delivery_challan: 'Delivery Challan',
+                sales_order: 'Sales Order',
+                purchase_order: 'Purchase Order',
+                recurring: 'Recurring Rule',
+              };
+              return (
+                <div key={key} className="px-3 py-2 grid grid-cols-12 gap-2 items-center text-xs">
+                  <div className="col-span-5 font-semibold text-slate-800">{labelMap[key] || key}</div>
+                  <div className="col-span-4">
+                    <input
+                      type="text"
+                      value={prefixes[key] || ''}
+                      onChange={(e) => setPrefixes({ ...prefixes, [key]: e.target.value })}
+                      className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
+                      placeholder="Prefix"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <NumericInput
+                      allowDecimal={false}
+                      min={1}
+                      value={sequences[key] ?? 1}
+                      onChangeNumber={(num) =>
+                        setSequences({ ...sequences, [key]: num >= 1 ? Math.floor(num) : 0 })
+                      }
+                      placeholder="1"
+                      className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+            >
+              Save Numbering
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* AUDIT HISTORY */}
+      {section === 'audit' && (
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          {auditLogs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">No audit logs recorded yet.</div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {auditLogs.map((log) => (
+                <div key={log.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-slate-800">{log.action}</span>
+                    <span className="text-slate-600 ml-2">{log.summary}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 shrink-0">{log.entityType}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SIGN OUT */}
+      <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between">
+        <div className="text-xs text-slate-600">
+          Account: <span className="font-semibold text-slate-900">{user?.email}</span>
+        </div>
+        <button
+          onClick={logout}
+          className="px-3.5 py-2 border border-red-200 text-red-600 hover:bg-red-50 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" /> {t.common.signOut}
+        </button>
+      </div>
+    </div>
+  );
+};

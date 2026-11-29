@@ -1,0 +1,4145 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import { User } from 'firebase/auth';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
+import { ROLE_PERMISSION_PRESETS, normalizeRolePermissions } from '../lib/rbac';
+import {
+  Account,
+  AccountCategory,
+  BusinessInvitation,
+  BusinessMember,
+  BusinessProfile,
+  BusinessRole,
+  CommercialDocStatus,
+  CommercialDocType,
+  CommercialDocument,
+  CustomerRecord,
+  DocumentWorkflowStatus,
+  ExpenseRecord,
+  InvoiceTemplateConfig,
+  JournalEntry,
+  JournalLineInput,
+  OtherChargeItem,
+  PaymentMethod,
+  PaymentRecord,
+  Product,
+  RecurringFrequency,
+  RecurringInvoiceRule,
+  RolePermissions,
+  StockMovement,
+  SupplierRecord,
+  TaxBreakdownItem,
+  TaxProfileRecord,
+  TaxRate,
+  Voucher,
+  VoucherLineItem,
+  VoucherType,
+  WarehouseRecord,
+  generateSafeId,
+  round2,
+  sanitizeStr,
+  todayISO,
+} from '../types/accounting';
+import { buildVoucherJournalLines } from '../lib/accountingEngine';
+
+function getActorUid(fallback?: string): string {
+  return auth.currentUser?.uid || fallback || '';
+}
+
+async function queryBusinessSubDocs(
+  businessId: string,
+  subCol: string
+): Promise<QueryDocumentSnapshot[]> {
+  const colRef = collection(db, 'businesses', businessId, subCol);
+  const actorUid = getActorUid(businessId);
+  const byBiz = await getDocs(query(colRef, where('businessId', '==', businessId)));
+  if (businessId !== actorUid) {
+    return byBiz.docs;
+  }
+  const byUser = await getDocs(query(colRef, where('userId', '==', actorUid)));
+  const merged = new Map<string, QueryDocumentSnapshot>();
+  byBiz.docs.forEach((d) => merged.set(d.id, d));
+  byUser.docs.forEach((d) => {
+    if (!merged.has(d.id)) merged.set(d.id, d);
+  });
+  return Array.from(merged.values());
+}
+
+export const DEFAULT_PREFIXES: Record<string, string> = {
+  sales: 'INV-',
+  purchase: 'PUR-',
+  receipt: 'REC-',
+  payment: 'PAY-',
+  journal: 'JRN-',
+  contra: 'CNT-',
+  sales_return: 'SR-',
+  purchase_return: 'PR-',
+  credit_note: 'CN-',
+  debit_note: 'DN-',
+  proforma: 'PI-',
+  quotation: 'QUO-',
+  estimate: 'EST-',
+  delivery_challan: 'DC-',
+  sales_order: 'SO-',
+  purchase_order: 'PO-',
+  recurring: 'REC-',
+};
+
+export const DEFAULT_SEQUENCES: Record<string, number> = {
+  sales: 1,
+  purchase: 1,
+  receipt: 1,
+  payment: 1,
+  journal: 1,
+  contra: 1,
+  sales_return: 1,
+  purchase_return: 1,
+  credit_note: 1,
+  debit_note: 1,
+  proforma: 1,
+  quotation: 1,
+  estimate: 1,
+  delivery_challan: 1,
+  sales_order: 1,
+  purchase_order: 1,
+  recurring: 1,
+};
+
+export function formatDocSequenceNumber(
+  business: BusinessProfile | null | undefined,
+  key: string,
+  seqOverride?: number
+): string {
+  const prefix = business?.prefixes?.[key] ?? DEFAULT_PREFIXES[key] ?? `${key.slice(0, 3).toUpperCase()}-`;
+  const seq = seqOverride ?? business?.sequences?.[key] ?? 1;
+  const padded = String(seq).padStart(4, '0');
+  if (business?.enableYearPrefix) {
+    const yr = new Date().getFullYear();
+    return `${prefix}${yr}-${padded}`;
+  }
+  return `${prefix}${padded}`;
+}
+
+export function commercialCollectionName(docType: CommercialDocType): string {
+  if (docType === 'proforma') return 'proformaInvoices';
+  if (docType === 'quotation') return 'quotations';
+  if (docType === 'estimate') return 'estimates';
+  if (docType === 'sales_order') return 'salesOrders';
+  if (docType === 'purchase_order') return 'purchaseOrders';
+  return 'deliveryChallans';
+}
+
+function currentPakistanFY(): { start: string; end: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const startYear = m >= 7 ? y : y - 1;
+  return {
+    start: `${startYear}-07-01`,
+    end: `${startYear + 1}-06-30`,
+  };
+}
+
+const ALLOWED_BUSINESS_KEYS = new Set([
+  'businessId', 'ownerId', 'userId', 'businessName', 'ownerName', 'businessLogo',
+  'email', 'phone', 'website', 'address', 'city', 'country',
+  'ntn', 'strn', 'currency', 'timeZone', 'language',
+  'dateFormat', 'numberFormatLocale', 'exchangeRates',
+  'financialYearStart', 'financialYearEnd', 'closedThroughDate',
+  'taxProfile', 'registrationDetails',
+  'invoiceFooter', 'defaultTerms', 'bankDetails', 'defaultTemplateId', 'enableYearPrefix',
+  'prefixes', 'sequences', 'initialized', 'migrationVersion', 'createdAt', 'updatedAt',
+]);
+
+function normalizeDocMap<T>(
+  raw: unknown,
+  defaults: Record<string, T>
+): Record<string, T> {
+  const merged: Record<string, T> = { ...defaults };
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (k in defaults && v !== undefined && v !== null) {
+        merged[k] = v as T;
+      }
+    }
+  }
+  return merged;
+}
+
+function buildBusinessProfilePayload(
+  businessId: string,
+  userHint?: { uid?: string; displayName?: string | null; email?: string | null },
+  existing?: Record<string, unknown>
+): Record<string, unknown> {
+  const fy = currentPakistanFY();
+  const ownerId = sanitizeStr(
+    (typeof existing?.ownerId === 'string' && existing.ownerId) ||
+      (typeof existing?.userId === 'string' && existing.userId) ||
+      userHint?.uid ||
+      businessId,
+    128
+  );
+  const rawName = typeof existing?.businessName === 'string' ? existing.businessName : '';
+  const fallbackName = userHint?.displayName ? `${userHint.displayName}'s Business` : 'My Business';
+  const rawCurrency = typeof existing?.currency === 'string' ? existing.currency.trim() : '';
+  const currency = rawCurrency.length >= 2 && rawCurrency.length <= 10 ? rawCurrency : 'PKR';
+  const language = existing?.language === 'ur' ? 'ur' : 'en';
+
+  const base: Record<string, unknown> = {
+    businessId,
+    ownerId,
+    userId: ownerId,
+    businessName: sanitizeStr(rawName, 120) || sanitizeStr(fallbackName, 120) || 'My Business',
+    ownerName: sanitizeStr(typeof existing?.ownerName === 'string' ? existing.ownerName : userHint?.displayName || '', 100),
+    businessLogo: sanitizeStr(typeof existing?.businessLogo === 'string' ? existing.businessLogo : '', 1200),
+    email: sanitizeStr(typeof existing?.email === 'string' ? existing.email : userHint?.email || '', 150),
+    phone: sanitizeStr(typeof existing?.phone === 'string' ? existing.phone : '', 30),
+    website: sanitizeStr(typeof existing?.website === 'string' ? existing.website : '', 150),
+    address: sanitizeStr(typeof existing?.address === 'string' ? existing.address : '', 250),
+    city: sanitizeStr(typeof existing?.city === 'string' ? existing.city : '', 60),
+    country: sanitizeStr(typeof existing?.country === 'string' ? existing.country : 'Pakistan', 80),
+    ntn: sanitizeStr(typeof existing?.ntn === 'string' ? existing.ntn : '', 40),
+    strn: sanitizeStr(typeof existing?.strn === 'string' ? existing.strn : '', 40),
+    currency,
+    timeZone: sanitizeStr(typeof existing?.timeZone === 'string' ? existing.timeZone : 'Asia/Karachi', 60) || 'Asia/Karachi',
+    language,
+    financialYearStart: sanitizeStr(typeof existing?.financialYearStart === 'string' ? existing.financialYearStart : fy.start, 10) || fy.start,
+    financialYearEnd: sanitizeStr(typeof existing?.financialYearEnd === 'string' ? existing.financialYearEnd : fy.end, 10) || fy.end,
+    invoiceFooter: sanitizeStr(typeof existing?.invoiceFooter === 'string' ? existing.invoiceFooter : 'Thank you for your business.', 300),
+    defaultTerms: sanitizeStr(
+      typeof existing?.defaultTerms === 'string'
+        ? existing.defaultTerms
+        : 'Payment due within agreed terms. Goods once sold are subject to return policy.',
+      1000
+    ),
+    bankDetails: sanitizeStr(typeof existing?.bankDetails === 'string' ? existing.bankDetails : '', 400),
+    defaultTemplateId: sanitizeStr(typeof existing?.defaultTemplateId === 'string' ? existing.defaultTemplateId : '', 128),
+    enableYearPrefix: Boolean(existing?.enableYearPrefix),
+    prefixes: normalizeDocMap<string>(existing?.prefixes, DEFAULT_PREFIXES),
+    sequences: normalizeDocMap<number>(existing?.sequences, DEFAULT_SEQUENCES),
+    initialized: true,
+    migrationVersion: Number(existing?.migrationVersion || 2) || 2,
+    createdAt: existing?.createdAt ?? serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (
+    existing?.dateFormat === 'YYYY-MM-DD' ||
+    existing?.dateFormat === 'DD-MM-YYYY' ||
+    existing?.dateFormat === 'MM/DD/YYYY'
+  ) {
+    base.dateFormat = existing.dateFormat;
+  }
+  if (typeof existing?.numberFormatLocale === 'string' && existing.numberFormatLocale.trim()) {
+    base.numberFormatLocale = sanitizeStr(existing.numberFormatLocale, 20);
+  }
+  if (Array.isArray(existing?.exchangeRates)) {
+    base.exchangeRates = existing.exchangeRates.slice(0, 30);
+  }
+  if (typeof existing?.closedThroughDate === 'string' && existing.closedThroughDate.trim()) {
+    base.closedThroughDate = sanitizeStr(existing.closedThroughDate, 10);
+  }
+  if (existing?.taxProfile && typeof existing.taxProfile === 'object') {
+    base.taxProfile = existing.taxProfile;
+  }
+  if (existing?.registrationDetails && typeof existing.registrationDetails === 'object') {
+    base.registrationDetails = existing.registrationDetails;
+  }
+
+  return base;
+}
+
+const CORE_SYSTEM_ACCOUNTS: Array<{
+  id: string;
+  name: string;
+  category: AccountCategory;
+  openingType: 'Dr' | 'Cr';
+  systemCode: string;
+}> = [
+  { id: 'sys_cash_main', name: 'Cash-in-Hand', category: 'Cash-in-hand', openingType: 'Dr', systemCode: 'CASH_MAIN' },
+  { id: 'sys_sales_main', name: 'Sales Account', category: 'Income Accounts', openingType: 'Cr', systemCode: 'SALES_MAIN' },
+  { id: 'sys_purchase_main', name: 'Purchase Account', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'PURCHASE_MAIN' },
+  { id: 'sys_tax_payable', name: 'GST / Tax Account', category: 'Liabilities', openingType: 'Cr', systemCode: 'TAX_PAYABLE' },
+  { id: 'sys_discount_allowed', name: 'Discount Allowed', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'DISCOUNT_ALLOWED' },
+  { id: 'sys_discount_received', name: 'Discount Received', category: 'Income Accounts', openingType: 'Cr', systemCode: 'DISCOUNT_RECEIVED' },
+  { id: 'sys_other_charges', name: 'Other Charges Income', category: 'Income Accounts', openingType: 'Cr', systemCode: 'OTHER_CHARGES' },
+  { id: 'sys_inventory_adj', name: 'Inventory Adjustment', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'INVENTORY_ADJ' },
+];
+
+async function provisionBusinessAccountsAndWarehouse(
+  businessId: string,
+  ownerUid: string
+): Promise<void> {
+  const existingAccs = await queryBusinessSubDocs(businessId, 'accounts');
+  if (existingAccs.length === 0) {
+    const batch = writeBatch(db);
+    for (const acc of CORE_SYSTEM_ACCOUNTS) {
+      const ref = doc(db, 'businesses', businessId, 'accounts', acc.id);
+      batch.set(ref, {
+        id: acc.id,
+        userId: ownerUid,
+        businessId,
+        name: acc.name,
+        category: acc.category,
+        openingBalance: 0,
+        openingType: acc.openingType,
+        phone: '',
+        address: '',
+        ntn: '',
+        notes: '',
+        isSystem: true,
+        systemCode: acc.systemCode,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const whRef = doc(db, 'businesses', businessId, 'warehouses', 'wh_main');
+    batch.set(whRef, {
+      id: 'wh_main',
+      userId: ownerUid,
+      businessId,
+      name: 'Main Warehouse',
+      code: 'WH-01',
+      city: '',
+      address: '',
+      managerName: '',
+      isDefault: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  }
+}
+
+/**
+ * Ensures the user profile doc exists and preserves or bootstraps the default personal workspace at businesses/{uid}.
+ */
+export async function initializeBusinessIfNeeded(user: User): Promise<void> {
+  const uid = user.uid;
+  try {
+    // 1. Ensure user profile doc exists (non-destructive)
+    const userRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userRef);
+    if (!userSnap.exists()) {
+      await setDoc(userRef, {
+        uid,
+        displayName: sanitizeStr(user.displayName || user.email?.split('@')[0] || 'User', 120),
+        email: sanitizeStr((user.email || '').toLowerCase(), 150) || 'user@hisabpro.local',
+        phone: sanitizeStr(user.phoneNumber || '', 30),
+        profileImage: sanitizeStr(user.photoURL || '', 1200),
+        accountStatus: 'active',
+        activeBusinessId: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // 2. Check existing personal business doc or memberships
+    const businessRef = doc(db, 'businesses', uid);
+    const snap = await getDoc(businessRef);
+    let bizSnapshotData: Record<string, unknown>;
+
+    if (!snap.exists()) {
+      const membershipsSnap = await getDocs(
+        query(collection(db, 'users', uid, 'businessMemberships'), where('userId', '==', uid))
+      );
+      if (!membershipsSnap.empty) {
+        // Invited team member who already belongs to an external business — do not force-create an unwanted personal shell if already set
+        return;
+      }
+      const profilePayload = buildBusinessProfilePayload(uid, user);
+      await setDoc(businessRef, profilePayload);
+      bizSnapshotData = profilePayload;
+    } else {
+      const data = snap.data() as Record<string, unknown>;
+      bizSnapshotData = data;
+      const keys = Object.keys(data);
+      const hasGhostKeys = keys.some((k) => !ALLOWED_BUSINESS_KEYS.has(k));
+      const missingCore =
+        !data.initialized ||
+        data.userId !== uid ||
+        !data.businessId ||
+        !data.ownerId ||
+        typeof data.businessName !== 'string' ||
+        !data.businessName.trim() ||
+        typeof data.currency !== 'string' ||
+        data.currency.trim().length < 2 ||
+        (data.language !== 'en' && data.language !== 'ur') ||
+        !data.createdAt ||
+        !data.prefixes ||
+        !data.sequences;
+
+      if (hasGhostKeys || missingCore) {
+        const repaired = buildBusinessProfilePayload(uid, user, data);
+        if (hasGhostKeys) {
+          await setDoc(businessRef, repaired);
+        } else {
+          await updateDoc(businessRef, repaired);
+        }
+        bizSnapshotData = repaired;
+      }
+    }
+
+    // 3. Ensure owner RBAC member doc & membership index exist for seamless switching
+    const memberRef = doc(db, 'businesses', uid, 'members', uid);
+    const memberSnap = await getDoc(memberRef);
+    if (!memberSnap.exists()) {
+      await setDoc(memberRef, {
+        uid,
+        businessId: uid,
+        userId: uid,
+        email: sanitizeStr((user.email || '').toLowerCase(), 150) || 'owner@hisabpro.local',
+        displayName: sanitizeStr(user.displayName || (bizSnapshotData.ownerName as string) || 'Owner', 120),
+        role: 'Owner',
+        customRoleName: '',
+        permissions: ROLE_PERMISSION_PRESETS.Owner,
+        status: 'active',
+        invitedBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const membershipRef = doc(db, 'users', uid, 'businessMemberships', uid);
+    const membershipSnap = await getDoc(membershipRef);
+    if (!membershipSnap.exists()) {
+      await setDoc(membershipRef, {
+        businessId: uid,
+        userId: uid,
+        businessName: sanitizeStr((bizSnapshotData.businessName as string) || 'My Business', 120),
+        ownerId: uid,
+        role: 'Owner',
+        customRoleName: '',
+        status: 'active',
+        currency: sanitizeStr((bizSnapshotData.currency as string) || 'PKR', 10) || 'PKR',
+        country: sanitizeStr((bizSnapshotData.country as string) || 'Pakistan', 80),
+        businessLogo: sanitizeStr((bizSnapshotData.businessLogo as string) || '', 1200),
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await provisionBusinessAccountsAndWarehouse(uid, uid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}`);
+  }
+}
+
+export async function updateBusinessProfile(
+  businessId: string,
+  updates: Partial<BusinessProfile>
+): Promise<void> {
+  const ref = doc(db, 'businesses', businessId);
+  try {
+    const clean: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (updates.businessName !== undefined) clean.businessName = sanitizeStr(updates.businessName, 120) || 'My Business';
+    if (updates.ownerName !== undefined) clean.ownerName = sanitizeStr(updates.ownerName, 100);
+    if (updates.businessLogo !== undefined) clean.businessLogo = sanitizeStr(updates.businessLogo, 1200);
+    if (updates.email !== undefined) clean.email = sanitizeStr(updates.email, 150);
+    if (updates.phone !== undefined) clean.phone = sanitizeStr(updates.phone, 30);
+    if (updates.website !== undefined) clean.website = sanitizeStr(updates.website, 150);
+    if (updates.address !== undefined) clean.address = sanitizeStr(updates.address, 250);
+    if (updates.city !== undefined) clean.city = sanitizeStr(updates.city, 60);
+    if (updates.country !== undefined) clean.country = sanitizeStr(updates.country, 80);
+    if (updates.ntn !== undefined) clean.ntn = sanitizeStr(updates.ntn, 40);
+    if (updates.strn !== undefined) clean.strn = sanitizeStr(updates.strn, 40);
+    if (updates.currency !== undefined) clean.currency = sanitizeStr(updates.currency, 10) || 'PKR';
+    if (updates.timeZone !== undefined) clean.timeZone = sanitizeStr(updates.timeZone, 60);
+    if (updates.language !== undefined) clean.language = updates.language;
+    if (
+      updates.dateFormat === 'YYYY-MM-DD' ||
+      updates.dateFormat === 'DD-MM-YYYY' ||
+      updates.dateFormat === 'MM/DD/YYYY'
+    ) {
+      clean.dateFormat = updates.dateFormat;
+    }
+    if (updates.numberFormatLocale !== undefined) clean.numberFormatLocale = sanitizeStr(updates.numberFormatLocale, 20);
+    if (updates.exchangeRates !== undefined) {
+      clean.exchangeRates = (updates.exchangeRates || [])
+        .filter((r) => r && r.currency && Number(r.rateToBase) > 0)
+        .slice(0, 30)
+        .map((r) => ({
+          currency: sanitizeStr(r.currency.toUpperCase(), 10),
+          rateToBase: round2(Math.max(0.0001, Number(r.rateToBase) || 1)),
+          updatedDate: sanitizeStr(r.updatedDate || todayISO(), 10),
+        }));
+    }
+    if (updates.financialYearStart !== undefined) clean.financialYearStart = sanitizeStr(updates.financialYearStart, 10);
+    if (updates.financialYearEnd !== undefined) clean.financialYearEnd = sanitizeStr(updates.financialYearEnd, 10);
+    if (updates.closedThroughDate !== undefined) clean.closedThroughDate = sanitizeStr(updates.closedThroughDate, 10);
+    if (updates.taxProfile !== undefined) clean.taxProfile = updates.taxProfile;
+    if (updates.registrationDetails !== undefined) clean.registrationDetails = updates.registrationDetails;
+    if (updates.invoiceFooter !== undefined) clean.invoiceFooter = sanitizeStr(updates.invoiceFooter, 300);
+    if (updates.defaultTerms !== undefined) clean.defaultTerms = sanitizeStr(updates.defaultTerms, 1000);
+    if (updates.bankDetails !== undefined) clean.bankDetails = sanitizeStr(updates.bankDetails, 400);
+    if (updates.defaultTemplateId !== undefined) clean.defaultTemplateId = sanitizeStr(updates.defaultTemplateId, 128);
+    if (updates.enableYearPrefix !== undefined) clean.enableYearPrefix = Boolean(updates.enableYearPrefix);
+    if (updates.prefixes !== undefined) clean.prefixes = updates.prefixes;
+    if (updates.sequences !== undefined) clean.sequences = updates.sequences;
+
+    await updateDoc(ref, clean);
+
+    // Sync denormalized membership card for actor if present
+    const actorUid = getActorUid();
+    if (actorUid && (updates.businessName || updates.currency || updates.country || updates.businessLogo !== undefined)) {
+      const mRef = doc(db, 'users', actorUid, 'businessMemberships', businessId);
+      const mSnap = await getDoc(mRef);
+      if (mSnap.exists()) {
+        const sync: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        if (updates.businessName) sync.businessName = sanitizeStr(updates.businessName, 120);
+        if (updates.currency) sync.currency = sanitizeStr(updates.currency, 10);
+        if (updates.country !== undefined) sync.country = sanitizeStr(updates.country, 80);
+        if (updates.businessLogo !== undefined) sync.businessLogo = sanitizeStr(updates.businessLogo, 1200);
+        await updateDoc(mRef, sync);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}`);
+  }
+}
+
+export async function syncUserProfile(
+  uid: string,
+  updates: { displayName?: string; phone?: string; profileImage?: string; activeBusinessId?: string }
+): Promise<void> {
+  const ref = doc(db, 'users', uid);
+  try {
+    const clean: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (updates.displayName !== undefined) clean.displayName = sanitizeStr(updates.displayName, 120) || 'User';
+    if (updates.phone !== undefined) clean.phone = sanitizeStr(updates.phone, 30);
+    if (updates.profileImage !== undefined) clean.profileImage = sanitizeStr(updates.profileImage, 1200);
+    if (updates.activeBusinessId !== undefined) clean.activeBusinessId = sanitizeStr(updates.activeBusinessId, 128);
+    await updateDoc(ref, clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function createNewBusiness(
+  user: User,
+  input: {
+    businessName: string;
+    currency: string;
+    country?: string;
+    timeZone?: string;
+    language?: 'en' | 'ur';
+    address?: string;
+    city?: string;
+    phone?: string;
+    email?: string;
+    ntn?: string;
+    strn?: string;
+    businessLogo?: string;
+    taxSystem?: string;
+    registrationNumber?: string;
+  }
+): Promise<BusinessProfile> {
+  const businessId = generateSafeId('biz');
+  try {
+    const payload = buildBusinessProfilePayload(businessId, user, {
+      ownerId: user.uid,
+      businessName: input.businessName,
+      currency: input.currency,
+      country: input.country || 'Pakistan',
+      timeZone: input.timeZone || 'Asia/Karachi',
+      language: input.language || 'en',
+      address: input.address || '',
+      city: input.city || '',
+      phone: input.phone || '',
+      email: input.email || user.email || '',
+      ntn: input.ntn || '',
+      strn: input.strn || '',
+      businessLogo: input.businessLogo || '',
+      taxProfile: {
+        isTaxRegistered: Boolean(input.ntn || input.taxSystem),
+        taxSystem: sanitizeStr(input.taxSystem || 'GST / VAT', 60),
+        taxOffice: '',
+      },
+      registrationDetails: {
+        registrationType: 'Business Registration',
+        registrationNumber: sanitizeStr(input.registrationNumber || '', 60),
+        jurisdiction: sanitizeStr(input.country || 'Pakistan', 80),
+      },
+      migrationVersion: 2,
+    });
+
+    await setDoc(doc(db, 'businesses', businessId), payload);
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'members', user.uid), {
+      uid: user.uid,
+      businessId,
+      userId: user.uid,
+      email: sanitizeStr((user.email || '').toLowerCase(), 150) || 'owner@hisabpro.local',
+      displayName: sanitizeStr(user.displayName || 'Owner', 120),
+      role: 'Owner',
+      customRoleName: '',
+      permissions: ROLE_PERMISSION_PRESETS.Owner,
+      status: 'active',
+      invitedBy: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'users', user.uid, 'businessMemberships', businessId), {
+      businessId,
+      userId: user.uid,
+      businessName: sanitizeStr(input.businessName, 120) || 'New Business',
+      ownerId: user.uid,
+      role: 'Owner',
+      customRoleName: '',
+      status: 'active',
+      currency: sanitizeStr(input.currency, 10) || 'USD',
+      country: sanitizeStr(input.country || 'Pakistan', 80),
+      businessLogo: sanitizeStr(input.businessLogo || '', 1200),
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'users', user.uid), {
+      activeBusinessId: businessId,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    await provisionBusinessAccountsAndWarehouse(businessId, user.uid);
+    return payload as unknown as BusinessProfile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${businessId}`);
+  }
+}
+
+export async function inviteTeamMember(
+  business: BusinessProfile,
+  actor: User,
+  params: {
+    inviteeEmail: string;
+    inviteeName?: string;
+    role: BusinessRole;
+    customRoleName?: string;
+    permissions?: Partial<RolePermissions>;
+  }
+): Promise<BusinessInvitation> {
+  const businessId = business.businessId || business.userId;
+  const cleanEmail = sanitizeStr(params.inviteeEmail.toLowerCase(), 150);
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (params.role === 'Owner') {
+    throw new Error('Owner role cannot be assigned via invitations.');
+  }
+
+  const normalizedPerms = normalizeRolePermissions(params.role, params.permissions);
+  const inviteId = generateSafeId('inv');
+
+  try {
+    const fn = httpsCallable<Record<string, unknown>, { inviteId: string }>(
+      functions,
+      'inviteBusinessMember'
+    );
+    const res = await fn({
+      businessId,
+      inviteeEmail: cleanEmail,
+      inviteeName: sanitizeStr(params.inviteeName || '', 120),
+      role: params.role,
+      customRoleName: sanitizeStr(params.customRoleName || '', 60),
+      permissions: normalizedPerms,
+    });
+    if (res.data?.inviteId) {
+      return {
+        id: res.data.inviteId,
+        businessId,
+        businessName: business.businessName,
+        ownerId: business.ownerId || business.userId,
+        inviteeEmail: cleanEmail,
+        inviteeName: sanitizeStr(params.inviteeName || '', 120),
+        role: params.role,
+        customRoleName: sanitizeStr(params.customRoleName || '', 60),
+        permissions: normalizedPerms,
+        status: 'pending',
+        invitedBy: actor.uid,
+        invitedByName: sanitizeStr(actor.displayName || actor.email || '', 120),
+      };
+    }
+  } catch {
+    // Fallback to rules-protected client creation when Cloud Functions are not deployed locally
+  }
+
+  const payload = {
+    id: inviteId,
+    businessId,
+    businessName: sanitizeStr(business.businessName, 120),
+    ownerId: business.ownerId || business.userId,
+    inviteeEmail: cleanEmail,
+    inviteeName: sanitizeStr(params.inviteeName || '', 120),
+    role: params.role,
+    customRoleName: sanitizeStr(params.customRoleName || '', 60),
+    permissions: normalizedPerms,
+    status: 'pending' as const,
+    invitedBy: actor.uid,
+    invitedByName: sanitizeStr(actor.displayName || actor.email || '', 120),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businessInvites', inviteId), payload);
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: actor.uid,
+      businessId,
+      action: 'INVITE_TEAM_MEMBER',
+      entityType: 'Member',
+      entityId: inviteId,
+      summary: sanitizeStr(`Invited ${cleanEmail} as ${params.role}`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return payload as unknown as BusinessInvitation;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businessInvites/${inviteId}`);
+  }
+}
+
+export async function acceptBusinessInvitation(
+  invite: BusinessInvitation,
+  user: User
+): Promise<void> {
+  try {
+    const fn = httpsCallable<{ inviteId: string }, { businessId: string }>(
+      functions,
+      'acceptBusinessInvitation'
+    );
+    await fn({ inviteId: invite.id });
+    return;
+  } catch {
+    // Fallback to verified Firestore client transaction protected by invite rules
+  }
+
+  try {
+    const bizSnap = await getDoc(doc(db, 'businesses', invite.businessId));
+    const bizData = (bizSnap.exists() ? bizSnap.data() : {}) as Partial<BusinessProfile>;
+    const batch = writeBatch(db);
+
+    batch.set(doc(db, 'businesses', invite.businessId, 'members', user.uid), {
+      uid: user.uid,
+      businessId: invite.businessId,
+      userId: user.uid,
+      email: sanitizeStr((user.email || '').toLowerCase(), 150),
+      displayName: sanitizeStr(user.displayName || user.email?.split('@')[0] || 'Member', 120),
+      role: invite.role,
+      customRoleName: sanitizeStr(invite.customRoleName || '', 60),
+      permissions: normalizeRolePermissions(invite.role, invite.permissions),
+      status: 'active',
+      invitedBy: invite.invitedBy,
+      inviteId: invite.id,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'users', user.uid, 'businessMemberships', invite.businessId), {
+      businessId: invite.businessId,
+      userId: user.uid,
+      businessName: sanitizeStr(invite.businessName, 120),
+      ownerId: invite.ownerId,
+      role: invite.role,
+      customRoleName: sanitizeStr(invite.customRoleName || '', 60),
+      status: 'active',
+      currency: sanitizeStr(bizData.currency || 'USD', 10) || 'USD',
+      country: sanitizeStr(bizData.country || '', 80),
+      businessLogo: sanitizeStr(bizData.businessLogo || '', 1200),
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.update(doc(db, 'businessInvites', invite.id), {
+      status: 'accepted',
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.update(doc(db, 'users', user.uid), {
+      activeBusinessId: invite.businessId,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businessInvites/${invite.id}`);
+  }
+}
+
+export async function revokeBusinessInvitation(inviteId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'businessInvites', inviteId), {
+      status: 'revoked',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businessInvites/${inviteId}`);
+  }
+}
+
+export async function updateTeamMemberRole(
+  businessId: string,
+  member: BusinessMember,
+  params: {
+    role: BusinessRole;
+    customRoleName?: string;
+    permissions: Partial<RolePermissions>;
+    status?: 'active' | 'suspended';
+  }
+): Promise<void> {
+  if (member.role === 'Owner' || params.role === 'Owner') {
+    throw new Error('Owner role cannot be modified here.');
+  }
+  const normalizedPerms = normalizeRolePermissions(params.role, params.permissions);
+  const nextStatus = params.status || member.status || 'active';
+
+  try {
+    const fn = httpsCallable<Record<string, unknown>, { success: boolean }>(
+      functions,
+      'updateMemberRole'
+    );
+    await fn({
+      businessId,
+      targetUid: member.uid,
+      role: params.role,
+      customRoleName: sanitizeStr(params.customRoleName || '', 60),
+      permissions: normalizedPerms,
+      status: nextStatus,
+    });
+    return;
+  } catch {
+    // Fallback to rules-protected client batch
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'members', member.uid), {
+      role: params.role,
+      customRoleName: sanitizeStr(params.customRoleName || '', 60),
+      permissions: normalizedPerms,
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'users', member.uid, 'businessMemberships', businessId), {
+      role: params.role,
+      customRoleName: sanitizeStr(params.customRoleName || '', 60),
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    const actorUid = getActorUid(businessId);
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId,
+      action: 'UPDATE_MEMBER_ROLE',
+      entityType: 'Member',
+      entityId: member.uid,
+      summary: sanitizeStr(`Updated ${member.email} to ${params.role} (${nextStatus})`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/members/${member.uid}`);
+  }
+}
+
+export async function removeTeamMember(businessId: string, member: BusinessMember): Promise<void> {
+  if (member.role === 'Owner') {
+    throw new Error('Cannot remove the business Owner.');
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'businesses', businessId, 'members', member.uid));
+    batch.delete(doc(db, 'users', member.uid, 'businessMemberships', businessId));
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: getActorUid(businessId),
+      businessId,
+      action: 'REMOVE_TEAM_MEMBER',
+      entityType: 'Member',
+      entityId: member.uid,
+      summary: sanitizeStr(`Removed team member ${member.email}`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/members/${member.uid}`);
+  }
+}
+
+export async function createAccount(
+  uid: string,
+  data: {
+    name: string;
+    category: AccountCategory;
+    subGroup?: string;
+    groupName?: string;
+    openingBalance: number;
+    openingType: 'Dr' | 'Cr';
+    phone?: string;
+    address?: string;
+    ntn?: string;
+    notes?: string;
+  }
+): Promise<Account> {
+  const id = generateSafeId('acc');
+  const actorUid = getActorUid(uid);
+  const ref = doc(db, 'businesses', uid, 'accounts', id);
+  const payload = {
+    id,
+    userId: actorUid,
+    businessId: uid,
+    name: sanitizeStr(data.name, 120),
+    category: data.category,
+    subGroup: sanitizeStr(data.subGroup, 80),
+    groupName: sanitizeStr(data.groupName, 80),
+    openingBalance: round2(Math.max(0, Number(data.openingBalance) || 0)),
+    openingType: data.openingType,
+    phone: sanitizeStr(data.phone, 30),
+    address: sanitizeStr(data.address, 250),
+    ntn: sanitizeStr(data.ntn, 40),
+    notes: sanitizeStr(data.notes, 300),
+    isSystem: false,
+    systemCode: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(ref, payload);
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId: uid,
+      action: 'CREATE_ACCOUNT',
+      entityType: 'Account',
+      entityId: id,
+      summary: sanitizeStr(`Created ${data.category} account: ${payload.name}`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return payload as unknown as Account;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/accounts/${id}`);
+  }
+}
+
+export async function updateAccount(
+  uid: string,
+  accountId: string,
+  data: Partial<Account>
+): Promise<void> {
+  const ref = doc(db, 'businesses', uid, 'accounts', accountId);
+  try {
+    const clean: Record<string, unknown> = {
+      name: sanitizeStr(data.name, 120),
+      category: data.category,
+      openingBalance: round2(Math.max(0, Number(data.openingBalance) || 0)),
+      openingType: data.openingType || 'Dr',
+      phone: sanitizeStr(data.phone, 30),
+      address: sanitizeStr(data.address, 250),
+      ntn: sanitizeStr(data.ntn, 40),
+      notes: sanitizeStr(data.notes, 300),
+      updatedAt: serverTimestamp(),
+    };
+    if (data.subGroup !== undefined) clean.subGroup = sanitizeStr(data.subGroup, 80);
+    if (data.groupName !== undefined) clean.groupName = sanitizeStr(data.groupName, 80);
+    if (data.whatsappNumber !== undefined) clean.whatsappNumber = sanitizeStr(data.whatsappNumber, 30);
+    if (data.email !== undefined) clean.email = sanitizeStr(data.email, 150);
+    if (data.businessName !== undefined) clean.businessName = sanitizeStr(data.businessName, 120);
+    if (data.city !== undefined) clean.city = sanitizeStr(data.city, 60);
+    if (data.country !== undefined) clean.country = sanitizeStr(data.country, 80);
+    if (data.creditLimit !== undefined) clean.creditLimit = round2(Math.max(0, Number(data.creditLimit) || 0));
+    if (data.paymentTerms !== undefined) clean.paymentTerms = sanitizeStr(data.paymentTerms, 80);
+    await updateDoc(ref, clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/accounts/${accountId}`);
+  }
+}
+
+export async function deleteAccount(uid: string, accountId: string): Promise<void> {
+  const ref = doc(db, 'businesses', uid, 'accounts', accountId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/accounts/${accountId}`);
+  }
+}
+
+export interface CreateCustomerInput {
+  customerName: string;
+  businessName?: string;
+  groupName?: string;
+  phone: string;
+  whatsappNumber?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  taxNumber?: string;
+  openingBalance: number;
+  creditLimit: number;
+  paymentTerms?: string;
+  notes?: string;
+  source: 'manual' | 'phone_contact';
+}
+
+function buildCustomerPayloads(uid: string, input: CreateCustomerInput, id: string) {
+  const actorUid = getActorUid(uid);
+  const cleanName = sanitizeStr(input.customerName, 120);
+  const cleanBusinessName = sanitizeStr(input.businessName, 120);
+  const cleanGroup = sanitizeStr(input.groupName, 80);
+  const cleanPhone = sanitizeStr(input.phone, 30);
+  const cleanWhatsapp = sanitizeStr(input.whatsappNumber, 30);
+  const cleanEmail = sanitizeStr(input.email, 150);
+  const cleanAddress = sanitizeStr(input.address, 250);
+  const cleanCity = sanitizeStr(input.city, 60);
+  const cleanCountry = sanitizeStr(input.country, 80);
+  const cleanTax = sanitizeStr(input.taxNumber, 40);
+  const cleanTerms = sanitizeStr(input.paymentTerms, 80);
+  const cleanNotes = sanitizeStr(input.notes, 300);
+  const openingBal = round2(Math.max(0, Number(input.openingBalance) || 0));
+  const creditLim = round2(Math.max(0, Number(input.creditLimit) || 0));
+
+  const accountPayload = {
+    id,
+    userId: actorUid,
+    businessId: uid,
+    name: cleanName,
+    category: 'Customers' as AccountCategory,
+    groupName: cleanGroup,
+    openingBalance: openingBal,
+    openingType: 'Dr' as const,
+    phone: cleanPhone,
+    whatsappNumber: cleanWhatsapp,
+    email: cleanEmail,
+    businessName: cleanBusinessName,
+    address: cleanAddress,
+    city: cleanCity,
+    country: cleanCountry,
+    ntn: cleanTax,
+    creditLimit: creditLim,
+    paymentTerms: cleanTerms,
+    notes: cleanNotes,
+    source: input.source,
+    isSystem: false,
+    systemCode: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const customerPayload = {
+    customerId: id,
+    userId: actorUid,
+    businessId: uid,
+    accountId: id,
+    customerName: cleanName,
+    businessName: cleanBusinessName,
+    groupName: cleanGroup,
+    phone: cleanPhone,
+    whatsappNumber: cleanWhatsapp,
+    email: cleanEmail,
+    address: cleanAddress,
+    city: cleanCity,
+    country: cleanCountry,
+    taxNumber: cleanTax,
+    openingBalance: openingBal,
+    creditLimit: creditLim,
+    paymentTerms: cleanTerms,
+    notes: cleanNotes,
+    source: input.source,
+    createdBy: actorUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  return { accountPayload, customerPayload };
+}
+
+export async function createCustomerWithAccount(
+  uid: string,
+  input: CreateCustomerInput
+): Promise<{ account: Account; customer: CustomerRecord }> {
+  const id = generateSafeId('cust');
+  const actorUid = getActorUid(uid);
+  const { accountPayload, customerPayload } = buildCustomerPayloads(uid, input, id);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', uid, 'accounts', id), accountPayload);
+    batch.set(doc(db, 'businesses', uid, 'customers', id), customerPayload);
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId: uid,
+      action: input.source === 'phone_contact' ? 'IMPORT_CUSTOMER_CONTACT' : 'CREATE_CUSTOMER',
+      entityType: 'Customer',
+      entityId: id,
+      summary: sanitizeStr(
+        `Created customer (${input.source}): ${customerPayload.customerName} (${customerPayload.phone || 'no phone'})`,
+        300
+      ),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return {
+      account: accountPayload as unknown as Account,
+      customer: customerPayload as unknown as CustomerRecord,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/customers/${id}`);
+  }
+}
+
+export async function createMultipleCustomersWithAccounts(
+  uid: string,
+  inputs: CreateCustomerInput[]
+): Promise<Array<{ account: Account; customer: CustomerRecord }>> {
+  if (inputs.length === 0) return [];
+  const actorUid = getActorUid(uid);
+  const results: Array<{ account: Account; customer: CustomerRecord }> = [];
+  for (let i = 0; i < inputs.length; i += 100) {
+    const slice = inputs.slice(i, i + 100);
+    const batch = writeBatch(db);
+    for (const input of slice) {
+      const id = generateSafeId('cust');
+      const { accountPayload, customerPayload } = buildCustomerPayloads(uid, input, id);
+      batch.set(doc(db, 'businesses', uid, 'accounts', id), accountPayload);
+      batch.set(doc(db, 'businesses', uid, 'customers', id), customerPayload);
+      const logId = generateSafeId('log');
+      batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: input.source === 'phone_contact' ? 'IMPORT_CUSTOMER_CONTACT' : 'CREATE_CUSTOMER',
+        entityType: 'Customer',
+        entityId: id,
+        summary: sanitizeStr(
+          `Imported customer (${input.source}): ${customerPayload.customerName}`,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+      results.push({
+        account: accountPayload as unknown as Account,
+        customer: customerPayload as unknown as CustomerRecord,
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/customers`);
+    }
+  }
+  return results;
+}
+
+export async function saveTaxRate(
+  uid: string,
+  data: { id?: string; name: string; rate: number; taxType: TaxRate['taxType']; isActive: boolean }
+): Promise<void> {
+  const id = data.id || generateSafeId('tax');
+  const actorUid = getActorUid(uid);
+  const ref = doc(db, 'businesses', uid, 'taxRates', id);
+  try {
+    if (data.id) {
+      await updateDoc(ref, {
+        name: sanitizeStr(data.name, 80),
+        rate: round2(Math.min(100, Math.max(0, Number(data.rate) || 0))),
+        taxType: data.taxType,
+        isActive: data.isActive,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id,
+        userId: actorUid,
+        businessId: uid,
+        name: sanitizeStr(data.name, 80),
+        rate: round2(Math.min(100, Math.max(0, Number(data.rate) || 0))),
+        taxType: data.taxType,
+        isActive: data.isActive,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/taxRates/${id}`);
+  }
+}
+
+export async function deleteTaxRate(uid: string, taxId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'taxRates', taxId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/taxRates/${taxId}`);
+  }
+}
+
+export async function createProductCategory(uid: string, name: string): Promise<void> {
+  const id = generateSafeId('cat');
+  const actorUid = getActorUid(uid);
+  try {
+    await setDoc(doc(db, 'businesses', uid, 'categories', id), {
+      id,
+      userId: actorUid,
+      businessId: uid,
+      name: sanitizeStr(name, 80),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/categories/${id}`);
+  }
+}
+
+export async function deleteProductCategory(uid: string, categoryId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'categories', categoryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/categories/${categoryId}`);
+  }
+}
+
+export async function saveProduct(
+  uid: string,
+  data: {
+    id?: string;
+    name: string;
+    sku?: string;
+    barcode?: string;
+    category?: string;
+    unit: string;
+    secondaryUnit?: string;
+    conversionFactor?: number;
+    variant?: string;
+    imageUrl?: string;
+    purchaseRate: number;
+    saleRate: number;
+    wholesaleRate?: number;
+    taxRateId?: string;
+    openingStock: number;
+    currentStock: number;
+    minStock: number;
+    maxStock?: number;
+    batchNumber?: string;
+    expiryDate?: string;
+    serialNumbers?: string[];
+    valuationMethod?: 'weighted_avg' | 'fifo';
+    location?: string;
+  }
+): Promise<Product> {
+  const isNew = !data.id;
+  const id = data.id || generateSafeId('prd');
+  const actorUid = getActorUid(uid);
+  const ref = doc(db, 'businesses', uid, 'products', id);
+
+  try {
+    const batch = writeBatch(db);
+    const productPayload: Record<string, unknown> = {
+      id,
+      userId: actorUid,
+      businessId: uid,
+      name: sanitizeStr(data.name, 120),
+      sku: sanitizeStr(data.sku, 60),
+      barcode: sanitizeStr(data.barcode, 60),
+      category: sanitizeStr(data.category, 80),
+      unit: sanitizeStr(data.unit || 'Pcs', 20),
+      secondaryUnit: sanitizeStr(data.secondaryUnit, 20),
+      variant: sanitizeStr(data.variant, 80),
+      imageUrl: sanitizeStr(data.imageUrl, 1200),
+      purchaseRate: round2(Math.max(0, Number(data.purchaseRate) || 0)),
+      saleRate: round2(Math.max(0, Number(data.saleRate) || 0)),
+      wholesaleRate: round2(Math.max(0, Number(data.wholesaleRate) || 0)),
+      taxRateId: sanitizeStr(data.taxRateId, 128),
+      openingStock: round2(Math.max(0, Number(data.openingStock) || 0)),
+      currentStock: isNew
+        ? round2(Math.max(0, Number(data.openingStock) || 0))
+        : round2(Number(data.currentStock) || 0),
+      minStock: round2(Math.max(0, Number(data.minStock) || 0)),
+      maxStock: round2(Math.max(0, Number(data.maxStock) || 0)),
+      batchNumber: sanitizeStr(data.batchNumber, 60),
+      expiryDate: sanitizeStr(data.expiryDate, 10),
+      serialNumbers: (data.serialNumbers || [])
+        .map((s) => sanitizeStr(s, 60))
+        .filter(Boolean)
+        .slice(0, 100),
+      valuationMethod: data.valuationMethod === 'fifo' ? 'fifo' : 'weighted_avg',
+      location: sanitizeStr(data.location || 'Main Warehouse', 80),
+    };
+
+    if (Number(data.conversionFactor) > 0) {
+      productPayload.conversionFactor = round2(Number(data.conversionFactor));
+    }
+
+    if (isNew) {
+      const openingQty = productPayload.openingStock as number;
+      batch.set(ref, {
+        ...productPayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (openingQty > 0) {
+        const mvId = generateSafeId('stk');
+        batch.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
+          id: mvId,
+          userId: actorUid,
+          businessId: uid,
+          productId: id,
+          productName: productPayload.name,
+          movementType: 'in',
+          quantity: openingQty,
+          rate: productPayload.purchaseRate,
+          voucherId: '',
+          voucherNumber: 'OPENING',
+          fromLocation: '',
+          toLocation: productPayload.location,
+          batchNumber: sanitizeStr(data.batchNumber, 60),
+          expiryDate: sanitizeStr(data.expiryDate, 10),
+          date: todayISO(),
+          notes: 'Opening Stock',
+          createdAt: serverTimestamp(),
+        });
+      }
+    } else {
+      const updateFields: Record<string, unknown> = {
+        name: productPayload.name,
+        sku: productPayload.sku,
+        barcode: productPayload.barcode,
+        category: productPayload.category,
+        unit: productPayload.unit,
+        secondaryUnit: productPayload.secondaryUnit,
+        variant: productPayload.variant,
+        imageUrl: productPayload.imageUrl,
+        purchaseRate: productPayload.purchaseRate,
+        saleRate: productPayload.saleRate,
+        wholesaleRate: productPayload.wholesaleRate,
+        taxRateId: productPayload.taxRateId,
+        openingStock: productPayload.openingStock,
+        currentStock: productPayload.currentStock,
+        minStock: productPayload.minStock,
+        maxStock: productPayload.maxStock,
+        batchNumber: productPayload.batchNumber,
+        expiryDate: productPayload.expiryDate,
+        serialNumbers: productPayload.serialNumbers,
+        valuationMethod: productPayload.valuationMethod,
+        location: productPayload.location,
+        updatedAt: serverTimestamp(),
+      };
+      if (productPayload.conversionFactor) {
+        updateFields.conversionFactor = productPayload.conversionFactor;
+      }
+      batch.update(ref, updateFields);
+    }
+    await batch.commit();
+    return productPayload as unknown as Product;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/products/${id}`);
+  }
+}
+
+export async function deleteProduct(uid: string, productId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'products', productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/products/${productId}`);
+  }
+}
+
+export async function recordStockMovement(
+  uid: string,
+  params: {
+    product: Product;
+    movementType: 'in' | 'out' | 'adjustment' | 'transfer' | 'damaged' | 'count';
+    quantity: number;
+    physicalCount?: number;
+    rate: number;
+    date: string;
+    fromLocation?: string;
+    toLocation?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    serialNumber?: string;
+    notes?: string;
+  }
+): Promise<void> {
+  const {
+    product,
+    movementType,
+    quantity,
+    physicalCount,
+    rate,
+    date,
+    fromLocation,
+    toLocation,
+    batchNumber,
+    expiryDate,
+    serialNumber,
+    notes,
+  } = params;
+  const actorUid = getActorUid(uid);
+  const mvId = generateSafeId('stk');
+  const batch = writeBatch(db);
+
+  let delta = 0;
+  let storedQty = round2(quantity);
+  if (movementType === 'in') {
+    delta = Math.abs(quantity);
+  } else if (movementType === 'out' || movementType === 'damaged') {
+    delta = -Math.abs(quantity);
+    storedQty = round2(Math.abs(quantity));
+  } else if (movementType === 'adjustment') {
+    delta = quantity;
+  } else if (movementType === 'count') {
+    const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
+    delta = round2(counted - (Number(product.currentStock) || 0));
+    storedQty = delta;
+  } else if (movementType === 'transfer') {
+    delta = 0;
+  }
+
+  const newStock = round2(product.currentStock + delta);
+
+  batch.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
+    id: mvId,
+    userId: actorUid,
+    businessId: uid,
+    productId: product.id,
+    productName: sanitizeStr(product.name, 120),
+    movementType,
+    quantity: storedQty,
+    rate: round2(Math.max(0, rate)),
+    voucherId: '',
+    voucherNumber: movementType.toUpperCase(),
+    fromLocation: sanitizeStr(fromLocation, 80),
+    toLocation: sanitizeStr(toLocation, 80),
+    batchNumber: sanitizeStr(batchNumber, 60),
+    expiryDate: sanitizeStr(expiryDate, 10),
+    serialNumber: sanitizeStr(serialNumber, 80),
+    date,
+    notes: sanitizeStr(
+      movementType === 'count' && !notes
+        ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
+        : notes,
+      300
+    ),
+    createdAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'businesses', uid, 'products', product.id), {
+    currentStock: newStock,
+    location: movementType === 'transfer' && toLocation ? sanitizeStr(toLocation, 80) : product.location || 'Main Warehouse',
+    updatedAt: serverTimestamp(),
+  });
+
+  const logId = generateSafeId('log');
+  batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+    id: logId,
+    userId: actorUid,
+    businessId: uid,
+    action: `STOCK_${movementType.toUpperCase()}`,
+    entityType: 'Product',
+    entityId: product.id,
+    summary: sanitizeStr(`${movementType} ${storedQty} ${product.unit} for ${product.name}`, 300),
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/stockMovements/${mvId}`);
+  }
+}
+
+const VALID_PAYMENT_METHODS: PaymentMethod[] = [
+  'Cash',
+  'Bank',
+  'Bank Transfer',
+  'Card',
+  'Cheque',
+  'Online Payment',
+  'Other',
+];
+
+function resolvePaymentMethod(
+  method: PaymentMethod | undefined,
+  paymentAccount?: Account | null
+): PaymentMethod {
+  if (method && VALID_PAYMENT_METHODS.includes(method)) return method;
+  return paymentAccount?.category === 'Bank Accounts' ? 'Bank Transfer' : 'Cash';
+}
+
+export async function postVoucher(
+  uid: string,
+  params: {
+    voucherType: VoucherType;
+    voucherNumber: string;
+    date: string;
+    dueDate?: string;
+    poNumber?: string;
+    partyAccount?: Account | null;
+    primaryAccount?: Account | null;
+    paymentAccount?: Account | null;
+    linkedVoucher?: Voucher | null;
+    linkedInvoiceNumber?: string;
+    convertedFromId?: string;
+    convertedFromType?: string;
+    items?: VoucherLineItem[];
+    manualLines?: JournalLineInput[];
+    subtotal: number;
+    itemDiscountTotal?: number;
+    invoiceDiscountAmount?: number;
+    discountAmount: number;
+    discountType?: 'percent' | 'fixed';
+    discountPercent?: number;
+    taxAmount: number;
+    taxEnabled?: boolean;
+    taxScope?: 'item' | 'invoice';
+    taxMode?: 'exclusive' | 'inclusive';
+    taxRatePercent?: number;
+    taxableAmount?: number;
+    taxBreakdown?: TaxBreakdownItem[];
+    otherCharges: number;
+    otherChargeLabel?: string;
+    otherChargesList?: OtherChargeItem[];
+    attachmentName?: string;
+    paymentMethod?: PaymentMethod;
+    paymentAccountName?: string;
+    paymentReference?: string;
+    chequeNumber?: string;
+    chequeDate?: string;
+    chequeStatus?: 'pending' | 'cleared' | 'bounced';
+    currencyCode?: string;
+    exchangeRate?: number;
+    baseGrandTotal?: number;
+    fxGainLoss?: number;
+    customerPhone?: string;
+    customerAddress?: string;
+    customerNtn?: string;
+    signatureName?: string;
+    grandTotal: number;
+    paidAmount: number;
+    narration?: string;
+    accounts: Account[];
+    products: Product[];
+    business: BusinessProfile;
+    isDraft?: boolean;
+    workflowStatus?: DocumentWorkflowStatus;
+    existingDraftId?: string;
+    returnStock?: boolean;
+    templateId?: string;
+    termsAndConditions?: string;
+    idempotencyKey?: string;
+    warehouseName?: string;
+    allowClosedPeriod?: boolean;
+  }
+): Promise<Voucher> {
+  const {
+    voucherType,
+    voucherNumber,
+    date,
+    dueDate,
+    poNumber,
+    partyAccount,
+    primaryAccount,
+    paymentAccount,
+    linkedVoucher,
+    linkedInvoiceNumber,
+    convertedFromId,
+    convertedFromType,
+    items,
+    manualLines,
+    subtotal,
+    itemDiscountTotal,
+    invoiceDiscountAmount,
+    discountAmount,
+    discountType,
+    discountPercent,
+    taxAmount,
+    taxEnabled,
+    taxScope,
+    taxMode,
+    taxRatePercent,
+    taxableAmount,
+    taxBreakdown,
+    otherCharges,
+    otherChargeLabel,
+    otherChargesList,
+    attachmentName,
+    paymentMethod,
+    paymentAccountName,
+    paymentReference,
+    chequeNumber,
+    chequeDate,
+    chequeStatus,
+    currencyCode,
+    exchangeRate,
+    baseGrandTotal,
+    fxGainLoss,
+    customerPhone,
+    customerAddress,
+    customerNtn,
+    signatureName,
+    grandTotal,
+    paidAmount,
+    narration,
+    accounts,
+    business,
+    isDraft = false,
+    workflowStatus,
+    existingDraftId,
+    returnStock = true,
+    templateId,
+    termsAndConditions,
+    idempotencyKey,
+    warehouseName,
+    allowClosedPeriod = false,
+  } = params;
+
+  const cleanVoucherNumber = sanitizeStr(voucherNumber, 50);
+  if (!cleanVoucherNumber) {
+    throw new Error('Voucher / Invoice number is required.');
+  }
+
+  if (!isDraft && !allowClosedPeriod && business?.closedThroughDate && date <= business.closedThroughDate) {
+    throw new Error(
+      `Accounting period is locked through ${business.closedThroughDate}. Please choose a date after the closed financial year or save as Draft.`
+    );
+  }
+
+  // Idempotency and duplicate voucher number guard (wrapped for safe error reporting)
+  let dupDocs: QueryDocumentSnapshot[] = [];
+  try {
+    dupDocs = await queryBusinessSubDocs(uid, 'vouchers');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `businesses/${uid}/vouchers`);
+  }
+
+  if (idempotencyKey) {
+    const existingByKey = dupDocs.find(
+      (d) => (d.data() as Voucher).idempotencyKey === idempotencyKey
+    );
+    if (existingByKey) {
+      return existingByKey.data() as Voucher;
+    }
+  }
+
+  const hasDuplicate = dupDocs.some((d) => {
+    if (existingDraftId && d.id === existingDraftId) return false;
+    const data = d.data() as Voucher;
+    return (
+      data.voucherType === voucherType &&
+      data.status !== 'cancelled' &&
+      (data.voucherNumber || '').trim().toLowerCase() === cleanVoucherNumber.toLowerCase()
+    );
+  });
+  if (hasDuplicate) {
+    throw new Error(`Duplicate ${voucherType} number "${cleanVoucherNumber}" already exists.`);
+  }
+
+  const isTradeDoc = ['sales', 'purchase', 'sales_return', 'purchase_return', 'credit_note', 'debit_note'].includes(
+    voucherType
+  );
+  const isCashTrade = isTradeDoc && !partyAccount;
+
+  const actualPaid = isCashTrade
+    ? round2(grandTotal)
+    : round2(Math.min(grandTotal, Math.max(0, paidAmount)));
+  const remainingAmount = round2(Math.max(0, grandTotal - actualPaid));
+
+  let status: Voucher['status'] = 'posted';
+  let resolvedWorkflow: DocumentWorkflowStatus = workflowStatus || 'issued';
+
+  if (isDraft) {
+    status = 'draft';
+    resolvedWorkflow = 'draft';
+  } else if (voucherType === 'sales' || voucherType === 'purchase') {
+    if (remainingAmount <= 0.001) {
+      status = 'paid';
+      resolvedWorkflow = 'paid';
+    } else if (actualPaid > 0) {
+      status = 'partial';
+      resolvedWorkflow = 'partial';
+    } else {
+      status = 'unpaid';
+      resolvedWorkflow = workflowStatus || 'issued';
+    }
+  } else {
+    status = 'posted';
+    resolvedWorkflow = workflowStatus || 'issued';
+  }
+
+  const isTaxInclusive = taxMode === 'inclusive';
+
+  // Drafts do NOT generate double-entry journal postings until approved/issued
+  const journalLines = isDraft
+    ? []
+    : buildVoucherJournalLines({
+        voucherType,
+        accounts,
+        partyAccount,
+        primaryAccount,
+        paymentAccount,
+        subtotal: round2(subtotal),
+        discountAmount: round2(discountAmount),
+        taxAmount: round2(taxAmount),
+        taxInclusive: isTaxInclusive,
+        otherCharges: round2(otherCharges),
+        grandTotal: round2(grandTotal),
+        paidAmount: actualPaid,
+        manualLines,
+        narration,
+      });
+
+  const voucherId = existingDraftId || generateSafeId('vch');
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
+
+  const sanitizedOtherChargesList = (otherChargesList || [])
+    .filter((c) => Number(c.amount) > 0)
+    .slice(0, 20)
+    .map((c) => ({
+      label: sanitizeStr(c.label || 'Other Charge', 80),
+      category: (['additional', 'delivery', 'service', 'custom'].includes(c.category)
+        ? c.category
+        : 'custom') as OtherChargeItem['category'],
+      amount: round2(Math.max(0, Number(c.amount) || 0)),
+    }));
+
+  const sanitizedTaxBreakdown = (taxBreakdown || [])
+    .filter((tb) => Number(tb.taxAmount) >= 0 && Number(tb.rate) > 0)
+    .slice(0, 20)
+    .map((tb) => ({
+      taxRateId: sanitizeStr(tb.taxRateId || '', 128),
+      taxName: sanitizeStr(tb.taxName || 'Tax', 80),
+      rate: round2(Math.min(100, Math.max(0, Number(tb.rate) || 0))),
+      taxMode: (tb.taxMode === 'inclusive' ? 'inclusive' : 'exclusive') as 'exclusive' | 'inclusive',
+      taxableAmount: round2(Math.max(0, Number(tb.taxableAmount) || 0)),
+      taxAmount: round2(Math.max(0, Number(tb.taxAmount) || 0)),
+    }));
+
+  const resolvedPaymentMethod = resolvePaymentMethod(paymentMethod, paymentAccount);
+  const resolvedPaymentAccName = sanitizeStr(
+    paymentAccountName || paymentAccount?.name || (actualPaid > 0 ? 'Cash-in-Hand' : ''),
+    120
+  );
+
+  const defaultPartyLabel =
+    voucherType === 'sales'
+      ? 'Cash Sale'
+      : voucherType === 'purchase'
+        ? 'Cash Purchase'
+        : voucherType === 'credit_note' || voucherType === 'sales_return'
+          ? 'Cash Return'
+          : voucherType === 'debit_note' || voucherType === 'purchase_return'
+            ? 'Cash Supplier Return'
+            : '';
+
+  const actorUid = getActorUid(uid);
+  const baseVoucherFields = {
+    id: voucherId,
+    userId: actorUid,
+    businessId: uid,
+    voucherType,
+    voucherNumber: cleanVoucherNumber,
+    date,
+    dueDate: sanitizeStr(dueDate, 10),
+    poNumber: sanitizeStr(poNumber, 60),
+    partyAccountId: partyAccount?.id || '',
+    partyName: partyAccount?.name || defaultPartyLabel,
+    primaryAccountId: primaryAccount?.id || '',
+    primaryAccountName: primaryAccount?.name || '',
+    paymentAccountId: paymentAccount?.id || '',
+    linkedVoucherId: linkedVoucher?.id || '',
+    linkedInvoiceNumber: sanitizeStr(linkedInvoiceNumber || linkedVoucher?.voucherNumber || '', 50),
+    convertedFromId: sanitizeStr(convertedFromId || '', 128),
+    convertedFromType: sanitizeStr(convertedFromType || '', 40),
+    items: (items || []).slice(0, 50),
+    journalLines: journalLines.slice(0, 50),
+    subtotal: round2(subtotal),
+    itemDiscountTotal: round2(Math.max(0, Number(itemDiscountTotal) || 0)),
+    invoiceDiscountAmount: round2(Math.max(0, Number(invoiceDiscountAmount) || 0)),
+    discountAmount: round2(discountAmount),
+    discountType: discountType === 'fixed' ? 'fixed' : 'percent',
+    discountPercent: round2(Math.min(100, Math.max(0, Number(discountPercent) || 0))),
+    taxAmount: round2(taxAmount),
+    taxEnabled: Boolean(taxEnabled),
+    taxScope: taxScope === 'item' ? 'item' : 'invoice',
+    taxMode: isTaxInclusive ? 'inclusive' : 'exclusive',
+    taxRatePercent: round2(Math.min(100, Math.max(0, Number(taxRatePercent) || 0))),
+    taxableAmount: round2(Math.max(0, Number(taxableAmount ?? Math.max(0, subtotal - discountAmount)))),
+    taxBreakdown: sanitizedTaxBreakdown,
+    otherCharges: round2(otherCharges),
+    otherChargeLabel: sanitizeStr(otherChargeLabel, 80),
+    otherChargesList: sanitizedOtherChargesList,
+    attachmentName: sanitizeStr(attachmentName, 160),
+    paymentMethod: resolvedPaymentMethod,
+    paymentAccountName: resolvedPaymentAccName,
+    paymentReference: sanitizeStr(paymentReference, 100),
+    chequeNumber: sanitizeStr(chequeNumber, 60),
+    chequeDate: sanitizeStr(chequeDate, 10),
+    ...(chequeNumber || resolvedPaymentMethod === 'Cheque'
+      ? { chequeStatus: chequeStatus || 'pending' }
+      : {}),
+    ...(currencyCode ? { currencyCode: sanitizeStr(currencyCode, 10) } : {}),
+    ...(Number(exchangeRate) > 0 ? { exchangeRate: Number(exchangeRate) } : {}),
+    ...(baseGrandTotal !== undefined ? { baseGrandTotal: round2(Math.max(0, Number(baseGrandTotal) || 0)) } : {}),
+    ...(fxGainLoss !== undefined ? { fxGainLoss: round2(Number(fxGainLoss) || 0) } : {}),
+    customerPhone: sanitizeStr(customerPhone ?? partyAccount?.phone, 30),
+    customerAddress: sanitizeStr(customerAddress ?? partyAccount?.address, 250),
+    customerNtn: sanitizeStr(customerNtn ?? partyAccount?.ntn, 40),
+    signatureName: sanitizeStr(signatureName ?? business.ownerName, 100),
+    grandTotal: round2(grandTotal),
+    paidAmount: actualPaid,
+    remainingAmount,
+    status,
+    workflowStatus: resolvedWorkflow,
+    isDraft: Boolean(isDraft),
+    returnStock: Boolean(returnStock),
+    cancelledReason: '',
+    templateId: sanitizeStr(templateId || business.defaultTemplateId || '', 128),
+    termsAndConditions: sanitizeStr(termsAndConditions ?? business.defaultTerms ?? '', 1000),
+    idempotencyKey: sanitizeStr(idempotencyKey || '', 128),
+    warehouseName: sanitizeStr(warehouseName || 'Main Warehouse', 80),
+    narration: sanitizeStr(narration, 400),
+  };
+
+  const shouldMoveStock =
+    ['sales', 'purchase', 'sales_return', 'purchase_return'].includes(voucherType) ||
+    ((voucherType === 'credit_note' || voucherType === 'debit_note') && Boolean(returnStock));
+
+  try {
+    await runTransaction(db, async (tx) => {
+      // PHASE 1: ALL READS BEFORE WRITES
+      const businessRef = doc(db, 'businesses', uid);
+      const businessSnap = await tx.get(businessRef);
+
+      let existingDraftSnapExists = false;
+      if (existingDraftId) {
+        const dSnap = await tx.get(voucherRef);
+        if (dSnap.exists()) {
+          const existingVoucher = dSnap.data() as Voucher;
+          if (existingVoucher.status !== 'draft') {
+            throw new Error(
+              'Only draft invoices can be edited directly. Create a new invoice or cancel the existing one.'
+            );
+          }
+          existingDraftSnapExists = true;
+        }
+      }
+
+      const distinctProductIds = Array.from(
+        new Set(
+          (items || [])
+            .map((it) => it.productId)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      const liveProductsMap = new Map<string, Product>();
+      if (!isDraft && distinctProductIds.length > 0 && shouldMoveStock) {
+        for (const prodId of distinctProductIds) {
+          const pSnap = await tx.get(doc(db, 'businesses', uid, 'products', prodId));
+          if (pSnap.exists()) {
+            liveProductsMap.set(prodId, pSnap.data() as Product);
+          }
+        }
+      }
+
+      let liveLinkedVoucher: Voucher | null = null;
+      if (
+        !isDraft &&
+        linkedVoucher &&
+        ['receipt', 'payment', 'credit_note', 'sales_return', 'debit_note', 'purchase_return'].includes(
+          voucherType
+        )
+      ) {
+        const lvSnap = await tx.get(doc(db, 'businesses', uid, 'vouchers', linkedVoucher.id));
+        if (lvSnap.exists()) {
+          liveLinkedVoucher = lvSnap.data() as Voucher;
+        }
+      }
+
+      // PHASE 2: ATOMIC WRITES
+      if (existingDraftSnapExists) {
+        const { userId: _omitCreatorUid, ...draftUpdates } = baseVoucherFields;
+        tx.update(voucherRef, {
+          ...draftUpdates,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(voucherRef, {
+          ...baseVoucherFields,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (!isDraft) {
+        if (items && items.length > 0 && isTradeDoc) {
+          for (const item of items.slice(0, 50)) {
+            if (!item.name.trim()) continue;
+            const itemId = generateSafeId('itm');
+            tx.set(doc(db, 'businesses', uid, 'invoiceItems', itemId), {
+              id: itemId,
+              userId: actorUid,
+              businessId: uid,
+              voucherId,
+              voucherNumber: cleanVoucherNumber,
+              productId: sanitizeStr(item.productId || '', 128),
+              name: sanitizeStr(item.name, 120),
+              itemType: item.itemType === 'service' || !item.productId ? 'service' : 'product',
+              unit: sanitizeStr(item.unit || 'Pcs', 20),
+              quantity: round2(Math.max(0.01, Number(item.quantity) || 1)),
+              rate: round2(Math.max(0, Number(item.rate) || 0)),
+              discountType: item.discountType === 'fixed' ? 'fixed' : 'percent',
+              discountPercent: round2(Math.min(100, Math.max(0, Number(item.discountPercent) || 0))),
+              discountAmount: round2(Math.max(0, Number(item.discountAmount) || 0)),
+              taxRateId: sanitizeStr(item.taxRateId || '', 128),
+              taxName: sanitizeStr(item.taxName || 'No Tax', 80),
+              taxRate: round2(Math.min(100, Math.max(0, Number(item.taxRate) || 0))),
+              taxMode: isTaxInclusive ? 'inclusive' : 'exclusive',
+              taxableAmount: round2(Math.max(0, Number(item.taxableAmount) || 0)),
+              taxAmount: round2(Math.max(0, Number(item.taxAmount) || 0)),
+              lineTotal: round2(Math.max(0, Number(item.lineTotal) || 0)),
+              createdAt: serverTimestamp(),
+            });
+          }
+        }
+
+        const taxesToStore =
+          sanitizedTaxBreakdown.length > 0
+            ? sanitizedTaxBreakdown
+            : taxAmount > 0 && (taxRatePercent || 0) > 0
+              ? [
+                  {
+                    taxRateId: '',
+                    taxName: `Tax ${taxRatePercent}%`,
+                    rate: round2(taxRatePercent || 0),
+                    taxMode: (isTaxInclusive ? 'inclusive' : 'exclusive') as 'exclusive' | 'inclusive',
+                    taxableAmount: round2(Math.max(0, Number(taxableAmount) || 0)),
+                    taxAmount: round2(Math.max(0, taxAmount)),
+                  },
+                ]
+              : [];
+
+        for (const taxRow of taxesToStore) {
+          const taxLineId = generateSafeId('txl');
+          tx.set(doc(db, 'businesses', uid, 'invoiceTaxes', taxLineId), {
+            id: taxLineId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            voucherNumber: cleanVoucherNumber,
+            taxRateId: sanitizeStr(taxRow.taxRateId || '', 128),
+            taxName: sanitizeStr(taxRow.taxName, 80),
+            rate: round2(taxRow.rate),
+            taxMode: taxRow.taxMode,
+            taxableAmount: round2(taxRow.taxableAmount),
+            taxAmount: round2(taxRow.taxAmount),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        if (actualPaid > 0 && ['sales', 'purchase', 'receipt', 'payment'].includes(voucherType)) {
+          const paymentId = generateSafeId('pmt');
+          tx.set(doc(db, 'businesses', uid, 'payments', paymentId), {
+            id: paymentId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            linkedVoucherId: linkedVoucher?.id || voucherId,
+            voucherNumber: cleanVoucherNumber,
+            partyAccountId: partyAccount?.id || '',
+            partyName: baseVoucherFields.partyName || 'General',
+            date,
+            amount: actualPaid,
+            paymentMethod: resolvedPaymentMethod,
+            paymentAccountId: paymentAccount?.id || '',
+            paymentAccountName: resolvedPaymentAccName || 'Cash-in-Hand',
+            recordType: 'payment',
+            isReversed: false,
+            reference: sanitizeStr(paymentReference, 100),
+            notes: sanitizeStr(
+              narration || `${voucherType.toUpperCase()} #${cleanVoucherNumber}`,
+              300
+            ),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        for (const jl of journalLines) {
+          const jId = generateSafeId('jr');
+          const isChequeLine =
+            Boolean(chequeNumber || resolvedPaymentMethod === 'Cheque') &&
+            (jl.accountCategory === 'Bank Accounts' || jl.accountCategory === 'Cash-in-hand');
+          tx.set(doc(db, 'businesses', uid, 'journalEntries', jId), {
+            id: jId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            voucherNumber: cleanVoucherNumber,
+            voucherType,
+            date,
+            accountId: jl.accountId,
+            accountName: sanitizeStr(jl.accountName, 120),
+            accountCategory: jl.accountCategory,
+            debit: round2(jl.debit),
+            credit: round2(jl.credit),
+            ...(isChequeLine
+              ? {
+                  chequeNumber: sanitizeStr(chequeNumber || paymentReference, 60),
+                  chequeDate: sanitizeStr(chequeDate || date, 10),
+                  chequeStatus: chequeStatus || 'pending',
+                }
+              : {}),
+            narration: sanitizeStr(jl.narration || narration, 300),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        if (items && items.length > 0 && shouldMoveStock) {
+          const productDeltas = new Map<string, number>();
+          for (const item of items) {
+            if (!item.productId) continue;
+            const prod = liveProductsMap.get(item.productId);
+            if (!prod) continue;
+
+            let stockDelta = 0;
+            let movementType: StockMovement['movementType'] = 'sale';
+            if (voucherType === 'sales') {
+              stockDelta = -Math.abs(item.quantity);
+              movementType = 'sale';
+            } else if (voucherType === 'purchase') {
+              stockDelta = Math.abs(item.quantity);
+              movementType = 'purchase';
+            } else if (voucherType === 'sales_return' || voucherType === 'credit_note') {
+              stockDelta = Math.abs(item.quantity);
+              movementType = 'sales_return';
+            } else if (voucherType === 'purchase_return' || voucherType === 'debit_note') {
+              stockDelta = -Math.abs(item.quantity);
+              movementType = 'purchase_return';
+            }
+
+            productDeltas.set(prod.id, round2((productDeltas.get(prod.id) || 0) + stockDelta));
+
+            const mvId = generateSafeId('stk');
+            tx.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
+              id: mvId,
+              userId: actorUid,
+              businessId: uid,
+              productId: prod.id,
+              productName: sanitizeStr(prod.name, 120),
+              movementType,
+              quantity: round2(item.quantity),
+              rate: round2(item.rate),
+              voucherId,
+              voucherNumber: cleanVoucherNumber,
+              fromLocation: '',
+              toLocation: sanitizeStr(warehouseName || prod.location || 'Main Warehouse', 80),
+              date,
+              notes: sanitizeStr(`${voucherType.toUpperCase()} ${cleanVoucherNumber}`, 300),
+              createdAt: serverTimestamp(),
+            });
+          }
+
+          for (const [prodId, delta] of productDeltas.entries()) {
+            const prod = liveProductsMap.get(prodId);
+            if (!prod) continue;
+            tx.update(doc(db, 'businesses', uid, 'products', prodId), {
+              currentStock: round2((Number(prod.currentStock) || 0) + delta),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        if (liveLinkedVoucher) {
+          if (voucherType === 'receipt' || voucherType === 'payment') {
+            const newPaid = round2(Math.min(liveLinkedVoucher.grandTotal, liveLinkedVoucher.paidAmount + grandTotal));
+            const newRem = round2(Math.max(0, liveLinkedVoucher.grandTotal - newPaid));
+            const newStatus: Voucher['status'] =
+              newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+
+            tx.update(doc(db, 'businesses', uid, 'vouchers', liveLinkedVoucher.id), {
+              paidAmount: newPaid,
+              remainingAmount: newRem,
+              status: newStatus,
+              workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+              updatedAt: serverTimestamp(),
+            });
+          } else if (
+            (voucherType === 'credit_note' ||
+              voucherType === 'sales_return' ||
+              voucherType === 'debit_note' ||
+              voucherType === 'purchase_return') &&
+            liveLinkedVoucher.remainingAmount > 0.001
+          ) {
+            const creditOffset = Math.min(liveLinkedVoucher.remainingAmount, grandTotal);
+            const newPaid = round2(liveLinkedVoucher.paidAmount + creditOffset);
+            const newRem = round2(Math.max(0, liveLinkedVoucher.remainingAmount - creditOffset));
+            const newStatus: Voucher['status'] =
+              newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+            tx.update(doc(db, 'businesses', uid, 'vouchers', liveLinkedVoucher.id), {
+              paidAmount: newPaid,
+              remainingAmount: newRem,
+              status: newStatus,
+              workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      }
+
+      if (!existingDraftSnapExists) {
+        const liveBusiness = businessSnap.exists() ? (businessSnap.data() as BusinessProfile) : business;
+        const baseSeqs = normalizeDocMap<number>(liveBusiness?.sequences, DEFAULT_SEQUENCES);
+        const nextSeqs = {
+          ...baseSeqs,
+          [voucherType]: (Number(baseSeqs[voucherType]) || 1) + 1,
+        };
+        if (businessSnap.exists()) {
+          tx.update(businessRef, {
+            sequences: nextSeqs,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const createdProfile = buildBusinessProfilePayload(uid, { uid: actorUid }, {
+            ...((business as unknown as Record<string, unknown>) || {}),
+            sequences: nextSeqs,
+          });
+          tx.set(businessRef, createdProfile);
+        }
+      }
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: isDraft ? `DRAFT_${voucherType.toUpperCase()}` : `POST_${voucherType.toUpperCase()}`,
+        entityType: 'Voucher',
+        entityId: voucherId,
+        summary: sanitizeStr(
+          `${isDraft ? 'Saved Draft' : 'Posted'} ${voucherType} #${cleanVoucherNumber} (${baseVoucherFields.partyName || 'General'}) = ${grandTotal}`,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    return baseVoucherFields as unknown as Voucher;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${voucherId}`);
+  }
+}
+
+export async function updateVoucherWorkflowStatus(
+  uid: string,
+  voucherId: string,
+  workflowStatus: DocumentWorkflowStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'vouchers', voucherId), {
+      workflowStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/vouchers/${voucherId}`);
+  }
+}
+
+/**
+ * Cancels a posted invoice/voucher by writing exact reversing double-entry journal lines and reversing stock movements.
+ * Maintains audit immutability — does not silently destroy posted history.
+ */
+export async function cancelVoucherWithReversal(
+  uid: string,
+  voucher: Voucher,
+  products: Product[],
+  allVouchers: Voucher[],
+  reason: string
+): Promise<void> {
+  if (voucher.status === 'cancelled') return;
+  const actorUid = getActorUid(uid);
+
+  try {
+    const batch = writeBatch(db);
+    const cleanReason = sanitizeStr(reason || 'Cancelled by user', 300);
+
+    if (voucher.status === 'draft' || voucher.isDraft) {
+      batch.update(doc(db, 'businesses', uid, 'vouchers', voucher.id), {
+        status: 'cancelled',
+        workflowStatus: 'cancelled',
+        remainingAmount: 0,
+        cancelledReason: cleanReason,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const jrDocs = await queryBusinessSubDocs(uid, 'journalEntries');
+      jrDocs.forEach((d) => {
+        const je = d.data() as JournalEntry;
+        if (je.voucherId !== voucher.id) return;
+        const revId = generateSafeId('jr');
+        batch.set(doc(db, 'businesses', uid, 'journalEntries', revId), {
+          id: revId,
+          userId: actorUid,
+          businessId: uid,
+          voucherId: voucher.id,
+          voucherNumber: voucher.voucherNumber,
+          voucherType: voucher.voucherType,
+          date: todayISO(),
+          accountId: je.accountId,
+          accountName: sanitizeStr(je.accountName, 120),
+          accountCategory: je.accountCategory,
+          debit: round2(je.credit || 0),
+          credit: round2(je.debit || 0),
+          narration: sanitizeStr(`REVERSAL #${voucher.voucherNumber}: ${cleanReason}`, 300),
+          createdAt: serverTimestamp(),
+        });
+      });
+
+      const smDocs = await queryBusinessSubDocs(uid, 'stockMovements');
+      const reverseDeltas = new Map<string, number>();
+
+      smDocs.forEach((d) => {
+        const mv = d.data() as StockMovement;
+        if (mv.voucherId !== voucher.id) return;
+        let rev = 0;
+        let revMovementType: StockMovement['movementType'] = 'adjustment';
+        if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') {
+          rev = Math.abs(mv.quantity);
+          revMovementType = 'in';
+        } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') {
+          rev = -Math.abs(mv.quantity);
+          revMovementType = 'out';
+        }
+        if (rev !== 0) {
+          reverseDeltas.set(mv.productId, round2((reverseDeltas.get(mv.productId) || 0) + rev));
+          const revMvId = generateSafeId('stk');
+          batch.set(doc(db, 'businesses', uid, 'stockMovements', revMvId), {
+            id: revMvId,
+            userId: actorUid,
+            businessId: uid,
+            productId: mv.productId,
+            productName: sanitizeStr(mv.productName, 120),
+            movementType: revMovementType,
+            quantity: round2(Math.abs(mv.quantity)),
+            rate: round2(mv.rate),
+            voucherId: voucher.id,
+            voucherNumber: voucher.voucherNumber,
+            fromLocation: '',
+            toLocation: sanitizeStr(mv.toLocation || 'Main Warehouse', 80),
+            date: todayISO(),
+            notes: sanitizeStr(`Cancelled #${voucher.voucherNumber}: ${cleanReason}`, 300),
+            createdAt: serverTimestamp(),
+          });
+        }
+      });
+
+      for (const [prodId, rev] of reverseDeltas.entries()) {
+        const prod = products.find((p) => p.id === prodId);
+        if (prod) {
+          batch.update(doc(db, 'businesses', uid, 'products', prodId), {
+            currentStock: round2(prod.currentStock + rev),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      batch.update(doc(db, 'businesses', uid, 'vouchers', voucher.id), {
+        status: 'cancelled',
+        workflowStatus: 'cancelled',
+        remainingAmount: 0,
+        cancelledReason: cleanReason,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (voucher.linkedVoucherId) {
+        const linked = allVouchers.find((v) => v.id === voucher.linkedVoucherId);
+        if (linked && linked.status !== 'cancelled') {
+          const newPaid = round2(Math.max(0, linked.paidAmount - voucher.grandTotal));
+          const newRem = round2(Math.max(0, linked.grandTotal - newPaid));
+          const newStatus: Voucher['status'] =
+            newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+          batch.update(doc(db, 'businesses', uid, 'vouchers', linked.id), {
+            paidAmount: newPaid,
+            remainingAmount: newRem,
+            status: newStatus,
+            workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId: uid,
+      action: `CANCEL_${voucher.voucherType.toUpperCase()}`,
+      entityType: 'Voucher',
+      entityId: voucher.id,
+      summary: sanitizeStr(`Cancelled & reversed #${voucher.voucherNumber}: ${cleanReason}`, 300),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/vouchers/${voucher.id}`);
+  }
+}
+
+export async function deleteVoucherAndReverse(
+  uid: string,
+  voucher: Voucher,
+  products: Product[],
+  allVouchers: Voucher[]
+): Promise<void> {
+  const actorUid = getActorUid(uid);
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'businesses', uid, 'vouchers', voucher.id));
+
+    const deleteChildByVoucher = async (subCol: string) => {
+      const docs = await queryBusinessSubDocs(uid, subCol);
+      docs.forEach((d) => {
+        if (d.data().voucherId === voucher.id) {
+          batch.delete(d.ref);
+        }
+      });
+    };
+
+    await deleteChildByVoucher('journalEntries');
+    await deleteChildByVoucher('invoiceItems');
+    await deleteChildByVoucher('invoiceTaxes');
+    await deleteChildByVoucher('payments');
+
+    const smDocs = await queryBusinessSubDocs(uid, 'stockMovements');
+    const reverseDeltas = new Map<string, number>();
+
+    smDocs.forEach((d) => {
+      const mv = d.data() as StockMovement;
+      if (mv.voucherId !== voucher.id) return;
+      let rev = 0;
+      if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') rev = Math.abs(mv.quantity);
+      else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') rev = -Math.abs(mv.quantity);
+      reverseDeltas.set(mv.productId, round2((reverseDeltas.get(mv.productId) || 0) + rev));
+      batch.delete(d.ref);
+    });
+
+    for (const [prodId, rev] of reverseDeltas.entries()) {
+      const prod = products.find((p) => p.id === prodId);
+      if (prod) {
+        batch.update(doc(db, 'businesses', uid, 'products', prodId), {
+          currentStock: round2(prod.currentStock + rev),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    if (voucher.linkedVoucherId && voucher.status !== 'cancelled') {
+      const linked = allVouchers.find((v) => v.id === voucher.linkedVoucherId);
+      if (linked && linked.status !== 'cancelled') {
+        const newPaid = round2(Math.max(0, linked.paidAmount - voucher.grandTotal));
+        const newRem = round2(Math.max(0, linked.grandTotal - newPaid));
+        const newStatus: Voucher['status'] =
+          newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+        batch.update(doc(db, 'businesses', uid, 'vouchers', linked.id), {
+          paidAmount: newPaid,
+          remainingAmount: newRem,
+          status: newStatus,
+          workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId: uid,
+      action: `DELETE_${voucher.voucherType.toUpperCase()}`,
+      entityType: 'Voucher',
+      entityId: voucher.id,
+      summary: sanitizeStr(`Deleted & reversed ${voucher.voucherType} #${voucher.voucherNumber}`, 300),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/vouchers/${voucher.id}`);
+  }
+}
+
+/**
+ * Records a partial/full/advance payment directly against an invoice (sales or purchase) with balanced double-entry accounting.
+ */
+export async function recordInvoicePayment(
+  uid: string,
+  params: {
+    invoice: Voucher;
+    amount: number;
+    date: string;
+    paymentMethod: PaymentMethod;
+    paymentAccount: Account;
+    reference?: string;
+    notes?: string;
+    allowAdvance?: boolean;
+    accounts: Account[];
+    business: BusinessProfile;
+  }
+): Promise<PaymentRecord> {
+  const {
+    invoice,
+    amount,
+    date,
+    paymentMethod,
+    paymentAccount,
+    reference,
+    notes,
+    allowAdvance = false,
+    accounts,
+    business,
+  } = params;
+
+  const cleanAmt = round2(Number(amount) || 0);
+  if (cleanAmt <= 0) {
+    throw new Error('Payment amount must be greater than zero.');
+  }
+  if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+    throw new Error('Cannot record payment against a Draft or Cancelled invoice.');
+  }
+  if (!allowAdvance && cleanAmt > invoice.remainingAmount + 0.01) {
+    throw new Error(
+      `Payment amount exceeds remaining invoice balance (${round2(invoice.remainingAmount)}). Enable Advance Credit to record overpayment.`
+    );
+  }
+
+  const isSalesSide = invoice.voucherType === 'sales';
+  const partyAcc =
+    accounts.find((a) => a.id === invoice.partyAccountId) ||
+    accounts.find((a) => a.systemCode === 'CASH_MAIN') ||
+    paymentAccount;
+
+  const voucherType: VoucherType = isSalesSide ? 'receipt' : 'payment';
+  const settlementPrefix = formatDocSequenceNumber(business, voucherType);
+  const receiptVoucherId = generateSafeId('vch');
+  const paymentId = generateSafeId('pmt');
+
+  const journalLines = buildVoucherJournalLines({
+    voucherType,
+    accounts,
+    partyAccount: partyAcc,
+    paymentAccount,
+    subtotal: 0,
+    discountAmount: 0,
+    taxAmount: 0,
+    otherCharges: 0,
+    grandTotal: cleanAmt,
+    paidAmount: cleanAmt,
+    narration: notes || `Payment for #${invoice.voucherNumber}`,
+  });
+
+  const allocatedAmt = round2(Math.min(invoice.remainingAmount, cleanAmt));
+  const isAdvance = cleanAmt > invoice.remainingAmount + 0.01;
+  const resolvedMethod = resolvePaymentMethod(paymentMethod, paymentAccount);
+
+  const actorUid = getActorUid(uid);
+  const paymentPayload: PaymentRecord & { businessId?: string } = {
+    id: paymentId,
+    userId: actorUid,
+    businessId: uid,
+    voucherId: receiptVoucherId,
+    linkedVoucherId: invoice.id,
+    voucherNumber: invoice.voucherNumber,
+    partyAccountId: invoice.partyAccountId || '',
+    partyName: invoice.partyName || 'Cash',
+    date,
+    amount: cleanAmt,
+    paymentMethod: resolvedMethod,
+    paymentAccountId: paymentAccount.id,
+    paymentAccountName: sanitizeStr(paymentAccount.name, 120),
+    recordType: isAdvance ? 'advance' : 'payment',
+    isReversed: false,
+    reference: sanitizeStr(reference, 100),
+    notes: sanitizeStr(notes || `Payment for #${invoice.voucherNumber}`, 300),
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bizRef = doc(db, 'businesses', uid);
+      const bizSnap = await tx.get(bizRef);
+      const invRef = doc(db, 'businesses', uid, 'vouchers', invoice.id);
+      const invSnap = await tx.get(invRef);
+      if (!invSnap.exists()) throw new Error('Target invoice not found.');
+      const liveInv = invSnap.data() as Voucher;
+
+      const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
+      const receiptNo = formatDocSequenceNumber(liveBiz, voucherType);
+
+      tx.set(doc(db, 'businesses', uid, 'vouchers', receiptVoucherId), {
+        id: receiptVoucherId,
+        userId: actorUid,
+        businessId: uid,
+        voucherType,
+        voucherNumber: receiptNo || settlementPrefix,
+        date,
+        dueDate: '',
+        poNumber: '',
+        partyAccountId: partyAcc.id,
+        partyName: sanitizeStr(partyAcc.name, 120),
+        primaryAccountId: '',
+        primaryAccountName: '',
+        paymentAccountId: paymentAccount.id,
+        linkedVoucherId: invoice.id,
+        linkedInvoiceNumber: invoice.voucherNumber,
+        items: [],
+        journalLines,
+        subtotal: 0,
+        discountAmount: 0,
+        taxAmount: 0,
+        otherCharges: 0,
+        paymentMethod: resolvedMethod,
+        paymentAccountName: sanitizeStr(paymentAccount.name, 120),
+        paymentReference: sanitizeStr(reference, 100),
+        grandTotal: cleanAmt,
+        paidAmount: cleanAmt,
+        remainingAmount: 0,
+        status: 'posted',
+        workflowStatus: 'issued',
+        isDraft: false,
+        narration: sanitizeStr(notes || `Payment against #${invoice.voucherNumber}`, 400),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'businesses', uid, 'payments', paymentId), paymentPayload);
+
+      for (const jl of journalLines) {
+        const jId = generateSafeId('jr');
+        tx.set(doc(db, 'businesses', uid, 'journalEntries', jId), {
+          id: jId,
+          userId: actorUid,
+          businessId: uid,
+          voucherId: receiptVoucherId,
+          voucherNumber: receiptNo || settlementPrefix,
+          voucherType,
+          date,
+          accountId: jl.accountId,
+          accountName: sanitizeStr(jl.accountName, 120),
+          accountCategory: jl.accountCategory,
+          debit: round2(jl.debit),
+          credit: round2(jl.credit),
+          narration: sanitizeStr(jl.narration, 300),
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      const newPaid = round2(Math.min(liveInv.grandTotal, liveInv.paidAmount + allocatedAmt));
+      const newRem = round2(Math.max(0, liveInv.grandTotal - newPaid));
+      const newStatus: Voucher['status'] =
+        newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+
+      tx.update(invRef, {
+        paidAmount: newPaid,
+        remainingAmount: newRem,
+        status: newStatus,
+        workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+        updatedAt: serverTimestamp(),
+      });
+
+      const nextSeqs = {
+        ...(liveBiz.sequences || DEFAULT_SEQUENCES),
+        [voucherType]: (liveBiz.sequences?.[voucherType] || 1) + 1,
+      };
+      tx.update(bizRef, { sequences: nextSeqs, updatedAt: serverTimestamp() });
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: 'RECORD_PAYMENT',
+        entityType: 'Payment',
+        entityId: paymentId,
+        summary: sanitizeStr(`Recorded ${resolvedMethod} payment ${cleanAmt} for #${invoice.voucherNumber}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    return paymentPayload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/payments/${paymentId}`);
+  }
+}
+
+export async function refundPaymentRecord(
+  uid: string,
+  params: {
+    payment: PaymentRecord;
+    invoice: Voucher;
+    accounts: Account[];
+    business: BusinessProfile;
+    reason?: string;
+  }
+): Promise<void> {
+  const { payment, invoice, accounts, business, reason } = params;
+  if (payment.isReversed || payment.recordType === 'refund') {
+    throw new Error('This payment has already been reversed/refunded.');
+  }
+
+  const cashAcc =
+    accounts.find((a) => a.id === payment.paymentAccountId) ||
+    accounts.find((a) => a.systemCode === 'CASH_MAIN') ||
+    accounts[0];
+  const partyAcc =
+    accounts.find((a) => a.id === (payment.partyAccountId || invoice.partyAccountId)) || cashAcc;
+
+  const isSalesSide = invoice.voucherType === 'sales';
+  const refundVoucherType: VoucherType = isSalesSide ? 'payment' : 'receipt';
+  const refundVoucherId = generateSafeId('vch');
+  const refundPmtId = generateSafeId('pmt');
+  const refundAmt = round2(payment.amount);
+
+  // For customer refund: Debit Customer, Credit Cash/Bank (Payment voucher).
+  // For supplier refund back: Debit Cash/Bank, Credit Supplier (Receipt voucher).
+  const journalLines = buildVoucherJournalLines({
+    voucherType: refundVoucherType,
+    accounts,
+    partyAccount: partyAcc,
+    paymentAccount: cashAcc,
+    subtotal: 0,
+    discountAmount: 0,
+    taxAmount: 0,
+    otherCharges: 0,
+    grandTotal: refundAmt,
+    paidAmount: refundAmt,
+    narration: reason || `Refund of payment for #${invoice.voucherNumber}`,
+  });
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bizRef = doc(db, 'businesses', uid);
+      const bizSnap = await tx.get(bizRef);
+      const invRef = doc(db, 'businesses', uid, 'vouchers', invoice.id);
+      const invSnap = await tx.get(invRef);
+      if (!invSnap.exists()) throw new Error('Linked invoice not found.');
+      const liveInv = invSnap.data() as Voucher;
+
+      const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
+      const vNo = formatDocSequenceNumber(liveBiz, refundVoucherType);
+
+      const actorUid = getActorUid(uid);
+      tx.set(doc(db, 'businesses', uid, 'vouchers', refundVoucherId), {
+        id: refundVoucherId,
+        userId: actorUid,
+        businessId: uid,
+        voucherType: refundVoucherType,
+        voucherNumber: vNo,
+        date: todayISO(),
+        dueDate: '',
+        poNumber: '',
+        partyAccountId: partyAcc.id,
+        partyName: sanitizeStr(partyAcc.name, 120),
+        primaryAccountId: '',
+        primaryAccountName: '',
+        paymentAccountId: cashAcc.id,
+        linkedVoucherId: invoice.id,
+        linkedInvoiceNumber: invoice.voucherNumber,
+        items: [],
+        journalLines,
+        subtotal: 0,
+        discountAmount: 0,
+        taxAmount: 0,
+        otherCharges: 0,
+        paymentMethod: payment.paymentMethod,
+        paymentAccountName: sanitizeStr(cashAcc.name, 120),
+        paymentReference: sanitizeStr(payment.reference, 100),
+        grandTotal: refundAmt,
+        paidAmount: refundAmt,
+        remainingAmount: 0,
+        status: 'posted',
+        workflowStatus: 'issued',
+        isDraft: false,
+        narration: sanitizeStr(reason || `Payment Refund #${invoice.voucherNumber}`, 400),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(doc(db, 'businesses', uid, 'payments', payment.id), {
+        isReversed: true,
+      });
+
+      tx.set(doc(db, 'businesses', uid, 'payments', refundPmtId), {
+        id: refundPmtId,
+        userId: actorUid,
+        businessId: uid,
+        voucherId: refundVoucherId,
+        linkedVoucherId: invoice.id,
+        voucherNumber: invoice.voucherNumber,
+        partyAccountId: partyAcc.id,
+        partyName: sanitizeStr(partyAcc.name, 120),
+        date: todayISO(),
+        amount: refundAmt,
+        paymentMethod: payment.paymentMethod,
+        paymentAccountId: cashAcc.id,
+        paymentAccountName: sanitizeStr(cashAcc.name, 120),
+        recordType: 'refund',
+        isReversed: false,
+        reference: sanitizeStr(payment.reference, 100),
+        notes: sanitizeStr(reason || `Refund of payment ${payment.id}`, 300),
+        createdAt: serverTimestamp(),
+      });
+
+      for (const jl of journalLines) {
+        const jId = generateSafeId('jr');
+        tx.set(doc(db, 'businesses', uid, 'journalEntries', jId), {
+          id: jId,
+          userId: actorUid,
+          businessId: uid,
+          voucherId: refundVoucherId,
+          voucherNumber: vNo,
+          voucherType: refundVoucherType,
+          date: todayISO(),
+          accountId: jl.accountId,
+          accountName: sanitizeStr(jl.accountName, 120),
+          accountCategory: jl.accountCategory,
+          debit: round2(jl.debit),
+          credit: round2(jl.credit),
+          narration: sanitizeStr(jl.narration, 300),
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      if (liveInv.status !== 'cancelled') {
+        const newPaid = round2(Math.max(0, liveInv.paidAmount - refundAmt));
+        const newRem = round2(Math.max(0, liveInv.grandTotal - newPaid));
+        const newStatus: Voucher['status'] =
+          newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+        tx.update(invRef, {
+          paidAmount: newPaid,
+          remainingAmount: newRem,
+          status: newStatus,
+          workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const nextSeqs = {
+        ...(liveBiz.sequences || DEFAULT_SEQUENCES),
+        [refundVoucherType]: (liveBiz.sequences?.[refundVoucherType] || 1) + 1,
+      };
+      tx.update(bizRef, { sequences: nextSeqs, updatedAt: serverTimestamp() });
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: 'REFUND_PAYMENT',
+        entityType: 'Payment',
+        entityId: refundPmtId,
+        summary: sanitizeStr(`Refunded ${refundAmt} for #${invoice.voucherNumber}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/payments/${refundPmtId}`);
+  }
+}
+
+// =========================================================
+// COMMERCIAL DOCUMENTS (Proforma, Quotation, Estimate, Delivery Challan)
+// =========================================================
+
+export async function saveCommercialDocument(
+  uid: string,
+  params: {
+    id?: string;
+    docType: CommercialDocType;
+    docNumber: string;
+    date: string;
+    validUntil?: string;
+    poNumber?: string;
+    partyAccount?: Account | null;
+    items: VoucherLineItem[];
+    subtotal: number;
+    itemDiscountTotal?: number;
+    invoiceDiscountAmount?: number;
+    discountAmount: number;
+    discountType?: 'percent' | 'fixed';
+    discountPercent?: number;
+    taxAmount: number;
+    taxEnabled?: boolean;
+    taxScope?: 'item' | 'invoice';
+    taxMode?: 'exclusive' | 'inclusive';
+    taxRatePercent?: number;
+    taxableAmount?: number;
+    taxBreakdown?: TaxBreakdownItem[];
+    otherCharges: number;
+    otherChargeLabel?: string;
+    otherChargesList?: OtherChargeItem[];
+    grandTotal: number;
+    status: CommercialDocStatus;
+    vehicleNumber?: string;
+    driverName?: string;
+    warehouseName?: string;
+    receiverName?: string;
+    templateId?: string;
+    termsAndConditions?: string;
+    narration?: string;
+    business: BusinessProfile;
+  }
+): Promise<CommercialDocument> {
+  const { id: existingId, docType, business } = params;
+  const colName = commercialCollectionName(docType);
+  const docId = existingId || generateSafeId(docType.slice(0, 3));
+  const docRef = doc(db, 'businesses', uid, colName, docId);
+  const cleanNumber = sanitizeStr(params.docNumber, 50);
+  if (!cleanNumber) throw new Error('Document number is required.');
+
+  const actorUid = getActorUid(uid);
+  const payload = {
+    id: docId,
+    userId: actorUid,
+    businessId: uid,
+    docType,
+    docNumber: cleanNumber,
+    date: params.date,
+    validUntil: sanitizeStr(params.validUntil, 10),
+    poNumber: sanitizeStr(params.poNumber, 60),
+    partyAccountId: params.partyAccount?.id || '',
+    partyName: sanitizeStr(params.partyAccount?.name || 'Walk-in / General', 120),
+    customerPhone: sanitizeStr(params.partyAccount?.phone || '', 30),
+    customerAddress: sanitizeStr(params.partyAccount?.address || '', 250),
+    customerNtn: sanitizeStr(params.partyAccount?.ntn || '', 40),
+    items: (params.items || []).slice(0, 50),
+    subtotal: round2(params.subtotal),
+    itemDiscountTotal: round2(Math.max(0, Number(params.itemDiscountTotal) || 0)),
+    invoiceDiscountAmount: round2(Math.max(0, Number(params.invoiceDiscountAmount) || 0)),
+    discountAmount: round2(params.discountAmount),
+    discountType: params.discountType === 'fixed' ? 'fixed' : 'percent',
+    discountPercent: round2(Math.min(100, Math.max(0, Number(params.discountPercent) || 0))),
+    taxAmount: round2(params.taxAmount),
+    taxEnabled: Boolean(params.taxEnabled),
+    taxScope: params.taxScope === 'item' ? 'item' : 'invoice',
+    taxMode: params.taxMode === 'inclusive' ? 'inclusive' : 'exclusive',
+    taxRatePercent: round2(Math.min(100, Math.max(0, Number(params.taxRatePercent) || 0))),
+    taxableAmount: round2(Math.max(0, Number(params.taxableAmount) || 0)),
+    taxBreakdown: (params.taxBreakdown || []).slice(0, 20),
+    otherCharges: round2(params.otherCharges),
+    otherChargeLabel: sanitizeStr(params.otherChargeLabel, 80),
+    otherChargesList: (params.otherChargesList || []).slice(0, 20),
+    grandTotal: round2(params.grandTotal),
+    status: params.status,
+    vehicleNumber: sanitizeStr(params.vehicleNumber, 60),
+    driverName: sanitizeStr(params.driverName, 100),
+    warehouseName: sanitizeStr(params.warehouseName, 80),
+    receiverName: sanitizeStr(params.receiverName, 100),
+    templateId: sanitizeStr(params.templateId || business.defaultTemplateId || '', 128),
+    termsAndConditions: sanitizeStr(params.termsAndConditions ?? business.defaultTerms ?? '', 1000),
+    narration: sanitizeStr(params.narration, 400),
+    convertedVoucherId: '',
+    convertedVoucherNumber: '',
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bizRef = doc(db, 'businesses', uid);
+      const bizSnap = await tx.get(bizRef);
+      const existingSnap = existingId ? await tx.get(docRef) : null;
+
+      if (existingSnap && existingSnap.exists()) {
+        const prev = existingSnap.data() as CommercialDocument;
+        const { userId: _keepOrigCreator, ...updateFields } = payload;
+        tx.update(docRef, {
+          ...updateFields,
+          convertedVoucherId: prev.convertedVoucherId || '',
+          convertedVoucherNumber: prev.convertedVoucherNumber || '',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(docRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
+        const nextSeqs = {
+          ...(liveBiz.sequences || DEFAULT_SEQUENCES),
+          [docType]: (liveBiz.sequences?.[docType] || 1) + 1,
+        };
+        tx.update(bizRef, { sequences: nextSeqs, updatedAt: serverTimestamp() });
+      }
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: `${existingId ? 'UPDATE' : 'CREATE'}_${docType.toUpperCase()}`,
+        entityType: 'CommercialDoc',
+        entityId: docId,
+        summary: sanitizeStr(`${docType} #${cleanNumber} (${payload.partyName}) = ${payload.grandTotal}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    return payload as unknown as CommercialDocument;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/${colName}/${docId}`);
+  }
+}
+
+export async function updateCommercialDocStatus(
+  uid: string,
+  docType: CommercialDocType,
+  docId: string,
+  status: CommercialDocStatus,
+  extra?: Partial<Pick<CommercialDocument, 'items' | 'convertedVoucherId' | 'convertedVoucherNumber'>>
+): Promise<void> {
+  const colName = commercialCollectionName(docType);
+  try {
+    await updateDoc(doc(db, 'businesses', uid, colName, docId), {
+      status,
+      ...(extra || {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/${colName}/${docId}`);
+  }
+}
+
+export async function deleteCommercialDocument(
+  uid: string,
+  docType: CommercialDocType,
+  docId: string
+): Promise<void> {
+  const colName = commercialCollectionName(docType);
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, colName, docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/${colName}/${docId}`);
+  }
+}
+
+export async function convertCommercialDocToSalesInvoice(
+  uid: string,
+  sourceDoc: CommercialDocument,
+  params: {
+    accounts: Account[];
+    products: Product[];
+    business: BusinessProfile;
+    asDraft?: boolean;
+  }
+): Promise<Voucher> {
+  if (sourceDoc.status === 'converted' && sourceDoc.convertedVoucherNumber) {
+    throw new Error(`Already converted to Sales Invoice #${sourceDoc.convertedVoucherNumber}.`);
+  }
+  const { accounts, products, business, asDraft = false } = params;
+  const partyAcc = accounts.find((a) => a.id === sourceDoc.partyAccountId) || null;
+  const salesAcc = accounts.find((a) => a.systemCode === 'SALES_MAIN') || accounts.find((a) => a.category === 'Income Accounts') || null;
+  const cashAcc = accounts.find((a) => a.systemCode === 'CASH_MAIN') || accounts.find((a) => a.category === 'Cash-in-hand') || null;
+  const invNumber = formatDocSequenceNumber(business, 'sales');
+
+  const created = await postVoucher(uid, {
+    voucherType: 'sales',
+    voucherNumber: invNumber,
+    date: todayISO(),
+    dueDate: todayISO(),
+    poNumber: sourceDoc.poNumber || '',
+    partyAccount: partyAcc,
+    primaryAccount: salesAcc,
+    paymentAccount: cashAcc,
+    convertedFromId: sourceDoc.id,
+    convertedFromType: sourceDoc.docType,
+    items: sourceDoc.items,
+    subtotal: sourceDoc.subtotal,
+    itemDiscountTotal: sourceDoc.itemDiscountTotal,
+    invoiceDiscountAmount: sourceDoc.invoiceDiscountAmount,
+    discountAmount: sourceDoc.discountAmount,
+    discountType: sourceDoc.discountType,
+    discountPercent: sourceDoc.discountPercent,
+    taxAmount: sourceDoc.taxAmount,
+    taxEnabled: sourceDoc.taxEnabled,
+    taxScope: sourceDoc.taxScope,
+    taxMode: sourceDoc.taxMode,
+    taxRatePercent: sourceDoc.taxRatePercent,
+    taxableAmount: sourceDoc.taxableAmount,
+    taxBreakdown: sourceDoc.taxBreakdown,
+    otherCharges: sourceDoc.otherCharges,
+    otherChargeLabel: sourceDoc.otherChargeLabel,
+    otherChargesList: sourceDoc.otherChargesList,
+    customerPhone: sourceDoc.customerPhone,
+    customerAddress: sourceDoc.customerAddress,
+    customerNtn: sourceDoc.customerNtn,
+    grandTotal: sourceDoc.grandTotal,
+    paidAmount: partyAcc ? 0 : sourceDoc.grandTotal,
+    narration: sanitizeStr(`Converted from ${sourceDoc.docType.toUpperCase()} #${sourceDoc.docNumber}${sourceDoc.narration ? ` · ${sourceDoc.narration}` : ''}`, 400),
+    accounts,
+    products,
+    business,
+    isDraft: asDraft,
+    templateId: sourceDoc.templateId,
+    termsAndConditions: sourceDoc.termsAndConditions,
+    warehouseName: sourceDoc.warehouseName,
+  });
+
+  await updateCommercialDocStatus(uid, sourceDoc.docType, sourceDoc.id, 'converted', {
+    convertedVoucherId: created.id,
+    convertedVoucherNumber: created.voucherNumber,
+  });
+
+  return created;
+}
+
+export async function convertEstimateToQuotation(
+  uid: string,
+  estimate: CommercialDocument,
+  accounts: Account[],
+  business: BusinessProfile
+): Promise<CommercialDocument> {
+  const partyAcc = accounts.find((a) => a.id === estimate.partyAccountId) || null;
+  const qNo = formatDocSequenceNumber(business, 'quotation');
+  const created = await saveCommercialDocument(uid, {
+    docType: 'quotation',
+    docNumber: qNo,
+    date: todayISO(),
+    validUntil: estimate.validUntil,
+    poNumber: estimate.poNumber,
+    partyAccount: partyAcc,
+    items: estimate.items,
+    subtotal: estimate.subtotal,
+    itemDiscountTotal: estimate.itemDiscountTotal,
+    invoiceDiscountAmount: estimate.invoiceDiscountAmount,
+    discountAmount: estimate.discountAmount,
+    discountType: estimate.discountType,
+    discountPercent: estimate.discountPercent,
+    taxAmount: estimate.taxAmount,
+    taxEnabled: estimate.taxEnabled,
+    taxScope: estimate.taxScope,
+    taxMode: estimate.taxMode,
+    taxRatePercent: estimate.taxRatePercent,
+    taxableAmount: estimate.taxableAmount,
+    taxBreakdown: estimate.taxBreakdown,
+    otherCharges: estimate.otherCharges,
+    otherChargeLabel: estimate.otherChargeLabel,
+    otherChargesList: estimate.otherChargesList,
+    grandTotal: estimate.grandTotal,
+    status: 'draft',
+    templateId: estimate.templateId,
+    termsAndConditions: estimate.termsAndConditions,
+    narration: sanitizeStr(`From Estimate #${estimate.docNumber}`, 400),
+    business,
+  });
+
+  await updateCommercialDocStatus(uid, 'estimate', estimate.id, 'converted', {
+    convertedVoucherId: created.id,
+    convertedVoucherNumber: created.docNumber,
+  });
+
+  return created;
+}
+
+export async function convertPurchaseOrderToPurchaseBill(
+  uid: string,
+  sourceDoc: CommercialDocument,
+  params: {
+    accounts: Account[];
+    products: Product[];
+    business: BusinessProfile;
+    asDraft?: boolean;
+  }
+): Promise<Voucher> {
+  if (sourceDoc.status === 'converted' && sourceDoc.convertedVoucherNumber) {
+    throw new Error(`Already converted to Purchase Bill #${sourceDoc.convertedVoucherNumber}.`);
+  }
+  const { accounts, products, business, asDraft = false } = params;
+  const partyAcc = accounts.find((a) => a.id === sourceDoc.partyAccountId) || null;
+  const purchAcc =
+    accounts.find((a) => a.systemCode === 'PURCHASE_MAIN') ||
+    accounts.find((a) => a.category === 'Expense Accounts') ||
+    null;
+  const cashAcc =
+    accounts.find((a) => a.systemCode === 'CASH_MAIN') ||
+    accounts.find((a) => a.category === 'Cash-in-hand') ||
+    null;
+  const purNumber = formatDocSequenceNumber(business, 'purchase');
+
+  const created = await postVoucher(uid, {
+    voucherType: 'purchase',
+    voucherNumber: purNumber,
+    date: todayISO(),
+    dueDate: todayISO(),
+    poNumber: sourceDoc.docNumber,
+    partyAccount: partyAcc,
+    primaryAccount: purchAcc,
+    paymentAccount: cashAcc,
+    convertedFromId: sourceDoc.id,
+    convertedFromType: 'purchase_order',
+    items: sourceDoc.items,
+    subtotal: sourceDoc.subtotal,
+    itemDiscountTotal: sourceDoc.itemDiscountTotal,
+    invoiceDiscountAmount: sourceDoc.invoiceDiscountAmount,
+    discountAmount: sourceDoc.discountAmount,
+    discountType: sourceDoc.discountType,
+    discountPercent: sourceDoc.discountPercent,
+    taxAmount: sourceDoc.taxAmount,
+    taxEnabled: sourceDoc.taxEnabled,
+    taxScope: sourceDoc.taxScope,
+    taxMode: sourceDoc.taxMode,
+    taxRatePercent: sourceDoc.taxRatePercent,
+    taxableAmount: sourceDoc.taxableAmount,
+    taxBreakdown: sourceDoc.taxBreakdown,
+    otherCharges: sourceDoc.otherCharges,
+    otherChargeLabel: sourceDoc.otherChargeLabel,
+    otherChargesList: sourceDoc.otherChargesList,
+    customerPhone: sourceDoc.customerPhone,
+    customerAddress: sourceDoc.customerAddress,
+    customerNtn: sourceDoc.customerNtn,
+    grandTotal: sourceDoc.grandTotal,
+    paidAmount: partyAcc ? 0 : sourceDoc.grandTotal,
+    narration: sanitizeStr(
+      `Converted from Purchase Order #${sourceDoc.docNumber}${sourceDoc.narration ? ` · ${sourceDoc.narration}` : ''}`,
+      400
+    ),
+    accounts,
+    products,
+    business,
+    isDraft: asDraft,
+    templateId: sourceDoc.templateId,
+    termsAndConditions: sourceDoc.termsAndConditions,
+    warehouseName: sourceDoc.warehouseName,
+  });
+
+  await updateCommercialDocStatus(uid, sourceDoc.docType, sourceDoc.id, 'converted', {
+    convertedVoucherId: created.id,
+    convertedVoucherNumber: created.voucherNumber,
+  });
+
+  return created;
+}
+
+// =========================================================
+// RECURRING INVOICES
+// =========================================================
+
+export function computeNextRunDate(
+  currentIso: string,
+  frequency: RecurringFrequency,
+  customIntervalDays?: number
+): string {
+  const parts = currentIso.split('-').map(Number);
+  const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+
+  if (frequency === 'daily') d.setDate(d.getDate() + 1);
+  else if (frequency === 'weekly') d.setDate(d.getDate() + 7);
+  else if (frequency === 'monthly') d.setMonth(d.getMonth() + 1);
+  else if (frequency === 'quarterly') d.setMonth(d.getMonth() + 3);
+  else if (frequency === 'half_yearly') d.setMonth(d.getMonth() + 6);
+  else if (frequency === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  else d.setDate(d.getDate() + Math.max(1, Number(customIntervalDays) || 30));
+
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export async function saveRecurringRule(
+  uid: string,
+  params: {
+    id?: string;
+    ruleNumber: string;
+    title: string;
+    partyAccount: Account;
+    items: VoucherLineItem[];
+    subtotal: number;
+    discountAmount: number;
+    discountType?: 'percent' | 'fixed';
+    discountPercent?: number;
+    taxAmount: number;
+    taxEnabled?: boolean;
+    taxMode?: 'exclusive' | 'inclusive';
+    taxRatePercent?: number;
+    taxBreakdown?: TaxBreakdownItem[];
+    otherCharges: number;
+    grandTotal: number;
+    frequency: RecurringFrequency;
+    customIntervalDays?: number;
+    startDate: string;
+    endDate?: string;
+    nextRunDate?: string;
+    autoMode: 'draft' | 'issued';
+    templateId?: string;
+    termsAndConditions?: string;
+    narration?: string;
+    business: BusinessProfile;
+  }
+): Promise<RecurringInvoiceRule> {
+  const ruleId = params.id || generateSafeId('rec');
+  const ruleRef = doc(db, 'businesses', uid, 'recurringInvoices', ruleId);
+  const cleanNo = sanitizeStr(params.ruleNumber, 50);
+
+  const actorUid = getActorUid(uid);
+  const payload = {
+    id: ruleId,
+    userId: actorUid,
+    businessId: uid,
+    ruleNumber: cleanNo,
+    title: sanitizeStr(params.title, 120),
+    partyAccountId: params.partyAccount.id,
+    partyName: sanitizeStr(params.partyAccount.name, 120),
+    customerPhone: sanitizeStr(params.partyAccount.phone, 30),
+    customerAddress: sanitizeStr(params.partyAccount.address, 250),
+    customerNtn: sanitizeStr(params.partyAccount.ntn, 40),
+    items: params.items.slice(0, 50),
+    subtotal: round2(params.subtotal),
+    discountAmount: round2(params.discountAmount),
+    discountType: params.discountType === 'fixed' ? 'fixed' : 'percent',
+    discountPercent: round2(Math.min(100, Math.max(0, Number(params.discountPercent) || 0))),
+    taxAmount: round2(params.taxAmount),
+    taxEnabled: Boolean(params.taxEnabled),
+    taxMode: params.taxMode === 'inclusive' ? 'inclusive' : 'exclusive',
+    taxRatePercent: round2(Math.min(100, Math.max(0, Number(params.taxRatePercent) || 0))),
+    taxBreakdown: (params.taxBreakdown || []).slice(0, 20),
+    otherCharges: round2(params.otherCharges),
+    grandTotal: round2(params.grandTotal),
+    frequency: params.frequency,
+    customIntervalDays: Math.max(1, Number(params.customIntervalDays) || 30),
+    startDate: params.startDate,
+    endDate: sanitizeStr(params.endDate, 10),
+    nextRunDate: params.nextRunDate || params.startDate,
+    lastRunDate: '',
+    generatedCount: 0,
+    status: 'active' as const,
+    autoMode: params.autoMode,
+    templateId: sanitizeStr(params.templateId || params.business.defaultTemplateId || '', 128),
+    termsAndConditions: sanitizeStr(params.termsAndConditions ?? params.business.defaultTerms ?? '', 1000),
+    narration: sanitizeStr(params.narration, 400),
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bizRef = doc(db, 'businesses', uid);
+      const bizSnap = await tx.get(bizRef);
+      const existingSnap = params.id ? await tx.get(ruleRef) : null;
+      if (existingSnap && existingSnap.exists()) {
+        const prev = existingSnap.data() as RecurringInvoiceRule;
+        const { userId: _keepOrigCreator, ...updateFields } = payload;
+        tx.update(ruleRef, {
+          ...updateFields,
+          lastRunDate: prev.lastRunDate || '',
+          generatedCount: prev.generatedCount || 0,
+          status: prev.status || 'active',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(ruleRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : params.business;
+        const nextSeqs = {
+          ...(liveBiz.sequences || DEFAULT_SEQUENCES),
+          recurring: (liveBiz.sequences?.recurring || 1) + 1,
+        };
+        tx.update(bizRef, { sequences: nextSeqs, updatedAt: serverTimestamp() });
+      }
+    });
+    return payload as unknown as RecurringInvoiceRule;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/recurringInvoices/${ruleId}`);
+  }
+}
+
+export async function updateRecurringRuleStatus(
+  uid: string,
+  ruleId: string,
+  status: RecurringInvoiceRule['status']
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'recurringInvoices', ruleId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/recurringInvoices/${ruleId}`);
+  }
+}
+
+export async function deleteRecurringRule(uid: string, ruleId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'recurringInvoices', ruleId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/recurringInvoices/${ruleId}`);
+  }
+}
+
+export async function generateInvoiceFromRecurringRule(
+  uid: string,
+  rule: RecurringInvoiceRule,
+  params: {
+    accounts: Account[];
+    products: Product[];
+    business: BusinessProfile;
+    runDateOverride?: string;
+  }
+): Promise<Voucher> {
+  const { accounts, products, business, runDateOverride } = params;
+  const runDate = runDateOverride || rule.nextRunDate || todayISO();
+  const idempotencyKey = `rec_${rule.id}_${runDate}`;
+
+  const partyAccount = accounts.find((a) => a.id === rule.partyAccountId) || null;
+  const salesAcc = accounts.find((a) => a.systemCode === 'SALES_MAIN') || accounts.find((a) => a.category === 'Income Accounts') || null;
+  const cashAcc = accounts.find((a) => a.systemCode === 'CASH_MAIN') || accounts.find((a) => a.category === 'Cash-in-hand') || null;
+
+  const invNumber = formatDocSequenceNumber(business, 'sales');
+  const dueDate = computeNextRunDate(runDate, 'weekly'); // default net-7 due date
+
+  const created = await postVoucher(uid, {
+    voucherType: 'sales',
+    voucherNumber: invNumber,
+    date: runDate,
+    dueDate,
+    poNumber: rule.ruleNumber,
+    partyAccount,
+    primaryAccount: salesAcc,
+    paymentAccount: cashAcc,
+    convertedFromId: rule.id,
+    convertedFromType: 'recurring',
+    items: rule.items,
+    subtotal: rule.subtotal,
+    discountAmount: rule.discountAmount,
+    discountType: rule.discountType,
+    discountPercent: rule.discountPercent,
+    taxAmount: rule.taxAmount,
+    taxEnabled: rule.taxEnabled,
+    taxMode: rule.taxMode,
+    taxRatePercent: rule.taxRatePercent,
+    taxBreakdown: rule.taxBreakdown,
+    otherCharges: rule.otherCharges,
+    customerPhone: rule.customerPhone,
+    customerAddress: rule.customerAddress,
+    customerNtn: rule.customerNtn,
+    grandTotal: rule.grandTotal,
+    paidAmount: 0,
+    narration: sanitizeStr(`Recurring: ${rule.title}${rule.narration ? ` · ${rule.narration}` : ''}`, 400),
+    accounts,
+    products,
+    business,
+    isDraft: rule.autoMode === 'draft',
+    templateId: rule.templateId,
+    termsAndConditions: rule.termsAndConditions,
+    idempotencyKey,
+  });
+
+  const nextDate = computeNextRunDate(runDate, rule.frequency, rule.customIntervalDays);
+  const completed = Boolean(rule.endDate && nextDate > rule.endDate);
+
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'recurringInvoices', rule.id), {
+      lastRunDate: runDate,
+      nextRunDate: nextDate,
+      generatedCount: (rule.generatedCount || 0) + 1,
+      status: completed ? 'completed' : rule.status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/recurringInvoices/${rule.id}`);
+  }
+
+  return created;
+}
+
+// =========================================================
+// INVOICE TEMPLATES
+// =========================================================
+
+export async function saveInvoiceTemplate(
+  uid: string,
+  params: Omit<InvoiceTemplateConfig, 'id' | 'userId' | 'createdAt' | 'updatedAt'> & { id?: string }
+): Promise<InvoiceTemplateConfig> {
+  const id = params.id || generateSafeId('tpl');
+  const actorUid = getActorUid(uid);
+  const ref = doc(db, 'businesses', uid, 'invoiceTemplates', id);
+
+  const payload = {
+    id,
+    userId: actorUid,
+    businessId: uid,
+    name: sanitizeStr(params.name, 80),
+    preset: params.preset,
+    accentColor: sanitizeStr(params.accentColor || '#087C46', 20),
+    fontStyle: params.fontStyle || 'sans',
+    paperSize: params.paperSize || 'a4',
+    invoiceTitle: sanitizeStr(params.invoiceTitle || 'SALES INVOICE', 80),
+    headerNote: sanitizeStr(params.headerNote || '', 250),
+    footerNote: sanitizeStr(params.footerNote || '', 300),
+    termsAndConditions: sanitizeStr(params.termsAndConditions || '', 1000),
+    bankPaymentDetails: sanitizeStr(params.bankPaymentDetails || '', 400),
+    showLogo: Boolean(params.showLogo),
+    showSignature: Boolean(params.showSignature),
+    showTaxBreakdown: Boolean(params.showTaxBreakdown),
+    showAmountInWords: Boolean(params.showAmountInWords),
+    showPaymentHistory: Boolean(params.showPaymentHistory),
+    isDefault: Boolean(params.isDefault),
+  };
+
+  try {
+    if (params.id) {
+      const { userId: _keepOrigCreator, ...updateFields } = payload;
+      await updateDoc(ref, { ...updateFields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+
+    if (params.isDefault) {
+      await updateDoc(doc(db, 'businesses', uid), {
+        defaultTemplateId: id,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return payload as unknown as InvoiceTemplateConfig;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/invoiceTemplates/${id}`);
+  }
+}
+
+export async function deleteInvoiceTemplate(uid: string, templateId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'invoiceTemplates', templateId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/invoiceTemplates/${templateId}`);
+  }
+}
+
+// =========================================================
+// SUPPLIERS, WAREHOUSES, EXPENSES & TAX PROFILES
+// =========================================================
+
+export async function createSupplierWithAccount(
+  businessId: string,
+  input: {
+    supplierName: string;
+    businessName?: string;
+    groupName?: string;
+    phone: string;
+    email?: string;
+    address?: string;
+    city?: string;
+    country?: string;
+    taxNumber?: string;
+    openingBalance: number;
+    paymentTerms?: string;
+    notes?: string;
+    documentUrl?: string;
+  }
+): Promise<{ account: Account; supplier: SupplierRecord }> {
+  const id = generateSafeId('sup');
+  const actorUid = getActorUid(businessId);
+  const openingBal = round2(Math.max(0, Number(input.openingBalance) || 0));
+  const cleanGroup = sanitizeStr(input.groupName, 80);
+
+  const accountPayload = {
+    id,
+    userId: actorUid,
+    businessId,
+    name: sanitizeStr(input.supplierName, 120),
+    category: 'Suppliers' as AccountCategory,
+    groupName: cleanGroup,
+    openingBalance: openingBal,
+    openingType: 'Cr' as const,
+    phone: sanitizeStr(input.phone, 30),
+    email: sanitizeStr(input.email, 150),
+    businessName: sanitizeStr(input.businessName, 120),
+    address: sanitizeStr(input.address, 250),
+    city: sanitizeStr(input.city, 60),
+    country: sanitizeStr(input.country, 80),
+    ntn: sanitizeStr(input.taxNumber, 40),
+    paymentTerms: sanitizeStr(input.paymentTerms, 80),
+    notes: sanitizeStr(input.notes, 300),
+    isSystem: false,
+    systemCode: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const supplierPayload = {
+    supplierId: id,
+    userId: actorUid,
+    businessId,
+    accountId: id,
+    supplierName: sanitizeStr(input.supplierName, 120),
+    businessName: sanitizeStr(input.businessName, 120),
+    groupName: cleanGroup,
+    phone: sanitizeStr(input.phone, 30),
+    email: sanitizeStr(input.email, 150),
+    address: sanitizeStr(input.address, 250),
+    city: sanitizeStr(input.city, 60),
+    country: sanitizeStr(input.country, 80),
+    taxNumber: sanitizeStr(input.taxNumber, 40),
+    openingBalance: openingBal,
+    paymentTerms: sanitizeStr(input.paymentTerms, 80),
+    notes: sanitizeStr(input.notes, 300),
+    documentUrl: sanitizeStr(input.documentUrl, 1200),
+    createdBy: actorUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'accounts', id), accountPayload);
+    batch.set(doc(db, 'businesses', businessId, 'suppliers', id), supplierPayload);
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId,
+      action: 'CREATE_SUPPLIER',
+      entityType: 'Supplier',
+      entityId: id,
+      summary: sanitizeStr(`Created supplier: ${supplierPayload.supplierName}`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return {
+      account: accountPayload as unknown as Account,
+      supplier: supplierPayload as unknown as SupplierRecord,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${businessId}/suppliers/${id}`);
+  }
+}
+
+export async function deleteSupplierRecord(businessId: string, supplierId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', businessId, 'suppliers', supplierId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/suppliers/${supplierId}`);
+  }
+}
+
+export async function saveWarehouse(
+  businessId: string,
+  input: {
+    id?: string;
+    name: string;
+    code?: string;
+    city?: string;
+    address?: string;
+    managerName?: string;
+    isDefault: boolean;
+  }
+): Promise<WarehouseRecord> {
+  const id = input.id || generateSafeId('wh');
+  const actorUid = getActorUid(businessId);
+  const ref = doc(db, 'businesses', businessId, 'warehouses', id);
+  const payload = {
+    id,
+    userId: actorUid,
+    businessId,
+    name: sanitizeStr(input.name, 100),
+    code: sanitizeStr(input.code, 30),
+    city: sanitizeStr(input.city, 60),
+    address: sanitizeStr(input.address, 250),
+    managerName: sanitizeStr(input.managerName, 100),
+    isDefault: Boolean(input.isDefault),
+  };
+
+  try {
+    if (input.id) {
+      const { userId: _keepOrigCreator, ...updates } = payload;
+      await updateDoc(ref, { ...updates, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+    return payload as WarehouseRecord;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/warehouses/${id}`);
+  }
+}
+
+export async function deleteWarehouse(businessId: string, warehouseId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', businessId, 'warehouses', warehouseId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/warehouses/${warehouseId}`);
+  }
+}
+
+export async function recordExpense(
+  businessId: string,
+  input: {
+    expenseAccount: Account;
+    paymentAccount: Account;
+    category: string;
+    date: string;
+    amount: number;
+    vendorName?: string;
+    department?: string;
+    employeeName?: string;
+    status?: 'pending' | 'approved' | 'rejected' | 'paid';
+    isRecurring?: boolean;
+    frequency?: RecurringFrequency;
+    reference?: string;
+    receiptUrl?: string;
+    notes?: string;
+  }
+): Promise<ExpenseRecord> {
+  const cleanAmt = round2(Math.max(0, Number(input.amount) || 0));
+  if (cleanAmt <= 0) throw new Error('Expense amount must be greater than zero.');
+  const id = generateSafeId('exp');
+  const actorUid = getActorUid(businessId);
+  const resolvedStatus = input.status || 'paid';
+  const shouldPostLedger = resolvedStatus === 'paid';
+  const voucherId = shouldPostLedger ? generateSafeId('vch') : '';
+  const vNo = shouldPostLedger ? `EXP-${Date.now().toString().slice(-5)}` : '';
+
+  const payload: Record<string, unknown> = {
+    id,
+    userId: actorUid,
+    businessId,
+    voucherId,
+    voucherNumber: vNo,
+    expenseAccountId: input.expenseAccount.id,
+    expenseAccountName: sanitizeStr(input.expenseAccount.name, 120),
+    paymentAccountId: input.paymentAccount.id,
+    paymentAccountName: sanitizeStr(input.paymentAccount.name, 120),
+    category: sanitizeStr(input.category || input.expenseAccount.name, 80),
+    date: input.date || todayISO(),
+    amount: cleanAmt,
+    vendorName: sanitizeStr(input.vendorName, 120),
+    department: sanitizeStr(input.department, 80),
+    employeeName: sanitizeStr(input.employeeName, 100),
+    status: resolvedStatus,
+    isRecurring: Boolean(input.isRecurring),
+    ...(input.isRecurring && input.frequency ? { frequency: input.frequency } : {}),
+    reference: sanitizeStr(input.reference, 100),
+    receiptUrl: sanitizeStr(input.receiptUrl, 1200),
+    notes: sanitizeStr(input.notes, 300),
+    createdBy: actorUid,
+  };
+
+  try {
+    const batch = writeBatch(db);
+
+    if (shouldPostLedger) {
+      // Record balanced voucher + journal entries + expense record atomically
+      batch.set(doc(db, 'businesses', businessId, 'vouchers', voucherId), {
+        id: voucherId,
+        userId: actorUid,
+        businessId,
+        voucherType: 'payment',
+        voucherNumber: vNo,
+        date: payload.date,
+        dueDate: '',
+        poNumber: '',
+        partyAccountId: input.expenseAccount.id,
+        partyName: payload.expenseAccountName,
+        primaryAccountId: input.expenseAccount.id,
+        primaryAccountName: payload.expenseAccountName,
+        paymentAccountId: input.paymentAccount.id,
+        linkedVoucherId: '',
+        linkedInvoiceNumber: '',
+        items: [],
+        journalLines: [
+          {
+            accountId: input.expenseAccount.id,
+            accountName: payload.expenseAccountName,
+            accountCategory: input.expenseAccount.category,
+            debit: cleanAmt,
+            credit: 0,
+            narration: (payload.notes as string) || (payload.category as string),
+          },
+          {
+            accountId: input.paymentAccount.id,
+            accountName: payload.paymentAccountName,
+            accountCategory: input.paymentAccount.category,
+            debit: 0,
+            credit: cleanAmt,
+            narration: (payload.notes as string) || (payload.category as string),
+          },
+        ],
+        subtotal: cleanAmt,
+        discountAmount: 0,
+        taxAmount: 0,
+        otherCharges: 0,
+        paymentMethod: input.paymentAccount.category === 'Bank Accounts' ? 'Bank Transfer' : 'Cash',
+        paymentAccountName: payload.paymentAccountName,
+        paymentReference: payload.reference,
+        grandTotal: cleanAmt,
+        paidAmount: cleanAmt,
+        remainingAmount: 0,
+        status: 'posted',
+        workflowStatus: 'issued',
+        isDraft: false,
+        narration: sanitizeStr((payload.notes as string) || `Expense: ${payload.category}`, 400),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const j1 = generateSafeId('jr');
+      batch.set(doc(db, 'businesses', businessId, 'journalEntries', j1), {
+        id: j1,
+        userId: actorUid,
+        businessId,
+        voucherId,
+        voucherNumber: vNo,
+        voucherType: 'payment',
+        date: payload.date,
+        accountId: input.expenseAccount.id,
+        accountName: payload.expenseAccountName,
+        accountCategory: input.expenseAccount.category,
+        debit: cleanAmt,
+        credit: 0,
+        narration: sanitizeStr((payload.notes as string) || (payload.category as string), 300),
+        createdAt: serverTimestamp(),
+      });
+
+      const j2 = generateSafeId('jr');
+      batch.set(doc(db, 'businesses', businessId, 'journalEntries', j2), {
+        id: j2,
+        userId: actorUid,
+        businessId,
+        voucherId,
+        voucherNumber: vNo,
+        voucherType: 'payment',
+        date: payload.date,
+        accountId: input.paymentAccount.id,
+        accountName: payload.paymentAccountName,
+        accountCategory: input.paymentAccount.category,
+        debit: 0,
+        credit: cleanAmt,
+        narration: sanitizeStr((payload.notes as string) || (payload.category as string), 300),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(doc(db, 'businesses', businessId, 'expenses', id), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId,
+      action: shouldPostLedger ? 'RECORD_EXPENSE' : 'SUBMIT_EXPENSE_APPROVAL',
+      entityType: 'Expense',
+      entityId: id,
+      summary: sanitizeStr(
+        `${shouldPostLedger ? 'Recorded' : 'Submitted (' + resolvedStatus + ')'} expense ${payload.category}: ${cleanAmt}`,
+        300
+      ),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return payload as unknown as ExpenseRecord;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `businesses/${businessId}/expenses/${id}`);
+  }
+}
+
+export async function updateExpenseStatus(
+  businessId: string,
+  expense: ExpenseRecord,
+  nextStatus: 'pending' | 'approved' | 'rejected' | 'paid',
+  accounts: Account[]
+): Promise<void> {
+  const actorUid = getActorUid(businessId);
+  try {
+    const batch = writeBatch(db);
+    const expRef = doc(db, 'businesses', businessId, 'expenses', expense.id);
+
+    if (nextStatus === 'paid' && !expense.voucherId) {
+      const expAcc = accounts.find((a) => a.id === expense.expenseAccountId);
+      const payAcc = accounts.find((a) => a.id === expense.paymentAccountId);
+      if (!expAcc || !payAcc) {
+        throw new Error('Expense or Payment account is missing to post double-entry ledger.');
+      }
+      const voucherId = generateSafeId('vch');
+      const vNo = `EXP-${Date.now().toString().slice(-5)}`;
+      const cleanAmt = round2(expense.amount);
+
+      batch.set(doc(db, 'businesses', businessId, 'vouchers', voucherId), {
+        id: voucherId,
+        userId: actorUid,
+        businessId,
+        voucherType: 'payment',
+        voucherNumber: vNo,
+        date: expense.date || todayISO(),
+        dueDate: '',
+        poNumber: '',
+        partyAccountId: expAcc.id,
+        partyName: sanitizeStr(expAcc.name, 120),
+        primaryAccountId: expAcc.id,
+        primaryAccountName: sanitizeStr(expAcc.name, 120),
+        paymentAccountId: payAcc.id,
+        linkedVoucherId: '',
+        linkedInvoiceNumber: '',
+        items: [],
+        journalLines: [
+          {
+            accountId: expAcc.id,
+            accountName: expAcc.name,
+            accountCategory: expAcc.category,
+            debit: cleanAmt,
+            credit: 0,
+            narration: expense.notes || expense.category,
+          },
+          {
+            accountId: payAcc.id,
+            accountName: payAcc.name,
+            accountCategory: payAcc.category,
+            debit: 0,
+            credit: cleanAmt,
+            narration: expense.notes || expense.category,
+          },
+        ],
+        subtotal: cleanAmt,
+        discountAmount: 0,
+        taxAmount: 0,
+        otherCharges: 0,
+        paymentMethod: payAcc.category === 'Bank Accounts' ? 'Bank Transfer' : 'Cash',
+        paymentAccountName: sanitizeStr(payAcc.name, 120),
+        paymentReference: sanitizeStr(expense.reference, 100),
+        grandTotal: cleanAmt,
+        paidAmount: cleanAmt,
+        remainingAmount: 0,
+        status: 'posted',
+        workflowStatus: 'issued',
+        isDraft: false,
+        narration: sanitizeStr(expense.notes || `Expense: ${expense.category}`, 400),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const j1 = generateSafeId('jr');
+      batch.set(doc(db, 'businesses', businessId, 'journalEntries', j1), {
+        id: j1,
+        userId: actorUid,
+        businessId,
+        voucherId,
+        voucherNumber: vNo,
+        voucherType: 'payment',
+        date: expense.date || todayISO(),
+        accountId: expAcc.id,
+        accountName: sanitizeStr(expAcc.name, 120),
+        accountCategory: expAcc.category,
+        debit: cleanAmt,
+        credit: 0,
+        narration: sanitizeStr(expense.notes || expense.category, 300),
+        createdAt: serverTimestamp(),
+      });
+
+      const j2 = generateSafeId('jr');
+      batch.set(doc(db, 'businesses', businessId, 'journalEntries', j2), {
+        id: j2,
+        userId: actorUid,
+        businessId,
+        voucherId,
+        voucherNumber: vNo,
+        voucherType: 'payment',
+        date: expense.date || todayISO(),
+        accountId: payAcc.id,
+        accountName: sanitizeStr(payAcc.name, 120),
+        accountCategory: payAcc.category,
+        debit: 0,
+        credit: cleanAmt,
+        narration: sanitizeStr(expense.notes || expense.category, 300),
+        createdAt: serverTimestamp(),
+      });
+
+      batch.update(expRef, {
+        status: 'paid',
+        voucherId,
+        voucherNumber: vNo,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(expRef, {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId,
+      action: `EXPENSE_STATUS_${nextStatus.toUpperCase()}`,
+      entityType: 'Expense',
+      entityId: expense.id,
+      summary: sanitizeStr(`Expense ${expense.category} (${expense.amount}) marked ${nextStatus}`, 300),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/expenses/${expense.id}`);
+  }
+}
+
+export async function deleteExpenseRecord(businessId: string, expenseId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', businessId, 'expenses', expenseId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/expenses/${expenseId}`);
+  }
+}
+
+export async function reconcileJournalEntries(
+  businessId: string,
+  updates: Array<{ id: string; reconciled: boolean; reconciledDate?: string }>
+): Promise<void> {
+  if (updates.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const u of updates) {
+      batch.update(doc(db, 'businesses', businessId, 'journalEntries', u.id), {
+        reconciled: Boolean(u.reconciled),
+        reconciledDate: u.reconciled ? sanitizeStr(u.reconciledDate || todayISO(), 10) : '',
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/journalEntries`);
+  }
+}
+
+export async function updateChequeStatus(
+  businessId: string,
+  chequeStatus: 'pending' | 'cleared' | 'bounced',
+  entryIds: string[],
+  voucherId?: string
+): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const eid of entryIds) {
+      batch.update(doc(db, 'businesses', businessId, 'journalEntries', eid), {
+        chequeStatus,
+      });
+    }
+    if (voucherId) {
+      batch.update(doc(db, 'businesses', businessId, 'vouchers', voucherId), {
+        chequeStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const logId = generateSafeId('log');
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      id: logId,
+      userId: getActorUid(businessId),
+      businessId,
+      action: `CHEQUE_${chequeStatus.toUpperCase()}`,
+      entityType: 'Voucher',
+      entityId: voucherId || entryIds[0] || 'cheque',
+      summary: sanitizeStr(`Cheque marked as ${chequeStatus} (${entryIds.length} ledger entries)`, 300),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/journalEntries`);
+  }
+}
+
+export async function closeFinancialYear(
+  businessId: string,
+  params: {
+    closingDate: string;
+    equityAccount: Account;
+    accounts: Account[];
+    journalEntries: JournalEntry[];
+    business: BusinessProfile;
+  }
+): Promise<{ netProfit: number; closingVoucherNumber: string }> {
+  const { closingDate, equityAccount, accounts, journalEntries, business } = params;
+  const pnlLines: JournalLineInput[] = [];
+  let totalCreditsToClose = 0;
+  let totalDebitsToClose = 0;
+
+  for (const acc of accounts) {
+    if (acc.category !== 'Income Accounts' && acc.category !== 'Expense Accounts') continue;
+    const entries = journalEntries.filter((e) => e.accountId === acc.id && e.date <= closingDate);
+    let signed = acc.openingType === 'Dr' ? acc.openingBalance : -acc.openingBalance;
+    for (const e of entries) {
+      signed = round2(signed + (Number(e.debit) || 0) - (Number(e.credit) || 0));
+    }
+    if (Math.abs(signed) < 0.01) continue;
+    if (signed < 0) {
+      const amt = round2(Math.abs(signed));
+      totalCreditsToClose = round2(totalCreditsToClose + amt);
+      pnlLines.push({
+        accountId: acc.id,
+        accountName: acc.name,
+        accountCategory: acc.category,
+        debit: amt,
+        credit: 0,
+        narration: `Year-End Close ${closingDate}`,
+      });
+    } else {
+      const amt = round2(signed);
+      totalDebitsToClose = round2(totalDebitsToClose + amt);
+      pnlLines.push({
+        accountId: acc.id,
+        accountName: acc.name,
+        accountCategory: acc.category,
+        debit: 0,
+        credit: amt,
+        narration: `Year-End Close ${closingDate}`,
+      });
+    }
+  }
+
+  const netProfit = round2(totalCreditsToClose - totalDebitsToClose);
+  const closingVoucherNumber = `YEC-${closingDate.replace(/-/g, '')}`;
+
+  if (pnlLines.length > 0 && Math.abs(netProfit) >= 0.01) {
+    pnlLines.push({
+      accountId: equityAccount.id,
+      accountName: equityAccount.name,
+      accountCategory: equityAccount.category,
+      debit: netProfit < 0 ? round2(Math.abs(netProfit)) : 0,
+      credit: netProfit > 0 ? round2(netProfit) : 0,
+      narration: `Net ${netProfit >= 0 ? 'Profit' : 'Loss'} transferred on ${closingDate}`,
+    });
+
+    await postVoucher(businessId, {
+      voucherType: 'journal',
+      voucherNumber: closingVoucherNumber,
+      date: closingDate,
+      manualLines: pnlLines,
+      subtotal: 0,
+      discountAmount: 0,
+      taxAmount: 0,
+      otherCharges: 0,
+      grandTotal: round2(Math.max(totalCreditsToClose, totalDebitsToClose)),
+      paidAmount: 0,
+      narration: `Financial Year Closing through ${closingDate}`,
+      accounts,
+      products: [],
+      business,
+      allowClosedPeriod: true,
+    });
+  }
+
+  await updateBusinessProfile(businessId, { closedThroughDate: closingDate });
+  return { netProfit, closingVoucherNumber };
+}
+
+export async function installTaxRatePresetBatch(
+  businessId: string,
+  presets: Array<{ name: string; rate: number; taxType: TaxRate['taxType'] }>,
+  existingRates: TaxRate[]
+): Promise<number> {
+  const actorUid = getActorUid(businessId);
+  const existingNames = new Set(existingRates.map((r) => r.name.trim().toLowerCase()));
+  const toCreate = presets.filter((p) => !existingNames.has(p.name.trim().toLowerCase()));
+  if (toCreate.length === 0) return 0;
+
+  try {
+    const batch = writeBatch(db);
+    for (const p of toCreate) {
+      const id = generateSafeId('tax');
+      batch.set(doc(db, 'businesses', businessId, 'taxRates', id), {
+        id,
+        userId: actorUid,
+        businessId,
+        name: sanitizeStr(p.name, 80),
+        rate: round2(Math.min(100, Math.max(0, Number(p.rate) || 0))),
+        taxType: p.taxType,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return toCreate.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/taxRates`);
+  }
+}
+
+export async function saveTaxProfile(
+  businessId: string,
+  input: {
+    id?: string;
+    profileName: string;
+    country: string;
+    taxSystem: string;
+    registrationNumber?: string;
+    secondaryTaxNumber?: string;
+    isDefault: boolean;
+    isActive: boolean;
+  }
+): Promise<TaxProfileRecord> {
+  const id = input.id || generateSafeId('txp');
+  const actorUid = getActorUid(businessId);
+  const ref = doc(db, 'businesses', businessId, 'taxProfiles', id);
+  const payload = {
+    id,
+    userId: actorUid,
+    businessId,
+    profileName: sanitizeStr(input.profileName, 100),
+    country: sanitizeStr(input.country, 80),
+    taxSystem: sanitizeStr(input.taxSystem, 60),
+    registrationNumber: sanitizeStr(input.registrationNumber, 60),
+    secondaryTaxNumber: sanitizeStr(input.secondaryTaxNumber, 60),
+    isDefault: Boolean(input.isDefault),
+    isActive: Boolean(input.isActive),
+  };
+
+  try {
+    if (input.id) {
+      const { userId: _keepOrigCreator, ...updates } = payload;
+      await updateDoc(ref, { ...updates, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+    return payload as TaxProfileRecord;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/taxProfiles/${id}`);
+  }
+}
+
+export async function deleteTaxProfile(businessId: string, taxProfileId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', businessId, 'taxProfiles', taxProfileId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/taxProfiles/${taxProfileId}`);
+  }
+}

@@ -1,0 +1,917 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  BarChart3,
+  BookOpen,
+  Boxes,
+  Calendar,
+  ChevronRight,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Landmark,
+  Layers,
+  PieChart,
+  Receipt,
+  Scale,
+  ShoppingBag,
+  TrendingUp,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { useBook } from '../context/BookContext';
+import {
+  buildAccountLedger,
+  computeInventoryValuation,
+  formatCurrency,
+  formatNumber,
+  generateAgingReport,
+  generateCashFlowStatement,
+  generateExpenseAnalytics,
+  generateFinancialReports,
+  generateProductAndCustomerAnalytics,
+} from '../lib/accountingEngine';
+import { exportReportCSV, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
+import { round2, todayISO } from '../types/accounting';
+
+type ReportKey =
+  | 'trial_balance'
+  | 'profit_loss'
+  | 'balance_sheet'
+  | 'cash_flow'
+  | 'expense_report'
+  | 'aging_report'
+  | 'product_profitability'
+  | 'party_analytics'
+  | 'inventory_valuation'
+  | 'tax_report'
+  | 'trading_account'
+  | 'day_book'
+  | 'cash_book'
+  | 'bank_book'
+  | 'account_ledger'
+  | 'sales_report'
+  | 'purchase_report';
+
+const REPORT_MENU: Array<{
+  key: ReportKey;
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+  color: string;
+}> = [
+  { key: 'trial_balance', title: '1. Trial Balance', desc: 'All Debit & Credit account totals', icon: <Scale className="w-4 h-4" />, color: 'bg-blue-50 text-blue-700' },
+  { key: 'profit_loss', title: '2. Profit & Loss Statement', desc: 'Gross Profit, Income, Expenses & Net Profit', icon: <TrendingUp className="w-4 h-4" />, color: 'bg-emerald-50 text-emerald-700' },
+  { key: 'balance_sheet', title: '3. Balance Sheet', desc: 'Assets, Liabilities & Owner Capital', icon: <Scale className="w-4 h-4" />, color: 'bg-red-50 text-red-600' },
+  { key: 'cash_flow', title: '4. Cash Flow Statement', desc: 'Operating, Investing & Financing Cash Flows', icon: <Activity className="w-4 h-4" />, color: 'bg-teal-50 text-teal-700' },
+  { key: 'expense_report', title: '5. Expense Analytics', desc: 'Breakdown by Category, Department & Month', icon: <PieChart className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
+  { key: 'aging_report', title: '6. AR / AP Aging Report', desc: '0-30, 31-60, 61-90 & 90+ Days Overdue', icon: <Clock className="w-4 h-4" />, color: 'bg-red-50 text-red-700' },
+  { key: 'product_profitability', title: '7. Product Profitability', desc: 'Best sellers, revenue, COGS & margin %', icon: <BarChart3 className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'party_analytics', title: '8. Top Customers & Suppliers', desc: 'Customer profitability, volume & payables', icon: <Users className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
+  { key: 'inventory_valuation', title: '9. Inventory Valuation (FIFO / Avg)', desc: 'Weighted Avg vs FIFO cost comparison', icon: <Layers className="w-4 h-4" />, color: 'bg-teal-50 text-[#087C46]' },
+  { key: 'tax_report', title: '10. Tax Return Prep Summary', desc: 'Output Tax vs Input Tax & Exempt breakdown', icon: <Receipt className="w-4 h-4" />, color: 'bg-red-50 text-red-600' },
+  { key: 'trading_account', title: 'Trading Account', desc: 'Opening/Closing stock & Gross Profit', icon: <Boxes className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
+  { key: 'day_book', title: 'Day Book', desc: 'All daily vouchers & postings', icon: <Calendar className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'cash_book', title: 'Cash Book', desc: 'Cash-in-hand receipts & payments', icon: <Wallet className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
+  { key: 'bank_book', title: 'Bank Book', desc: 'Bank account deposits & withdrawals', icon: <Landmark className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
+  { key: 'account_ledger', title: 'Account Ledger', desc: 'Detailed running balance per account', icon: <BookOpen className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'sales_report', title: 'Sales Register', desc: 'Sales invoices & returns summary', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'purchase_report', title: 'Purchase Register', desc: 'Purchase bills & supplier summary', icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
+];
+
+function computePreviousPeriod(dateFrom: string, dateTo: string): { prevFrom: string; prevTo: string } {
+  const today = todayISO();
+  const endStr = dateTo || today;
+  const startStr = dateFrom || `${endStr.slice(0, 7)}-01`;
+  const startMs = new Date(`${startStr}T00:00:00Z`).getTime();
+  const endMs = new Date(`${endStr}T00:00:00Z`).getTime();
+  const spanDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+  const prevEndMs = startMs - 86400000;
+  const prevStartMs = prevEndMs - (spanDays - 1) * 86400000;
+  const fmt = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { prevFrom: fmt(prevStartMs), prevTo: fmt(prevEndMs) };
+}
+
+export const ReportsTab: React.FC = () => {
+  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t } =
+    useBook();
+  const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [comparePrev, setComparePrev] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [agingSide, setAgingSide] = useState<'receivable' | 'payable'>('receivable');
+  const [partySide, setPartySide] = useState<'customers' | 'suppliers'>('customers');
+  const [expenseGroupBy, setExpenseGroupBy] = useState<'category' | 'department'>('category');
+
+  const currency = business?.currency || 'PKR';
+
+  const fin = useMemo(
+    () =>
+      generateFinancialReports({
+        accounts,
+        journalEntries,
+        vouchers,
+        products,
+        taxRates,
+        stockMovements,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    [accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateFrom, dateTo]
+  );
+
+  const cashFlow = useMemo(
+    () =>
+      generateCashFlowStatement({
+        accounts,
+        journalEntries,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    [accounts, journalEntries, dateFrom, dateTo]
+  );
+
+  const expenseStats = useMemo(
+    () =>
+      generateExpenseAnalytics({
+        expenses,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    [expenses, dateFrom, dateTo]
+  );
+
+  const aging = useMemo(
+    () =>
+      generateAgingReport({
+        vouchers,
+        side: agingSide,
+        asOfDate: dateTo || todayISO(),
+      }),
+    [vouchers, agingSide, dateTo]
+  );
+
+  const analytics = useMemo(
+    () =>
+      generateProductAndCustomerAnalytics({
+        vouchers,
+        products,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    [vouchers, products, dateFrom, dateTo]
+  );
+
+  const invValuation = useMemo(
+    () => computeInventoryValuation(products, stockMovements),
+    [products, stockMovements]
+  );
+
+  // Period comparison computation
+  const periodComparison = useMemo(() => {
+    if (!comparePrev || !activeReport) return null;
+    const { prevFrom, prevTo } = computePreviousPeriod(dateFrom, dateTo);
+    const curStart = dateFrom || `${(dateTo || todayISO()).slice(0, 7)}-01`;
+    const curEnd = dateTo || todayISO();
+
+    const curFin = generateFinancialReports({
+      accounts,
+      journalEntries,
+      vouchers,
+      products,
+      taxRates,
+      stockMovements,
+      dateFrom: curStart,
+      dateTo: curEnd,
+    });
+    const prevFin = generateFinancialReports({
+      accounts,
+      journalEntries,
+      vouchers,
+      products,
+      taxRates,
+      stockMovements,
+      dateFrom: prevFrom,
+      dateTo: prevTo,
+    });
+
+    const metric = (label: string, current: number, previous: number) => {
+      const pct = previous !== 0 ? round2(((current - previous) / Math.abs(previous)) * 100) : current !== 0 ? 100 : 0;
+      return { label, current, previous, pct, curRange: `${curStart} to ${curEnd}`, prevRange: `${prevFrom} to ${prevTo}` };
+    };
+
+    if (activeReport === 'expense_report') {
+      const curExp = generateExpenseAnalytics({ expenses, dateFrom: curStart, dateTo: curEnd }).totalAmount;
+      const prevExp = generateExpenseAnalytics({ expenses, dateFrom: prevFrom, dateTo: prevTo }).totalAmount;
+      return metric('Total Expenses', curExp, prevExp);
+    }
+    if (activeReport === 'cash_flow') {
+      const curCF = generateCashFlowStatement({ accounts, journalEntries, dateFrom: curStart, dateTo: curEnd }).netCashChange;
+      const prevCF = generateCashFlowStatement({ accounts, journalEntries, dateFrom: prevFrom, dateTo: prevTo }).netCashChange;
+      return metric('Net Cash Flow', curCF, prevCF);
+    }
+    if (activeReport === 'tax_report') {
+      const curTax = curFin.taxSummary.reduce((s, x) => s + x.netTax, 0);
+      const prevTax = prevFin.taxSummary.reduce((s, x) => s + x.netTax, 0);
+      return metric('Net Tax Liability', curTax, prevTax);
+    }
+    if (activeReport === 'purchase_report') {
+      return metric('Net Purchases', curFin.netPurchases, prevFin.netPurchases);
+    }
+    if (activeReport === 'sales_report' || activeReport === 'product_profitability' || activeReport === 'party_analytics') {
+      return metric('Net Sales', curFin.netSales, prevFin.netSales);
+    }
+    if (activeReport === 'profit_loss' || activeReport === 'trading_account') {
+      return metric('Net Profit', curFin.netProfit, prevFin.netProfit);
+    }
+    return metric('Net Sales', curFin.netSales, prevFin.netSales);
+  }, [
+    comparePrev,
+    activeReport,
+    dateFrom,
+    dateTo,
+    accounts,
+    journalEntries,
+    vouchers,
+    products,
+    taxRates,
+    stockMovements,
+    expenses,
+  ]);
+
+  const reportData = useMemo((): {
+    title: string;
+    columns: string[];
+    rows: (string | number)[][];
+    summary?: Array<[string, string]>;
+  } | null => {
+    if (!activeReport) return null;
+
+    const inRange = (d: string) => {
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo && d > dateTo) return false;
+      return true;
+    };
+
+    if (activeReport === 'trial_balance') {
+      return {
+        title: 'Trial Balance',
+        columns: ['Account Name', 'Category', 'Debit', 'Credit'],
+        rows: fin.trialBalance.map((r) => [
+          r.accountName,
+          r.category,
+          r.debit > 0 ? formatNumber(r.debit) : '-',
+          r.credit > 0 ? formatNumber(r.credit) : '-',
+        ]),
+        summary: [
+          ['Total Debit', formatCurrency(fin.trialTotalDebit, currency)],
+          ['Total Credit', formatCurrency(fin.trialTotalCredit, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'trading_account') {
+      return {
+        title: 'Trading Account',
+        columns: ['Particulars', 'Amount'],
+        rows: [
+          ['Opening Stock', formatCurrency(fin.openingStockValue, currency)],
+          ['Net Purchases', formatCurrency(fin.netPurchases, currency)],
+          ['Net Sales', formatCurrency(fin.netSales, currency)],
+          ['Closing Stock', formatCurrency(fin.closingStockValue, currency)],
+        ],
+        summary: [['Gross Profit / (Loss)', formatCurrency(fin.grossProfit, currency)]],
+      };
+    }
+
+    if (activeReport === 'profit_loss') {
+      return {
+        title: 'Profit and Loss Statement',
+        columns: ['Particulars', 'Amount'],
+        rows: [
+          ['Net Sales Revenue', formatCurrency(fin.netSales, currency)],
+          ['Net Purchases / Direct Costs', formatCurrency(fin.netPurchases, currency)],
+          ['Gross Profit (incl. Stock Movement)', formatCurrency(fin.grossProfit, currency)],
+          ['Other Income', formatCurrency(fin.otherIncome, currency)],
+          ['Operating Expenses', formatCurrency(fin.operatingExpenses, currency)],
+        ],
+        summary: [
+          ['Gross Profit', formatCurrency(fin.grossProfit, currency)],
+          ['Net Profit / (Loss)', formatCurrency(fin.netProfit, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'balance_sheet') {
+      const maxLen = Math.max(fin.assets.length, fin.liabilitiesAndCapital.length);
+      const rows: (string | number)[][] = [];
+      for (let i = 0; i < maxLen; i++) {
+        const a = fin.assets[i];
+        const l = fin.liabilitiesAndCapital[i];
+        rows.push([
+          a ? `${a.name} (${a.category})` : '',
+          a ? formatNumber(a.amount) : '',
+          l ? `${l.name} (${l.category})` : '',
+          l ? formatNumber(l.amount) : '',
+        ]);
+      }
+      return {
+        title: 'Balance Sheet',
+        columns: ['Assets', 'Amount', 'Liabilities & Capital', 'Amount'],
+        rows,
+        summary: [
+          ['Total Assets', formatCurrency(fin.totalAssets, currency)],
+          ['Total Liabilities & Capital', formatCurrency(fin.totalLiabilitiesAndCapital, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'cash_flow') {
+      return {
+        title: 'Cash Flow Statement',
+        columns: ['Activity Section', 'Cash Flow Line', 'Net Amount'],
+        rows: cashFlow.lines.map((l) => [l.section, l.label, formatCurrency(l.amount, currency)]),
+        summary: [
+          ['Opening Cash & Bank', formatCurrency(cashFlow.openingCashAndBank, currency)],
+          ['Operating Net Cash', formatCurrency(cashFlow.netOperatingCash, currency)],
+          ['Investing Cash Flow', formatCurrency(cashFlow.investingCashFlow, currency)],
+          ['Financing Cash Flow', formatCurrency(cashFlow.financingCashFlow, currency)],
+          ['Closing Cash & Bank', formatCurrency(cashFlow.closingCashAndBank, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'expense_report') {
+      const rows =
+        expenseGroupBy === 'category'
+          ? expenseStats.byCategory.map((c) => [c.category, String(c.count), formatCurrency(c.total, currency)])
+          : expenseStats.byDepartment.map((d) => [d.department, String(d.count), formatCurrency(d.total, currency)]);
+      return {
+        title: `Expense Analytics (${expenseGroupBy === 'category' ? 'By Category' : 'By Department'})`,
+        columns: [expenseGroupBy === 'category' ? 'Expense Category' : 'Department', 'Entries', 'Total Spend'],
+        rows,
+        summary: [
+          ['Total Recorded Spend', formatCurrency(expenseStats.totalAmount, currency)],
+          ['Active Months', String(expenseStats.byMonth.length)],
+        ],
+      };
+    }
+
+    if (activeReport === 'aging_report') {
+      return {
+        title: agingSide === 'receivable' ? 'Accounts Receivable (AR) Aging' : 'Accounts Payable (AP) Aging',
+        columns: ['Party Name', '0-30 Days', '31-60 Days', '61-90 Days', '90+ Days', 'Total Due'],
+        rows: aging.rows.map((r) => [
+          r.partyName,
+          formatNumber(r.bucket0to30),
+          formatNumber(r.bucket31to60),
+          formatNumber(r.bucket61to90),
+          formatNumber(r.bucket90Plus),
+          formatNumber(r.totalOutstanding),
+        ]),
+        summary: [
+          ['0-30 Days', formatCurrency(aging.totals.bucket0to30, currency)],
+          ['31-60 Days', formatCurrency(aging.totals.bucket31to60, currency)],
+          ['61-90 Days', formatCurrency(aging.totals.bucket61to90, currency)],
+          ['90+ Days', formatCurrency(aging.totals.bucket90Plus, currency)],
+          ['Total Outstanding', formatCurrency(aging.totals.totalOutstanding, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'product_profitability') {
+      const totRev = analytics.productStats.reduce((s, r) => s + r.salesRevenue, 0);
+      const totProfit = analytics.productStats.reduce((s, r) => s + r.grossProfit, 0);
+      return {
+        title: 'Product Profitability & Best Sellers',
+        columns: ['Product', 'Qty Sold', 'Net Sales', 'Est. Cost', 'Gross Profit', 'Margin %'],
+        rows: analytics.productStats.map((r) => [
+          r.name,
+          String(r.qtySold),
+          formatNumber(r.salesRevenue),
+          formatNumber(r.estimatedCost),
+          formatNumber(r.grossProfit),
+          `${r.marginPercent}%`,
+        ]),
+        summary: [
+          ['Total Net Product Revenue', formatCurrency(totRev, currency)],
+          ['Total Est. Gross Profit', formatCurrency(totProfit, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'party_analytics') {
+      const list = partySide === 'customers' ? analytics.topCustomers : analytics.topSuppliers;
+      const totVol = list.reduce((s, r) => s + r.totalVolume, 0);
+      const totDue = list.reduce((s, r) => s + r.outstanding, 0);
+      return {
+        title: partySide === 'customers' ? 'Top Customers & Profitability' : 'Top Suppliers & Payables',
+        columns: [
+          partySide === 'customers' ? 'Customer' : 'Supplier',
+          'Invoices / Bills',
+          'Total Volume',
+          'Paid',
+          'Outstanding',
+          ...(partySide === 'customers' ? ['Est. Profit'] : []),
+        ],
+        rows: list.map((r) => [
+          r.name,
+          String(r.invoiceCount),
+          formatNumber(r.totalVolume),
+          formatNumber(r.paidAmount),
+          formatNumber(r.outstanding),
+          ...(partySide === 'customers' ? [formatNumber(r.estimatedProfit)] : []),
+        ]),
+        summary: [
+          ['Total Volume', formatCurrency(totVol, currency)],
+          ['Total Outstanding', formatCurrency(totDue, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'inventory_valuation') {
+      return {
+        title: 'Inventory Valuation (Weighted Avg vs FIFO)',
+        columns: ['Product', 'Default Method', 'Qty On Hand', 'Weighted Avg Value', 'FIFO Value', 'Selected Value'],
+        rows: invValuation.items.map((item) => [
+          item.productName,
+          item.method === 'fifo' ? 'FIFO' : 'Weighted Avg',
+          String(item.qtyOnHand),
+          formatNumber(item.weightedAvgValue),
+          formatNumber(item.fifoValue),
+          formatNumber(item.selectedValue),
+        ]),
+        summary: [
+          ['Total Weighted Avg', formatCurrency(invValuation.totalWeightedValue, currency)],
+          ['Total FIFO Value', formatCurrency(invValuation.totalFifoValue, currency)],
+          ['Total Selected Method', formatCurrency(invValuation.totalSelectedValue, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'tax_report') {
+      const netPayable = fin.taxSummary.reduce((s, x) => s + x.netTax, 0);
+      const totOutput = fin.taxSummary.reduce((s, x) => s + x.outputTax, 0);
+      const totInput = fin.taxSummary.reduce((s, x) => s + x.inputTax, 0);
+      return {
+        title: 'Tax Return Prep Summary (GST / VAT / Sales Tax)',
+        columns: ['Tax Name', 'Rate %', 'Sales Taxable', 'Output Tax', 'Purchase Taxable', 'Input Tax', 'Net Tax'],
+        rows: fin.taxSummary.map((r) => [
+          r.taxName,
+          `${r.rate}%`,
+          formatNumber(r.salesTaxable),
+          formatNumber(r.outputTax),
+          formatNumber(r.purchaseTaxable),
+          formatNumber(r.inputTax),
+          formatNumber(r.netTax),
+        ]),
+        summary: [
+          ['Total Output Tax', formatCurrency(totOutput, currency)],
+          ['Total Input Tax Credit', formatCurrency(totInput, currency)],
+          ['Net Tax Payable / (Credit)', formatCurrency(netPayable, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'day_book') {
+      const list = vouchers.filter((v) => inRange(v.date));
+      return {
+        title: 'Day Book',
+        columns: ['Date', 'Voucher #', 'Type', 'Party / Account', 'Amount', 'Narration'],
+        rows: list.map((v) => [
+          v.date,
+          v.voucherNumber,
+          t.vouchers[v.voucherType],
+          v.partyName || v.primaryAccountName || '-',
+          formatNumber(v.grandTotal),
+          v.narration || '-',
+        ]),
+        summary: [['Total Vouchers', String(list.length)]],
+      };
+    }
+
+    if (activeReport === 'cash_book' || activeReport === 'bank_book') {
+      const targetCat = activeReport === 'cash_book' ? 'Cash-in-hand' : 'Bank Accounts';
+      const targetIds = new Set(accounts.filter((a) => a.category === targetCat).map((a) => a.id));
+      const entries = journalEntries
+        .filter((e) => targetIds.has(e.accountId) && inRange(e.date))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const totDr = entries.reduce((s, e) => s + e.debit, 0);
+      const totCr = entries.reduce((s, e) => s + e.credit, 0);
+      return {
+        title: activeReport === 'cash_book' ? 'Cash Book' : 'Bank Book',
+        columns: ['Date', 'Account', 'Voucher #', 'Narration', 'Receipt (Dr)', 'Payment (Cr)'],
+        rows: entries.map((e) => [
+          e.date,
+          e.accountName,
+          e.voucherNumber,
+          e.narration || '-',
+          e.debit > 0 ? formatNumber(e.debit) : '-',
+          e.credit > 0 ? formatNumber(e.credit) : '-',
+        ]),
+        summary: [
+          ['Total Receipts (Dr)', formatCurrency(totDr, currency)],
+          ['Total Payments (Cr)', formatCurrency(totCr, currency)],
+          ['Net Flow', formatCurrency(totDr - totCr, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'account_ledger') {
+      const acc = accounts.find((a) => a.id === (selectedAccountId || accounts[0]?.id));
+      if (!acc) return { title: 'Account Ledger', columns: [], rows: [] };
+      const ledger = buildAccountLedger(acc, journalEntries, dateFrom || undefined, dateTo || undefined);
+      return {
+        title: `Account Ledger — ${acc.name}`,
+        columns: ['Date', 'Voucher #', 'Narration', 'Debit', 'Credit', 'Balance'],
+        rows: ledger.rows.map((r) => [
+          r.date,
+          r.voucherNumber,
+          r.narration,
+          r.debit > 0 ? formatNumber(r.debit) : '-',
+          r.credit > 0 ? formatNumber(r.credit) : '-',
+          `${formatNumber(r.runningBalance)} ${r.balanceSide}`,
+        ]),
+        summary: [
+          [
+            'Opening Balance',
+            `${formatCurrency(Math.abs(ledger.openingSigned), currency)} ${
+              ledger.openingSigned >= 0 ? 'Dr' : 'Cr'
+            }`,
+          ],
+          [
+            'Closing Balance',
+            `${formatCurrency(Math.abs(ledger.closingSigned), currency)} ${
+              ledger.closingSigned >= 0 ? 'Dr' : 'Cr'
+            }`,
+          ],
+        ],
+      };
+    }
+
+    if (activeReport === 'sales_report' || activeReport === 'purchase_report') {
+      const isSales = activeReport === 'sales_report';
+      const list = vouchers.filter(
+        (v) =>
+          !v.isDraft &&
+          v.status !== 'draft' &&
+          v.status !== 'cancelled' &&
+          (isSales
+            ? v.voucherType === 'sales' || v.voucherType === 'sales_return' || v.voucherType === 'credit_note'
+            : v.voucherType === 'purchase' || v.voucherType === 'purchase_return' || v.voucherType === 'debit_note') &&
+          inRange(v.date)
+      );
+      const isReturn = (vt: string) =>
+        vt.endsWith('return') || vt === 'credit_note' || vt === 'debit_note';
+      const totalAmt = list.reduce(
+        (s, v) => s + (isReturn(v.voucherType) ? -v.grandTotal : v.grandTotal),
+        0
+      );
+      const totalTax = list.reduce(
+        (s, v) => s + (isReturn(v.voucherType) ? -(v.taxAmount || 0) : v.taxAmount || 0),
+        0
+      );
+      return {
+        title: isSales ? 'Sales Register' : 'Purchase Register',
+        columns: ['Date', 'Voucher #', 'Party', 'Tax', 'Total', 'Paid', 'Due'],
+        rows: list.map((v) => [
+          v.date,
+          v.voucherNumber,
+          v.partyName || 'Cash',
+          formatNumber(v.taxAmount || 0),
+          formatNumber(v.grandTotal),
+          formatNumber(v.paidAmount),
+          formatNumber(v.remainingAmount),
+        ]),
+        summary: [
+          ['Net Tax', formatCurrency(totalTax, currency)],
+          ['Net Total', formatCurrency(totalAmt, currency)],
+        ],
+      };
+    }
+
+    return null;
+  }, [
+    activeReport,
+    vouchers,
+    accounts,
+    journalEntries,
+    fin,
+    cashFlow,
+    expenseStats,
+    expenseGroupBy,
+    aging,
+    agingSide,
+    analytics,
+    partySide,
+    invValuation,
+    dateFrom,
+    dateTo,
+    selectedAccountId,
+    currency,
+    t,
+  ]);
+
+  if (activeReport && reportData) {
+    const subtitle = `${dateFrom || 'Start'} to ${dateTo || 'Present'} | Currency: ${currency}`;
+    return (
+      <div className="space-y-3">
+        <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setActiveReport(null)}
+              className="p-1.5 hover:bg-slate-100 rounded text-slate-700 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">{reportData.title}</h3>
+              <p className="text-[11px] text-slate-500">{subtitle}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() =>
+                exportReportPDF({
+                  title: reportData.title,
+                  subtitle,
+                  columns: reportData.columns,
+                  rows: reportData.rows,
+                  business,
+                  summaryLines: reportData.summary,
+                })
+              }
+              className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> {t.common.exportPdf}
+            </button>
+            <button
+              onClick={() =>
+                exportReportExcel({
+                  filename: `hisabpro_${activeReport}`,
+                  sheetName: reportData.title,
+                  columns: reportData.columns,
+                  rows: reportData.rows,
+                })
+              }
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> {t.common.exportExcel}
+            </button>
+            <button
+              onClick={() =>
+                exportReportCSV({
+                  filename: `hisabpro_${activeReport}`,
+                  columns: reportData.columns,
+                  rows: reportData.rows,
+                })
+              }
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" /> CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Date, Sub-mode & Period Comparison Filters */}
+        <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="font-semibold text-slate-600">From:</span>
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="border border-slate-300 rounded px-2 py-1"
+          />
+          <span className="font-semibold text-slate-600">To:</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            className="border border-slate-300 rounded px-2 py-1"
+          />
+          {activeReport === 'account_ledger' && (
+            <select
+              value={selectedAccountId || accounts[0]?.id || ''}
+              onChange={(e) => setSelectedAccountId(e.target.value)}
+              className="border border-slate-300 rounded px-2 py-1 bg-white min-w-[200px]"
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.category})
+                </option>
+              ))}
+            </select>
+          )}
+          {activeReport === 'aging_report' && (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setAgingSide('receivable')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  agingSide === 'receivable' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Receivable (AR)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgingSide('payable')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  agingSide === 'payable' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Payable (AP)
+              </button>
+            </div>
+          )}
+          {activeReport === 'party_analytics' && (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setPartySide('customers')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  partySide === 'customers' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Top Customers
+              </button>
+              <button
+                type="button"
+                onClick={() => setPartySide('suppliers')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  partySide === 'suppliers' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Top Suppliers
+              </button>
+            </div>
+          )}
+          {activeReport === 'expense_report' && (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setExpenseGroupBy('category')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  expenseGroupBy === 'category' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                By Category
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpenseGroupBy('department')}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  expenseGroupBy === 'department' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                By Department
+              </button>
+            </div>
+          )}
+          <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer ml-auto">
+            <input
+              type="checkbox"
+              checked={comparePrev}
+              onChange={(e) => setComparePrev(e.target.checked)}
+              className="accent-[#087C46]"
+            />
+            Compare Previous Period
+          </label>
+          {(dateFrom || dateTo) && (
+            <button
+              onClick={() => {
+                setDateFrom('');
+                setDateTo('');
+              }}
+              className="text-[#087C46] font-semibold hover:underline cursor-pointer"
+            >
+              Clear Dates
+            </button>
+          )}
+        </div>
+
+        {/* Period Comparison Banner */}
+        {periodComparison && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <div className="text-slate-600">
+                Current ({periodComparison.curRange})
+              </div>
+              <div className="text-sm font-bold font-mono-num text-slate-900 mt-0.5">
+                {periodComparison.label}: {formatCurrency(periodComparison.current, currency)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-600">
+                Previous ({periodComparison.prevRange})
+              </div>
+              <div className="text-sm font-bold font-mono-num text-slate-700 mt-0.5">
+                {formatCurrency(periodComparison.previous, currency)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-600">Period Change</div>
+              <div
+                className={`text-sm font-bold font-mono-num mt-0.5 ${
+                  periodComparison.pct >= 0 ? 'text-[#087C46]' : 'text-red-600'
+                }`}
+              >
+                {periodComparison.pct >= 0 ? `+${periodComparison.pct}%` : `${periodComparison.pct}%`}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeReport === 'tax_report' && (
+          <div className="bg-amber-50 border border-amber-200 rounded px-3 py-2 text-[11px] text-amber-900">
+            Tax summary is generated from posted vouchers. Verify statutory tax slabs &amp; exemptions locally before regulatory filing.
+          </div>
+        )}
+
+        {/* Report Table */}
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                <tr>
+                  {reportData.columns.map((col, idx) => (
+                    <th key={idx} className="px-3 py-2 text-left font-bold whitespace-nowrap">
+                      {col}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {reportData.rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={reportData.columns.length}
+                      className="px-3 py-8 text-center text-slate-500"
+                    >
+                      {t.common.noRecords}
+                    </td>
+                  </tr>
+                ) : (
+                  reportData.rows.map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-slate-50">
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} className="px-3 py-2 font-mono-num whitespace-nowrap">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {reportData.summary && reportData.summary.length > 0 && (
+            <div className="bg-emerald-50/50 border-t border-slate-200 px-4 py-3 flex flex-wrap justify-end gap-6">
+              {reportData.summary.map(([k, v], i) => (
+                <div key={i} className="text-xs">
+                  <span className="text-slate-600 mr-2">{k}:</span>
+                  <span className="font-bold font-mono-num text-slate-900">{v}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+      <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5">
+        <h2 className="text-xs font-bold tracking-wide text-slate-600 uppercase">
+          Financial, Tax &amp; Inventory Reports ({REPORT_MENU.length})
+        </h2>
+      </div>
+      <div className="divide-y divide-slate-100 grid grid-cols-1 md:grid-cols-2 md:divide-y-0">
+        {REPORT_MENU.map((rm) => (
+          <button
+            key={rm.key}
+            onClick={() => setActiveReport(rm.key)}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50 border-b border-slate-100 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <span className={`w-8 h-8 rounded flex items-center justify-center shrink-0 ${rm.color}`}>
+                {rm.icon}
+              </span>
+              <div>
+                <div className="text-sm font-semibold text-slate-900">{rm.title}</div>
+                <div className="text-[11px] text-slate-500">{rm.desc}</div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};

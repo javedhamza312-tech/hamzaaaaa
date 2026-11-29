@@ -1,0 +1,108 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFileName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 180 && !name.matches('.*\\.\\..*');
+    }
+
+    function memberDoc(businessId) {
+      return firestore.get(/databases/(default)/documents/businesses/$(businessId)/members/$(request.auth.uid));
+    }
+
+    function businessDoc(businessId) {
+      return firestore.get(/databases/(default)/documents/businesses/$(businessId));
+    }
+
+    function hasMemberAccess(businessId) {
+      return isSignedIn() && (
+        request.auth.uid == businessId ||
+        (businessDoc(businessId).data.ownerId == request.auth.uid) ||
+        (memberDoc(businessId).data.status == 'active')
+      );
+    }
+
+    function canWriteCategory(businessId, permKey) {
+      return isVerified() && (
+        request.auth.uid == businessId ||
+        (businessDoc(businessId).data.ownerId == request.auth.uid) ||
+        (
+          memberDoc(businessId).data.status == 'active' &&
+          (
+            memberDoc(businessId).data.role == 'Owner' ||
+            memberDoc(businessId).data.role == 'Admin' ||
+            memberDoc(businessId).data.permissions[permKey] == true
+          )
+        )
+      );
+    }
+
+    function isAllowedImage() {
+      return request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|jpg|webp|gif)');
+    }
+
+    function isAllowedDocOrImage() {
+      return request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(png|jpeg|jpg|webp|gif)') ||
+          request.resource.contentType == 'application/pdf' ||
+          request.resource.contentType.matches('application/(msword|vnd\\.openxmlformats-officedocument\\..*)')
+        );
+    }
+
+    // User avatars (private per user)
+    match /users/{uid}/avatar/{fileName} {
+      allow read: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && request.auth.uid == uid;
+      allow write: if isVerified() && isValidId(uid) && isValidFileName(fileName) && request.auth.uid == uid && isAllowedImage();
+    }
+
+    // Business Logos
+    match /businesses/{businessId}/logos/{fileName} {
+      allow read: if isValidId(businessId) && isValidFileName(fileName) && hasMemberAccess(businessId);
+      allow write: if isValidId(businessId) && isValidFileName(fileName) && canWriteCategory(businessId, 'manageBusiness') && isAllowedImage();
+    }
+
+    // Invoice PDFs & attachments
+    match /businesses/{businessId}/invoices/{invoiceId}/{fileName} {
+      allow read: if isValidId(businessId) && isValidId(invoiceId) && isValidFileName(fileName) && hasMemberAccess(businessId);
+      allow write: if isValidId(businessId) && isValidId(invoiceId) && isValidFileName(fileName) && canWriteCategory(businessId, 'createInvoices') && isAllowedDocOrImage();
+    }
+
+    // Customer attachments
+    match /businesses/{businessId}/customers/{customerId}/{fileName} {
+      allow read: if isValidId(businessId) && isValidId(customerId) && isValidFileName(fileName) && hasMemberAccess(businessId);
+      allow write: if isValidId(businessId) && isValidId(customerId) && isValidFileName(fileName) && canWriteCategory(businessId, 'manageCustomers') && isAllowedDocOrImage();
+    }
+
+    // Supplier documents
+    match /businesses/{businessId}/suppliers/{supplierId}/{fileName} {
+      allow read: if isValidId(businessId) && isValidId(supplierId) && isValidFileName(fileName) && hasMemberAccess(businessId);
+      allow write: if isValidId(businessId) && isValidId(supplierId) && isValidFileName(fileName) && canWriteCategory(businessId, 'manageSuppliers') && isAllowedDocOrImage();
+    }
+
+    // Expense receipts
+    match /businesses/{businessId}/expenses/{expenseId}/{fileName} {
+      allow read: if isValidId(businessId) && isValidId(expenseId) && isValidFileName(fileName) && hasMemberAccess(businessId);
+      allow write: if isValidId(businessId) && isValidId(expenseId) && isValidFileName(fileName) && canWriteCategory(businessId, 'manageExpenses') && isAllowedDocOrImage();
+    }
+
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

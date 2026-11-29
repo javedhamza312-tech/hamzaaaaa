@@ -1,0 +1,716 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db, googleAuthProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  Account,
+  AccountWithBalance,
+  AuditLog,
+  BusinessInvitation,
+  BusinessMember,
+  BusinessProfile,
+  CommercialDocType,
+  CommercialDocument,
+  CustomerRecord,
+  ExpenseRecord,
+  InvoiceTemplateConfig,
+  JournalEntry,
+  MainTab,
+  NumberingDocKey,
+  PaymentRecord,
+  PermissionKey,
+  Product,
+  ProductCategory,
+  RecurringInvoiceRule,
+  StockMovement,
+  SupplierRecord,
+  TaxProfileRecord,
+  TaxRate,
+  UserBusinessMembership,
+  UserProfile,
+  Voucher,
+  VoucherType,
+  WarehouseRecord,
+  todayISO,
+} from '../types/accounting';
+import { computeAccountBalances } from '../lib/accountingEngine';
+import {
+  formatDocSequenceNumber,
+  generateInvoiceFromRecurringRule,
+  initializeBusinessIfNeeded,
+  syncUserProfile,
+} from '../services/firestoreService';
+import { hasMemberPermission } from '../lib/rbac';
+import { TRANSLATIONS } from '../lib/i18n';
+import { getFriendlyErrorMessage } from '../lib/errorUtils';
+
+export interface DateFilter {
+  preset: 'all' | 'today' | 'week' | 'month' | 'fy' | 'custom';
+  from: string;
+  to: string;
+}
+
+export interface VoucherModalPrefill {
+  partyId?: string;
+  linkedVoucher?: Voucher;
+  editDraft?: Voucher;
+  duplicateFrom?: Voucher;
+  convertedFromDoc?: CommercialDocument;
+  mode?: 'expense' | 'supplier_payment' | 'customer_receipt';
+}
+
+interface BookContextValue {
+  user: User | null;
+  authLoading: boolean;
+  dataLoading: boolean;
+  errorMsg: string | null;
+  clearError: () => void;
+  signInWithGoogle: () => Promise<void>;
+  logout: () => Promise<void>;
+  userProfile: UserProfile | null;
+  memberships: UserBusinessMembership[];
+  activeBusinessId: string;
+  switchBusiness: (businessId: string) => Promise<void>;
+  members: BusinessMember[];
+  currentMember: BusinessMember | null;
+  can: (perm: PermissionKey) => boolean;
+  pendingInvites: BusinessInvitation[];
+  sentInvites: BusinessInvitation[];
+  business: BusinessProfile | null;
+  accounts: Account[];
+  accountsWithBalances: AccountWithBalance[];
+  customers: CustomerRecord[];
+  suppliers: SupplierRecord[];
+  warehouses: WarehouseRecord[];
+  expenses: ExpenseRecord[];
+  taxProfiles: TaxProfileRecord[];
+  taxRates: TaxRate[];
+  categories: ProductCategory[];
+  products: Product[];
+  vouchers: Voucher[];
+  proformaInvoices: CommercialDocument[];
+  quotations: CommercialDocument[];
+  estimates: CommercialDocument[];
+  deliveryChallans: CommercialDocument[];
+  salesOrders: CommercialDocument[];
+  purchaseOrders: CommercialDocument[];
+  allCommercialDocs: CommercialDocument[];
+  recurringRules: RecurringInvoiceRule[];
+  invoiceTemplates: InvoiceTemplateConfig[];
+  payments: PaymentRecord[];
+  journalEntries: JournalEntry[];
+  stockMovements: StockMovement[];
+  auditLogs: AuditLog[];
+  activeTab: MainTab;
+  setActiveTab: (tab: MainTab) => void;
+  dateFilter: DateFilter;
+  setDateFilter: (f: DateFilter) => void;
+  t: (typeof TRANSLATIONS)['en'];
+  nextVoucherNumber: (type: NumberingDocKey) => string;
+  activeVoucherModal: VoucherType | null;
+  openVoucherModal: (type: VoucherType | null, prefill?: VoucherModalPrefill) => void;
+  voucherPrefill: VoucherModalPrefill | null;
+  activeCommercialModal: CommercialDocType | null;
+  activeCommercialEdit: CommercialDocument | null;
+  openCommercialModal: (docType: CommercialDocType | null, editDoc?: CommercialDocument | null) => void;
+}
+
+const BookContext = createContext<BookContextValue | null>(null);
+
+function activeBizStorageKey(uid: string): string {
+  return `hisabpro_active_biz_${uid}`;
+}
+
+export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [readyForListeners, setReadyForListeners] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [memberships, setMemberships] = useState<UserBusinessMembership[]>([]);
+  const [activeBusinessId, setActiveBusinessId] = useState<string>('');
+  const [members, setMembers] = useState<BusinessMember[]>([]);
+  const [pendingInvites, setPendingInvites] = useState<BusinessInvitation[]>([]);
+  const [sentInvites, setSentInvites] = useState<BusinessInvitation[]>([]);
+
+  const [business, setBusiness] = useState<BusinessProfile | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [taxProfiles, setTaxProfiles] = useState<TaxProfileRecord[]>([]);
+  const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [vouchers, setVouchers] = useState<Voucher[]>([]);
+  const [proformaInvoices, setProformaInvoices] = useState<CommercialDocument[]>([]);
+  const [quotations, setQuotations] = useState<CommercialDocument[]>([]);
+  const [estimates, setEstimates] = useState<CommercialDocument[]>([]);
+  const [deliveryChallans, setDeliveryChallans] = useState<CommercialDocument[]>([]);
+  const [salesOrders, setSalesOrders] = useState<CommercialDocument[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<CommercialDocument[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringInvoiceRule[]>([]);
+  const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplateConfig[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+
+  const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
+  const [dateFilter, setDateFilter] = useState<DateFilter>({
+    preset: 'all',
+    from: '',
+    to: '',
+  });
+
+  const [activeVoucherModal, setActiveVoucherModal] = useState<VoucherType | null>(null);
+  const [voucherPrefill, setVoucherPrefill] = useState<VoucherModalPrefill | null>(null);
+  const [activeCommercialModal, setActiveCommercialModal] = useState<CommercialDocType | null>(null);
+  const [activeCommercialEdit, setActiveCommercialEdit] = useState<CommercialDocument | null>(null);
+
+  const recurringCheckedRef = useRef<string>('');
+
+  const clearBusinessSubCollections = () => {
+    setMembers([]);
+    setBusiness(null);
+    setAccounts([]);
+    setCustomers([]);
+    setSuppliers([]);
+    setWarehouses([]);
+    setExpenses([]);
+    setTaxProfiles([]);
+    setTaxRates([]);
+    setCategories([]);
+    setProducts([]);
+    setVouchers([]);
+    setProformaInvoices([]);
+    setQuotations([]);
+    setEstimates([]);
+    setDeliveryChallans([]);
+    setSalesOrders([]);
+    setPurchaseOrders([]);
+    setRecurringRules([]);
+    setInvoiceTemplates([]);
+    setPayments([]);
+    setJournalEntries([]);
+    setStockMovements([]);
+    setAuditLogs([]);
+  };
+
+  const openVoucherModal = (
+    type: VoucherType | null,
+    prefill?: VoucherModalPrefill
+  ) => {
+    setVoucherPrefill(prefill || null);
+    setActiveVoucherModal(type);
+  };
+
+  const openCommercialModal = (
+    docType: CommercialDocType | null,
+    editDoc?: CommercialDocument | null
+  ) => {
+    setActiveCommercialEdit(editDoc || null);
+    setActiveCommercialModal(docType);
+  };
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      setAuthLoading(false);
+      if (!u) {
+        setReadyForListeners(false);
+        setUserProfile(null);
+        setMemberships([]);
+        setActiveBusinessId('');
+        setPendingInvites([]);
+        setSentInvites([]);
+        clearBusinessSubCollections();
+        return;
+      }
+
+      setDataLoading(true);
+      try {
+        await initializeBusinessIfNeeded(u);
+        let initialBiz = u.uid;
+        try {
+          const saved = localStorage.getItem(activeBizStorageKey(u.uid));
+          if (saved && saved.trim()) initialBiz = saved.trim();
+        } catch {
+          // ignore localStorage restrictions
+        }
+        setActiveBusinessId(initialBiz);
+        setReadyForListeners(true);
+      } catch (err) {
+        setErrorMsg(getFriendlyErrorMessage(err, 'Unable to load your business account.'));
+      } finally {
+        setDataLoading(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // User profile, memberships index & invitations listeners
+  useEffect(() => {
+    if (!user || !readyForListeners) return;
+    const uid = user.uid;
+    const unsubs: Array<() => void> = [];
+
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'users', uid),
+        (snap) => {
+          if (snap.exists()) {
+            const prof = snap.data() as UserProfile;
+            setUserProfile(prof);
+            if (prof.activeBusinessId) {
+              setActiveBusinessId((prev) => prev || prof.activeBusinessId || uid);
+            }
+          }
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+          } catch {
+            // Non-blocking fallback
+          }
+        }
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'users', uid, 'businessMemberships'), where('userId', '==', uid)),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => d.data() as UserBusinessMembership)
+            .filter((m) => m.status === 'active')
+            .sort((a, b) => a.businessName.localeCompare(b.businessName));
+          setMemberships(list);
+
+          // If current activeBusinessId is not accessible (e.g., removed), fall back cleanly
+          if (list.length > 0) {
+            setActiveBusinessId((prev) => {
+              if (!prev) return list[0].businessId;
+              if (prev === uid || list.some((m) => m.businessId === prev)) return prev;
+              return list[0].businessId;
+            });
+          }
+        },
+        () => {
+          // Non-blocking fallback
+        }
+      )
+    );
+
+    if (user.email && user.emailVerified) {
+      const cleanEmail = user.email.toLowerCase();
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'businessInvites'), where('inviteeEmail', '==', cleanEmail)),
+          (snap) => {
+            const list = snap.docs
+              .map((d) => d.data() as BusinessInvitation)
+              .filter((inv) => inv.status === 'pending');
+            setPendingInvites(list);
+          },
+          () => {
+            setPendingInvites([]);
+          }
+        )
+      );
+    }
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businessInvites'), where('invitedBy', '==', uid)),
+        (snap) => {
+          setSentInvites(snap.docs.map((d) => d.data() as BusinessInvitation));
+        },
+        () => {
+          setSentInvites([]);
+        }
+      )
+    );
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [user, readyForListeners]);
+
+  // Active business root profile + members listeners
+  useEffect(() => {
+    if (!user || !readyForListeners || !activeBusinessId) return;
+    const bizId = activeBusinessId;
+    const unsubs: Array<() => void> = [];
+
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'businesses', bizId),
+        (snap) => {
+          if (snap.exists()) {
+            setBusiness(snap.data() as BusinessProfile);
+          } else {
+            setBusiness(null);
+          }
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.GET, `businesses/${bizId}`);
+          } catch (e) {
+            setErrorMsg(getFriendlyErrorMessage(e, 'Unable to load the selected business profile.'));
+          }
+        }
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'members'), where('businessId', '==', bizId)),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => d.data() as BusinessMember)
+            .sort((a, b) => a.displayName.localeCompare(b.displayName));
+          setMembers(list);
+        },
+        () => {
+          setMembers([]);
+        }
+      )
+    );
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [user, readyForListeners, activeBusinessId]);
+
+  const currentMember = useMemo(() => {
+    if (!user) return null;
+    return members.find((m) => m.uid === user.uid || m.userId === user.uid) || null;
+  }, [members, user]);
+
+  const isLegacyOrDirectOwner = useMemo(() => {
+    if (!user || !activeBusinessId) return false;
+    if (activeBusinessId === user.uid) return true;
+    if (business && (business.ownerId === user.uid || business.userId === user.uid)) return true;
+    return false;
+  }, [user, activeBusinessId, business]);
+
+  const can = (perm: PermissionKey): boolean => {
+    return hasMemberPermission(currentMember, perm, isLegacyOrDirectOwner);
+  };
+
+  const canViewAuditLogs = useMemo(
+    () => hasMemberPermission(currentMember, 'viewAuditLogs', isLegacyOrDirectOwner),
+    [currentMember, isLegacyOrDirectOwner]
+  );
+
+  // Use legacy userId filter only on un-migrated personal workspace so 100% existing records appear seamlessly,
+  // and switch to shared businessId filter once migrated or on any multi-business workspace.
+  const useLegacyUserFilter = useMemo(() => {
+    if (!user || !activeBusinessId) return false;
+    if (activeBusinessId !== user.uid) return false;
+    const isMigrated = Boolean(
+      business?.businessId === activeBusinessId && Number(business?.migrationVersion || 0) >= 2
+    );
+    return !isMigrated;
+  }, [user, activeBusinessId, business]);
+
+  // Active business subcollections listeners
+  useEffect(() => {
+    if (!user || !readyForListeners || !activeBusinessId) return;
+    const bizId = activeBusinessId;
+    const uid = user.uid;
+    const unsubs: Array<() => void> = [];
+
+    const bindCollection = <T,>(
+      subName: string,
+      setter: React.Dispatch<React.SetStateAction<T[]>>,
+      sortFn?: (a: T, b: T) => number
+    ) => {
+      const path = `businesses/${bizId}/${subName}`;
+      const q = useLegacyUserFilter
+        ? query(collection(db, 'businesses', bizId, subName), where('userId', '==', uid))
+        : query(collection(db, 'businesses', bizId, subName), where('businessId', '==', bizId));
+      unsubs.push(
+        onSnapshot(
+          q,
+          (snap) => {
+            const list = snap.docs.map((d) => d.data() as T);
+            if (sortFn) list.sort(sortFn);
+            setter(list);
+          },
+          (err) => {
+            try {
+              handleFirestoreError(err, OperationType.LIST, path);
+            } catch (e) {
+              setErrorMsg(getFriendlyErrorMessage(e, 'Unable to sync accounting data.'));
+            }
+          }
+        )
+      );
+    };
+
+    bindCollection<Account>('accounts', setAccounts, (a, b) => a.name.localeCompare(b.name));
+    bindCollection<CustomerRecord>('customers', setCustomers, (a, b) =>
+      a.customerName.localeCompare(b.customerName)
+    );
+    bindCollection<SupplierRecord>('suppliers', setSuppliers, (a, b) =>
+      a.supplierName.localeCompare(b.supplierName)
+    );
+    bindCollection<WarehouseRecord>('warehouses', setWarehouses, (a, b) =>
+      Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)
+    );
+    bindCollection<ExpenseRecord>('expenses', setExpenses, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
+    );
+    bindCollection<TaxProfileRecord>('taxProfiles', setTaxProfiles, (a, b) =>
+      a.profileName.localeCompare(b.profileName)
+    );
+    bindCollection<TaxRate>('taxRates', setTaxRates, (a, b) => a.rate - b.rate);
+    bindCollection<ProductCategory>('categories', setCategories, (a, b) => a.name.localeCompare(b.name));
+    bindCollection<Product>('products', setProducts, (a, b) => a.name.localeCompare(b.name));
+    bindCollection<Voucher>('vouchers', setVouchers, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.voucherNumber.localeCompare(a.voucherNumber)
+    );
+    bindCollection<CommercialDocument>('proformaInvoices', setProformaInvoices, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<CommercialDocument>('quotations', setQuotations, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<CommercialDocument>('estimates', setEstimates, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<CommercialDocument>('deliveryChallans', setDeliveryChallans, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<CommercialDocument>('salesOrders', setSalesOrders, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<CommercialDocument>('purchaseOrders', setPurchaseOrders, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+    bindCollection<RecurringInvoiceRule>('recurringInvoices', setRecurringRules, (a, b) =>
+      a.nextRunDate.localeCompare(b.nextRunDate)
+    );
+    bindCollection<InvoiceTemplateConfig>('invoiceTemplates', setInvoiceTemplates, (a, b) =>
+      Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)
+    );
+    bindCollection<PaymentRecord>('payments', setPayments, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
+    );
+    bindCollection<JournalEntry>('journalEntries', setJournalEntries, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.voucherNumber.localeCompare(a.voucherNumber)
+    );
+    bindCollection<StockMovement>('stockMovements', setStockMovements, (a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
+    );
+
+    if (canViewAuditLogs) {
+      bindCollection<AuditLog>('auditLogs', setAuditLogs, (a, b) => b.id.localeCompare(a.id));
+    } else {
+      setAuditLogs([]);
+    }
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [user, readyForListeners, activeBusinessId, useLegacyUserFilter, canViewAuditLogs]);
+
+  // Idempotent due recurring invoice check when active workspace loads
+  useEffect(() => {
+    if (!user || !activeBusinessId || !business || accounts.length === 0 || recurringRules.length === 0) {
+      return;
+    }
+    if (!hasMemberPermission(currentMember, 'createInvoices', isLegacyOrDirectOwner)) {
+      return;
+    }
+    const today = todayISO();
+    const checkKey = `${activeBusinessId}_${today}`;
+    if (recurringCheckedRef.current === checkKey) return;
+
+    const dueRules = recurringRules.filter(
+      (r) =>
+        r.status === 'active' &&
+        r.nextRunDate <= today &&
+        (!r.endDate || r.nextRunDate <= r.endDate)
+    );
+    if (dueRules.length === 0) {
+      recurringCheckedRef.current = checkKey;
+      return;
+    }
+
+    recurringCheckedRef.current = checkKey;
+    void (async () => {
+      for (const rule of dueRules) {
+        try {
+          await generateInvoiceFromRecurringRule(activeBusinessId, rule, {
+            accounts,
+            products,
+            business,
+          });
+        } catch {
+          // ignore individual rule error to avoid blocking workspace
+        }
+      }
+    })();
+  }, [
+    user,
+    activeBusinessId,
+    business,
+    accounts,
+    products,
+    recurringRules,
+    currentMember,
+    isLegacyOrDirectOwner,
+  ]);
+
+  const switchBusiness = async (businessId: string) => {
+    if (!user || !businessId || businessId === activeBusinessId) return;
+    setErrorMsg(null);
+    clearBusinessSubCollections();
+    setActiveBusinessId(businessId);
+    try {
+      localStorage.setItem(activeBizStorageKey(user.uid), businessId);
+    } catch {
+      // ignore localStorage restrictions
+    }
+    try {
+      await syncUserProfile(user.uid, { activeBusinessId: businessId });
+    } catch {
+      // ignore non-critical profile sync failure
+    }
+  };
+
+  const allCommercialDocs = useMemo(() => {
+    return [
+      ...proformaInvoices,
+      ...quotations,
+      ...estimates,
+      ...deliveryChallans,
+      ...salesOrders,
+      ...purchaseOrders,
+    ].sort((a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.docNumber.localeCompare(a.docNumber)
+    );
+  }, [proformaInvoices, quotations, estimates, deliveryChallans, salesOrders, purchaseOrders]);
+
+  const accountsWithBalances = useMemo(() => {
+    const customerByAccountId = new Map<string, CustomerRecord>();
+    for (const c of customers) {
+      if (c.accountId) customerByAccountId.set(c.accountId, c);
+    }
+    const base = computeAccountBalances(
+      accounts,
+      journalEntries,
+      dateFilter.from || undefined,
+      dateFilter.to || undefined
+    );
+    return base.map((acc) => {
+      const cust = customerByAccountId.get(acc.id);
+      if (!cust) return acc;
+      return {
+        ...acc,
+        whatsappNumber: acc.whatsappNumber || cust.whatsappNumber || '',
+        email: acc.email || cust.email || '',
+        businessName: acc.businessName || cust.businessName || '',
+        city: acc.city || cust.city || '',
+        country: acc.country || cust.country || '',
+        creditLimit: acc.creditLimit ?? cust.creditLimit ?? 0,
+        paymentTerms: acc.paymentTerms || cust.paymentTerms || '',
+        source: acc.source || cust.source,
+      };
+    });
+  }, [accounts, customers, journalEntries, dateFilter]);
+
+  const lang = business?.language === 'ur' ? 'ur' : 'en';
+  const t = TRANSLATIONS[lang];
+
+  const signInWithGoogle = async () => {
+    setErrorMsg(null);
+    try {
+      await signInWithPopup(auth, googleAuthProvider);
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
+    }
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+  };
+
+  const nextVoucherNumber = (type: NumberingDocKey): string => {
+    return formatDocSequenceNumber(business, type);
+  };
+
+  return (
+    <BookContext.Provider
+      value={{
+        user,
+        authLoading,
+        dataLoading,
+        errorMsg,
+        clearError: () => setErrorMsg(null),
+        signInWithGoogle,
+        logout,
+        userProfile,
+        memberships,
+        activeBusinessId: activeBusinessId || user?.uid || '',
+        switchBusiness,
+        members,
+        currentMember,
+        can,
+        pendingInvites,
+        sentInvites,
+        business,
+        accounts,
+        accountsWithBalances,
+        customers,
+        suppliers,
+        warehouses,
+        expenses,
+        taxProfiles,
+        taxRates,
+        categories,
+        products,
+        vouchers,
+        proformaInvoices,
+        quotations,
+        estimates,
+        deliveryChallans,
+        salesOrders,
+        purchaseOrders,
+        allCommercialDocs,
+        recurringRules,
+        invoiceTemplates,
+        payments,
+        journalEntries,
+        stockMovements,
+        auditLogs,
+        activeTab,
+        setActiveTab,
+        dateFilter,
+        setDateFilter,
+        t,
+        nextVoucherNumber,
+        activeVoucherModal,
+        openVoucherModal,
+        voucherPrefill,
+        activeCommercialModal,
+        activeCommercialEdit,
+        openCommercialModal,
+      }}
+    >
+      {children}
+    </BookContext.Provider>
+  );
+};
+
+export function useBook(): BookContextValue {
+  const ctx = useContext(BookContext);
+  if (!ctx) throw new Error('useBook must be used inside BookProvider');
+  return ctx;
+}

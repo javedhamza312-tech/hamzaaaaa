@@ -1,0 +1,874 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered Firebase user profile and active multi-business preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "profileImage": { "type": "string", "maxLength": 1200 },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "pending"] },
+        "activeBusinessId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "UserBusinessMembership": {
+      "title": "UserBusinessMembership",
+      "description": "Per-user index of businesses owned or joined via RBAC membership.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Accountant", "Salesperson", "Cashier", "Inventory Manager", "Viewer", "Custom Role"] },
+        "customRoleName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "invited", "suspended"] },
+        "currency": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "country": { "type": "string", "maxLength": 80 },
+        "businessLogo": { "type": "string", "maxLength": 1200 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "userId", "businessName", "ownerId", "role", "status", "currency", "joinedAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Business team membership and granular RBAC permissions stored inside each business.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Accountant", "Salesperson", "Cashier", "Inventory Manager", "Viewer", "Custom Role"] },
+        "customRoleName": { "type": "string", "maxLength": 60 },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["active", "invited", "suspended"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessId", "userId", "email", "displayName", "role", "permissions", "status", "createdAt", "updatedAt"]
+    },
+    "BusinessInvitation": {
+      "title": "BusinessInvitation",
+      "description": "Pending or accepted role-based invitation addressed to a verified email.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "inviteeEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "inviteeName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Accountant", "Salesperson", "Cashier", "Inventory Manager", "Viewer", "Custom Role"] },
+        "customRoleName": { "type": "string", "maxLength": 60 },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "invitedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "businessId", "businessName", "ownerId", "inviteeEmail", "role", "permissions", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "Multi-business settings, logo, timezone, tax profile, registration details, language, financial year, and document numbering.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "businessLogo": { "type": "string", "maxLength": 1200 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "website": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 250 },
+        "city": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 80 },
+        "ntn": { "type": "string", "maxLength": 40 },
+        "strn": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "timeZone": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "enum": ["en", "ur"] },
+        "dateFormat": { "type": "string", "enum": ["YYYY-MM-DD", "DD-MM-YYYY", "MM/DD/YYYY"] },
+        "numberFormatLocale": { "type": "string", "maxLength": 20 },
+        "exchangeRates": { "type": "array" },
+        "financialYearStart": { "type": "string", "maxLength": 10 },
+        "financialYearEnd": { "type": "string", "maxLength": 10 },
+        "closedThroughDate": { "type": "string", "maxLength": 10 },
+        "taxProfile": { "type": "object" },
+        "registrationDetails": { "type": "object" },
+        "invoiceFooter": { "type": "string", "maxLength": 300 },
+        "defaultTerms": { "type": "string", "maxLength": 1000 },
+        "bankDetails": { "type": "string", "maxLength": 400 },
+        "defaultTemplateId": { "type": "string", "maxLength": 128 },
+        "enableYearPrefix": { "type": "boolean" },
+        "prefixes": { "type": "object" },
+        "sequences": { "type": "object" },
+        "initialized": { "type": "boolean" },
+        "migrationVersion": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "businessName", "currency", "language", "initialized", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Chart of Accounts entity covering Cash, Bank, Customer, Supplier, Income, Expense, Asset, Liability, Capital.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Cash-in-hand",
+            "Bank Accounts",
+            "Customers",
+            "Suppliers",
+            "Income Accounts",
+            "Expense Accounts",
+            "Assets",
+            "Liabilities",
+            "Capital Accounts"
+          ]
+        },
+        "subGroup": { "type": "string", "maxLength": 80 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "openingBalance": { "type": "number" },
+        "openingType": { "type": "string", "enum": ["Dr", "Cr"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 250 },
+        "city": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 80 },
+        "ntn": { "type": "string", "maxLength": 40 },
+        "creditLimit": { "type": "number" },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "source": { "type": "string", "enum": ["manual", "phone_contact"] },
+        "isSystem": { "type": "boolean" },
+        "systemCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "category", "openingBalance", "openingType", "isSystem", "createdAt", "updatedAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "Detailed customer CRM profile linked to a Customers ledger account, supporting manual and phone contact imports.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 250 },
+        "city": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 80 },
+        "taxNumber": { "type": "string", "maxLength": 40 },
+        "openingBalance": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "attachmentUrl": { "type": "string", "maxLength": 1200 },
+        "source": { "type": "string", "enum": ["manual", "phone_contact"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "userId", "businessId", "accountId", "customerName", "phone", "openingBalance", "creditLimit", "source", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SupplierRecord": {
+      "title": "SupplierRecord",
+      "description": "Business supplier profile linked to a Suppliers ledger account.",
+      "type": "object",
+      "properties": {
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 250 },
+        "city": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 80 },
+        "taxNumber": { "type": "string", "maxLength": 40 },
+        "openingBalance": { "type": "number" },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "documentUrl": { "type": "string", "maxLength": 1200 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supplierId", "userId", "businessId", "accountId", "supplierName", "phone", "openingBalance", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WarehouseRecord": {
+      "title": "WarehouseRecord",
+      "description": "Inventory warehouse / storage location belonging to a business.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 30 },
+        "city": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 250 },
+        "managerName": { "type": "string", "maxLength": 100 },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "businessId", "name", "isDefault", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Business expense entry with receipt attachment reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "voucherId": { "type": "string", "maxLength": 128 },
+        "voucherNumber": { "type": "string", "maxLength": 50 },
+        "expenseAccountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "expenseAccountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "paymentAccountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paymentAccountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "amount": { "type": "number" },
+        "vendorName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "employeeName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid"] },
+        "isRecurring": { "type": "boolean" },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "monthly", "quarterly", "half_yearly", "yearly", "custom"] },
+        "reference": { "type": "string", "maxLength": 100 },
+        "receiptUrl": { "type": "string", "maxLength": 1200 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "businessId", "expenseAccountId", "expenseAccountName", "paymentAccountId", "paymentAccountName", "category", "date", "amount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TaxProfileRecord": {
+      "title": "TaxProfileRecord",
+      "description": "Country and regional tax registration profile for a business.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "profileName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "country": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "taxSystem": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "registrationNumber": { "type": "string", "maxLength": 60 },
+        "secondaryTaxNumber": { "type": "string", "maxLength": 60 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "businessId", "profileName", "country", "taxSystem", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "TaxRate": {
+      "title": "TaxRate",
+      "description": "User-configurable GST, VAT, Sales Tax, Provincial Tax, or Withholding Tax rate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rate": { "type": "number" },
+        "taxType": { "type": "string", "enum": ["GST", "VAT", "HST", "FED", "WHT", "PST", "State", "Exempt", "Zero-Rated", "Other"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "rate", "taxType", "isActive", "createdAt", "updatedAt"]
+    },
+    "ProductCategory": {
+      "title": "ProductCategory",
+      "description": "Inventory product category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory product or service item with barcode, pricing, stock, and valuation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sku": { "type": "string", "maxLength": 60 },
+        "barcode": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "secondaryUnit": { "type": "string", "maxLength": 20 },
+        "conversionFactor": { "type": "number" },
+        "variant": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 1200 },
+        "purchaseRate": { "type": "number" },
+        "saleRate": { "type": "number" },
+        "wholesaleRate": { "type": "number" },
+        "taxRateId": { "type": "string", "maxLength": 128 },
+        "openingStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "maxStock": { "type": "number" },
+        "batchNumber": { "type": "string", "maxLength": 60 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "serialNumbers": { "type": "array" },
+        "valuationMethod": { "type": "string", "enum": ["weighted_avg", "fifo"] },
+        "location": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "unit", "purchaseRate", "saleRate", "openingStock", "currentStock", "minStock", "createdAt", "updatedAt"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Accounting voucher covering Sales, Purchase, Receipt, Payment, Journal, Contra, Sales Return, Purchase Return, Credit Note, and Debit Note.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "voucherType": {
+          "type": "string",
+          "enum": [
+            "sales",
+            "purchase",
+            "receipt",
+            "payment",
+            "journal",
+            "contra",
+            "sales_return",
+            "purchase_return",
+            "credit_note",
+            "debit_note"
+          ]
+        },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "poNumber": { "type": "string", "maxLength": 60 },
+        "partyAccountId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "primaryAccountId": { "type": "string", "maxLength": 128 },
+        "primaryAccountName": { "type": "string", "maxLength": 120 },
+        "paymentAccountId": { "type": "string", "maxLength": 128 },
+        "linkedVoucherId": { "type": "string", "maxLength": 128 },
+        "linkedInvoiceNumber": { "type": "string", "maxLength": 50 },
+        "convertedFromId": { "type": "string", "maxLength": 128 },
+        "convertedFromType": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "journalLines": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "itemDiscountTotal": { "type": "number" },
+        "invoiceDiscountAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountPercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "taxScope": { "type": "string", "enum": ["item", "invoice"] },
+        "taxMode": { "type": "string", "enum": ["exclusive", "inclusive"] },
+        "taxRatePercent": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "taxBreakdown": { "type": "array" },
+        "otherCharges": { "type": "number" },
+        "otherChargeLabel": { "type": "string", "maxLength": 80 },
+        "otherChargesList": { "type": "array" },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank", "Bank Transfer", "Card", "Cheque", "Online Payment", "Other"] },
+        "paymentAccountName": { "type": "string", "maxLength": 120 },
+        "paymentReference": { "type": "string", "maxLength": 100 },
+        "chequeNumber": { "type": "string", "maxLength": 60 },
+        "chequeDate": { "type": "string", "maxLength": 10 },
+        "chequeStatus": { "type": "string", "enum": ["pending", "cleared", "bounced"] },
+        "currencyCode": { "type": "string", "maxLength": 10 },
+        "exchangeRate": { "type": "number" },
+        "baseGrandTotal": { "type": "number" },
+        "fxGainLoss": { "type": "number" },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "customerAddress": { "type": "string", "maxLength": 250 },
+        "customerNtn": { "type": "string", "maxLength": 40 },
+        "signatureName": { "type": "string", "maxLength": 100 },
+        "grandTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "partial", "unpaid", "posted", "draft", "cancelled"] },
+        "workflowStatus": { "type": "string", "enum": ["draft", "pending", "approved", "sent", "issued", "partial", "paid", "overdue", "cancelled", "reversed"] },
+        "isDraft": { "type": "boolean" },
+        "returnStock": { "type": "boolean" },
+        "cancelledReason": { "type": "string", "maxLength": 300 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "termsAndConditions": { "type": "string", "maxLength": 1000 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "warehouseName": { "type": "string", "maxLength": 80 },
+        "narration": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "voucherType", "voucherNumber", "date", "grandTotal", "paidAmount", "remainingAmount", "status", "createdAt", "updatedAt"]
+    },
+    "CommercialDocument": {
+      "title": "CommercialDocument",
+      "description": "Non-posting commercial invoice document (Proforma Invoice, Quotation, Estimate, Delivery Challan).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "docType": { "type": "string", "enum": ["proforma", "quotation", "estimate", "delivery_challan", "sales_order", "purchase_order"] },
+        "docNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "validUntil": { "type": "string", "maxLength": 10 },
+        "poNumber": { "type": "string", "maxLength": 60 },
+        "partyAccountId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "customerAddress": { "type": "string", "maxLength": 250 },
+        "customerNtn": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "itemDiscountTotal": { "type": "number" },
+        "invoiceDiscountAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountPercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "taxScope": { "type": "string", "enum": ["item", "invoice"] },
+        "taxMode": { "type": "string", "enum": ["exclusive", "inclusive"] },
+        "taxRatePercent": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "taxBreakdown": { "type": "array" },
+        "otherCharges": { "type": "number" },
+        "otherChargeLabel": { "type": "string", "maxLength": 80 },
+        "otherChargesList": { "type": "array" },
+        "grandTotal": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "sent", "pending", "accepted", "rejected", "expired", "partial_delivered", "delivered", "converted", "cancelled"]
+        },
+        "vehicleNumber": { "type": "string", "maxLength": 60 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "warehouseName": { "type": "string", "maxLength": 80 },
+        "receiverName": { "type": "string", "maxLength": 100 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "termsAndConditions": { "type": "string", "maxLength": 1000 },
+        "narration": { "type": "string", "maxLength": 400 },
+        "convertedVoucherId": { "type": "string", "maxLength": 128 },
+        "convertedVoucherNumber": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "docType", "docNumber", "date", "items", "grandTotal", "status", "createdAt", "updatedAt"]
+    },
+    "RecurringInvoiceRule": {
+      "title": "RecurringInvoiceRule",
+      "description": "Recurring invoice automation schedule and template items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ruleNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "partyAccountId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "customerAddress": { "type": "string", "maxLength": 250 },
+        "customerNtn": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountPercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "taxMode": { "type": "string", "enum": ["exclusive", "inclusive"] },
+        "taxRatePercent": { "type": "number" },
+        "taxBreakdown": { "type": "array" },
+        "otherCharges": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "monthly", "quarterly", "half_yearly", "yearly", "custom"] },
+        "customIntervalDays": { "type": "number" },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "nextRunDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "lastRunDate": { "type": "string", "maxLength": 10 },
+        "generatedCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused", "cancelled", "completed"] },
+        "autoMode": { "type": "string", "enum": ["draft", "issued"] },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "termsAndConditions": { "type": "string", "maxLength": 1000 },
+        "narration": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "ruleNumber", "title", "partyName", "items", "grandTotal", "frequency", "startDate", "nextRunDate", "generatedCount", "status", "autoMode", "createdAt", "updatedAt"]
+    },
+    "InvoiceTemplateConfig": {
+      "title": "InvoiceTemplateConfig",
+      "description": "Customizable invoice template styling and paper layout configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "preset": { "type": "string", "enum": ["classic_green", "modern_professional", "minimal_white", "corporate", "international_tax", "compact"] },
+        "accentColor": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "fontStyle": { "type": "string", "enum": ["sans", "serif", "mono"] },
+        "paperSize": { "type": "string", "enum": ["a4", "receipt_80mm"] },
+        "invoiceTitle": { "type": "string", "maxLength": 80 },
+        "headerNote": { "type": "string", "maxLength": 250 },
+        "footerNote": { "type": "string", "maxLength": 300 },
+        "termsAndConditions": { "type": "string", "maxLength": 1000 },
+        "bankPaymentDetails": { "type": "string", "maxLength": 400 },
+        "showLogo": { "type": "boolean" },
+        "showSignature": { "type": "boolean" },
+        "showTaxBreakdown": { "type": "boolean" },
+        "showAmountInWords": { "type": "boolean" },
+        "showPaymentHistory": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "preset", "accentColor", "fontStyle", "paperSize", "showLogo", "showSignature", "showTaxBreakdown", "showAmountInWords", "showPaymentHistory", "isDefault", "createdAt", "updatedAt"]
+    },
+    "InvoiceItem": {
+      "title": "InvoiceItem",
+      "description": "Normalized invoice line item linked to a voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "voucherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "itemType": { "type": "string", "enum": ["product", "service"] },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "quantity": { "type": "number" },
+        "rate": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountPercent": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "taxRateId": { "type": "string", "maxLength": 128 },
+        "taxName": { "type": "string", "maxLength": 80 },
+        "taxRate": { "type": "number" },
+        "taxMode": { "type": "string", "enum": ["exclusive", "inclusive"] },
+        "taxableAmount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "lineTotal": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "voucherId", "voucherNumber", "name", "itemType", "unit", "quantity", "rate", "discountAmount", "taxRate", "taxAmount", "lineTotal", "createdAt"]
+    },
+    "InvoiceTax": {
+      "title": "InvoiceTax",
+      "description": "Normalized invoice tax breakdown record linked to a voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "voucherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "taxRateId": { "type": "string", "maxLength": 128 },
+        "taxName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rate": { "type": "number" },
+        "taxMode": { "type": "string", "enum": ["exclusive", "inclusive"] },
+        "taxableAmount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "voucherId", "voucherNumber", "taxName", "rate", "taxMode", "taxableAmount", "taxAmount", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Recorded payment, advance, or refund transaction linked to a voucher or invoice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "voucherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "linkedVoucherId": { "type": "string", "maxLength": 128 },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "partyAccountId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank", "Bank Transfer", "Card", "Cheque", "Online Payment", "Other"] },
+        "paymentAccountId": { "type": "string", "maxLength": 128 },
+        "paymentAccountName": { "type": "string", "maxLength": 120 },
+        "recordType": { "type": "string", "enum": ["payment", "refund", "advance"] },
+        "isReversed": { "type": "boolean" },
+        "reference": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "voucherId", "voucherNumber", "date", "amount", "paymentMethod", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Individual balanced double-entry ledger posting linked to a voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "voucherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "voucherType": { "type": "string", "maxLength": 30 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "accountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "accountCategory": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "debit": { "type": "number" },
+        "credit": { "type": "number" },
+        "reconciled": { "type": "boolean" },
+        "reconciledDate": { "type": "string", "maxLength": 10 },
+        "chequeNumber": { "type": "string", "maxLength": 60 },
+        "chequeDate": { "type": "string", "maxLength": 10 },
+        "chequeStatus": { "type": "string", "enum": ["pending", "cleared", "bounced"] },
+        "narration": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "voucherId", "voucherNumber", "voucherType", "date", "accountId", "accountName", "accountCategory", "debit", "credit", "createdAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Product inventory movement record (in, out, adjustment, transfer, sale, purchase, return).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "movementType": { "type": "string", "enum": ["in", "out", "adjustment", "transfer", "sale", "purchase", "sales_return", "purchase_return", "damaged", "count"] },
+        "quantity": { "type": "number" },
+        "rate": { "type": "number" },
+        "voucherId": { "type": "string", "maxLength": 128 },
+        "voucherNumber": { "type": "string", "maxLength": 50 },
+        "fromLocation": { "type": "string", "maxLength": 80 },
+        "toLocation": { "type": "string", "maxLength": 80 },
+        "batchNumber": { "type": "string", "maxLength": 60 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "serialNumber": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "productId", "productName", "movementType", "quantity", "rate", "date", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail of accounting, RBAC, migration, and inventory operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "BackupSnapshotMeta": {
+      "title": "BackupSnapshotMeta",
+      "description": "Pre-migration backup manifest and verification summary for a business.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "migrationVersion": { "type": "number" },
+        "counts": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "businessId", "migrationVersion", "counts", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Registered user profiles protected by strict UID ownership."
+    },
+    "/users/{uid}/businessMemberships/{businessId}": {
+      "schema": { "$ref": "#/entities/UserBusinessMembership" },
+      "description": "User-scoped index of owned and team businesses for fast switcher listing."
+    },
+    "/businessInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/BusinessInvitation" },
+      "description": "Role-based invitations matched strictly to verified invitee email or issuing business managers."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Multi-tenant business root containing settings, tax profile, numbering, and owner metadata."
+    },
+    "/businesses/{businessId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "Business RBAC team member roster and granular permissions."
+    },
+    "/businesses/{businessId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Business-scoped Chart of Accounts."
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "Business-specific customer profiles linked to Customer ledger accounts."
+    },
+    "/businesses/{businessId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/SupplierRecord" },
+      "description": "Business-specific supplier profiles linked to Supplier ledger accounts."
+    },
+    "/businesses/{businessId}/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/WarehouseRecord" },
+      "description": "Multi-warehouse locations managed by Inventory Managers, Admins, and Owners."
+    },
+    "/businesses/{businessId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Expense entries with receipt URLs linked to Expense ledger postings."
+    },
+    "/businesses/{businessId}/taxProfiles/{taxProfileId}": {
+      "schema": { "$ref": "#/entities/TaxProfileRecord" },
+      "description": "Regional tax registration profiles per business."
+    },
+    "/businesses/{businessId}/taxRates/{taxId}": {
+      "schema": { "$ref": "#/entities/TaxRate" },
+      "description": "Configurable GST/VAT/tax rates."
+    },
+    "/businesses/{businessId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ProductCategory" },
+      "description": "Inventory product categories."
+    },
+    "/businesses/{businessId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory products and services."
+    },
+    "/businesses/{businessId}/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Accounting vouchers including Sales, Purchase, Credit/Debit Notes, Returns, Receipt, Payment, Journal, Contra."
+    },
+    "/businesses/{businessId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Synchronized invoice index documents mirroring sales vouchers for direct invoice queries and Cloud Functions workflows."
+    },
+    "/businesses/{businessId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Synchronized financial transaction index documents."
+    },
+    "/businesses/{businessId}/proformaInvoices/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Non-posting Proforma Invoices convertible to Sales Invoices."
+    },
+    "/businesses/{businessId}/quotations/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Quotations with approval/acceptance workflow."
+    },
+    "/businesses/{businessId}/estimates/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Estimates convertible to Quotations or Sales Invoices."
+    },
+    "/businesses/{businessId}/deliveryChallans/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Delivery Challans with vehicle, driver, warehouse, and partial delivery tracking."
+    },
+    "/businesses/{businessId}/salesOrders/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Sales Orders convertible to Sales Invoices or Delivery Challans."
+    },
+    "/businesses/{businessId}/purchaseOrders/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Purchase Orders convertible to Purchase Bills."
+    },
+    "/businesses/{businessId}/recurringInvoices/{ruleId}": {
+      "schema": { "$ref": "#/entities/RecurringInvoiceRule" },
+      "description": "Recurring invoice schedules."
+    },
+    "/businesses/{businessId}/invoiceTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/InvoiceTemplateConfig" },
+      "description": "Saved invoice templates and styling configurations."
+    },
+    "/businesses/{businessId}/invoiceItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InvoiceItem" },
+      "description": "Normalized invoice line items."
+    },
+    "/businesses/{businessId}/invoiceTaxes/{taxLineId}": {
+      "schema": { "$ref": "#/entities/InvoiceTax" },
+      "description": "Normalized invoice tax breakdown entries."
+    },
+    "/businesses/{businessId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Payment, advance, and refund records linked to invoices and vouchers."
+    },
+    "/businesses/{businessId}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Balanced double-entry ledger postings."
+    },
+    "/businesses/{businessId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Product stock ledger movements."
+    },
+    "/businesses/{businessId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable accounting, RBAC, and migration audit history."
+    },
+    "/businesses/{businessId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshotMeta" },
+      "description": "Immutable backup manifests captured prior to non-destructive migrations."
+    }
+  }
+}

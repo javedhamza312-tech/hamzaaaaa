@@ -1,0 +1,8 @@
+{
+  "name": "HISABPRO",
+  "description": "HISABPRO — Bookkeeping, GST Invoicing, Double-Entry Accounting, Inventory & Financial Reporting for Pakistan (PKR).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

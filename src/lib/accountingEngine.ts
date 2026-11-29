@@ -1,0 +1,1487 @@
+import {
+  Account,
+  AccountCategory,
+  AccountWithBalance,
+  ExpenseRecord,
+  JournalEntry,
+  JournalLineInput,
+  Product,
+  StockMovement,
+  TaxRate,
+  Voucher,
+  addMoney,
+  fromMinor,
+  round2,
+  subMoney,
+  toMinor,
+} from '../types/accounting';
+
+export function isDebitNature(category: AccountCategory): boolean {
+  return (
+    category === 'Cash-in-hand' ||
+    category === 'Bank Accounts' ||
+    category === 'Customers' ||
+    category === 'Expense Accounts' ||
+    category === 'Assets'
+  );
+}
+
+export function formatCurrency(amount: number, currency = 'PKR', locale = 'en-PK'): string {
+  const safe = Number.isFinite(amount) ? round2(amount) : 0;
+  const formatted = Math.abs(safe).toLocaleString(locale || 'en-PK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const prefix = safe < 0 ? '-' : '';
+  return `${prefix}${currency} ${formatted}`;
+}
+
+export function formatNumber(amount: number, locale = 'en-PK'): string {
+  const safe = Number.isFinite(amount) ? round2(amount) : 0;
+  return safe.toLocaleString(locale || 'en-PK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function formatDateDisplay(
+  isoDate: string | undefined,
+  format: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY' = 'DD-MM-YYYY'
+): string {
+  if (!isoDate) return '';
+  const clean = isoDate.slice(0, 10);
+  const parts = clean.split('-');
+  if (parts.length !== 3) return isoDate;
+  const [y, m, d] = parts;
+  if (format === 'YYYY-MM-DD') return `${y}-${m}-${d}`;
+  if (format === 'MM/DD/YYYY') return `${m}/${d}/${y}`;
+  return `${d}-${m}-${y}`;
+}
+
+export function calculateFxGainLoss(
+  invoiceRate: number,
+  settlementRate: number,
+  foreignAmount: number
+): number {
+  const diffMinor = Math.round((settlementRate - invoiceRate) * foreignAmount * 100);
+  return fromMinor(diffMinor);
+}
+
+const ONES = [
+  '',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seven' + 'ty', 'Eighty', 'Ninety'];
+
+function chunkToWords(num: number): string {
+  if (num === 0) return '';
+  if (num < 20) return ONES[num];
+  if (num < 100) {
+    const t = Math.floor(num / 10);
+    const o = num % 10;
+    return `${TENS[t]}${o ? ` ${ONES[o]}` : ''}`;
+  }
+  const h = Math.floor(num / 100);
+  const rem = num % 100;
+  return `${ONES[h]} Hundred${rem ? ` ${chunkToWords(rem)}` : ''}`;
+}
+
+export function numberToWords(amount: number, currency = 'PKR'): string {
+  const totalMinor = Math.max(0, toMinor(amount));
+  const whole = Math.floor(totalMinor / 100);
+  const cents = totalMinor % 100;
+
+  const scales = ['', 'Thousand', 'Million', 'Billion', 'Trillion'];
+  let words = '';
+  if (whole === 0) {
+    words = 'Zero';
+  } else {
+    let n = whole;
+    let idx = 0;
+    const parts: string[] = [];
+    while (n > 0 && idx < scales.length) {
+      const chunk = n % 1000;
+      if (chunk > 0) {
+        const w = chunkToWords(chunk);
+        parts.unshift(scales[idx] ? `${w} ${scales[idx]}` : w);
+      }
+      n = Math.floor(n / 1000);
+      idx++;
+    }
+    words = parts.join(' ');
+  }
+
+  const subUnit =
+    currency === 'PKR' || currency === 'INR'
+      ? 'Paisa'
+      : currency === 'AED' || currency === 'SAR'
+        ? 'Halala'
+        : currency === 'GBP'
+          ? 'Pence'
+          : 'Cents';
+
+  if (cents > 0) {
+    return `${currency} ${words} and ${chunkToWords(cents)} ${subUnit} Only`;
+  }
+  return `${currency} ${words} Only`;
+}
+
+export function computeAccountBalances(
+  accounts: Account[],
+  journalEntries: JournalEntry[],
+  dateFrom?: string,
+  dateTo?: string
+): AccountWithBalance[] {
+  const statsMap = new Map<
+    string,
+    { priorDrMinor: number; priorCrMinor: number; drMinor: number; crMinor: number; count: number }
+  >();
+
+  for (const acc of accounts) {
+    statsMap.set(acc.id, { priorDrMinor: 0, priorCrMinor: 0, drMinor: 0, crMinor: 0, count: 0 });
+  }
+
+  for (const entry of journalEntries) {
+    const stat = statsMap.get(entry.accountId);
+    if (!stat) continue;
+
+    const drM = toMinor(entry.debit || 0);
+    const crM = toMinor(entry.credit || 0);
+
+    if (dateFrom && entry.date < dateFrom) {
+      stat.priorDrMinor += drM;
+      stat.priorCrMinor += crM;
+      continue;
+    }
+    if (dateTo && entry.date > dateTo) {
+      continue;
+    }
+    stat.drMinor += drM;
+    stat.crMinor += crM;
+    stat.count += 1;
+  }
+
+  return accounts.map((acc) => {
+    const st = statsMap.get(acc.id) || {
+      priorDrMinor: 0,
+      priorCrMinor: 0,
+      drMinor: 0,
+      crMinor: 0,
+      count: 0,
+    };
+    const openMinor =
+      (acc.openingType === 'Dr' ? toMinor(acc.openingBalance) : -toMinor(acc.openingBalance)) +
+      st.priorDrMinor -
+      st.priorCrMinor;
+    const netSignedMinor = openMinor + st.drMinor - st.crMinor;
+    const balanceSide: 'Dr' | 'Cr' =
+      netSignedMinor === 0
+        ? isDebitNature(acc.category)
+          ? 'Dr'
+          : 'Cr'
+        : netSignedMinor > 0
+          ? 'Dr'
+          : 'Cr';
+
+    const debitNature = isDebitNature(acc.category);
+    const displayMinor = debitNature ? netSignedMinor : -netSignedMinor;
+
+    return {
+      ...acc,
+      totalDebit: fromMinor(st.drMinor),
+      totalCredit: fromMinor(st.crMinor),
+      netBalance: fromMinor(Math.abs(netSignedMinor)),
+      balanceSide,
+      displayBalance: fromMinor(displayMinor),
+      transactionCount: st.count,
+    };
+  });
+}
+
+export interface LedgerRow {
+  id: string;
+  date: string;
+  voucherId: string;
+  voucherNumber: string;
+  voucherType: string;
+  narration: string;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+  balanceSide: 'Dr' | 'Cr';
+  reconciled?: boolean;
+  chequeNumber?: string;
+  chequeStatus?: 'pending' | 'cleared' | 'bounced';
+}
+
+export function buildAccountLedger(
+  account: Account,
+  journalEntries: JournalEntry[],
+  dateFrom?: string,
+  dateTo?: string
+): { openingSigned: number; rows: LedgerRow[]; closingSigned: number } {
+  const accountEntries = journalEntries
+    .filter((e) => e.accountId === account.id)
+    .sort((a, b) =>
+      a.date !== b.date ? a.date.localeCompare(b.date) : a.voucherNumber.localeCompare(b.voucherNumber)
+    );
+
+  let openingMinor =
+    account.openingType === 'Dr' ? toMinor(account.openingBalance) : -toMinor(account.openingBalance);
+  const periodEntries: JournalEntry[] = [];
+
+  for (const e of accountEntries) {
+    if (dateFrom && e.date < dateFrom) {
+      openingMinor += toMinor(e.debit) - toMinor(e.credit);
+    } else if (!dateTo || e.date <= dateTo) {
+      periodEntries.push(e);
+    }
+  }
+
+  let runningMinor = openingMinor;
+  const rows: LedgerRow[] = periodEntries.map((e) => {
+    runningMinor += toMinor(e.debit) - toMinor(e.credit);
+    return {
+      id: e.id,
+      date: e.date,
+      voucherId: e.voucherId,
+      voucherNumber: e.voucherNumber,
+      voucherType: e.voucherType,
+      narration: e.narration || e.voucherType.replace('_', ' ').toUpperCase(),
+      debit: round2(e.debit),
+      credit: round2(e.credit),
+      runningBalance: fromMinor(Math.abs(runningMinor)),
+      balanceSide: runningMinor >= 0 ? 'Dr' : 'Cr',
+      reconciled: e.reconciled,
+      chequeNumber: e.chequeNumber,
+      chequeStatus: e.chequeStatus,
+    };
+  });
+
+  return {
+    openingSigned: fromMinor(openingMinor),
+    rows,
+    closingSigned: fromMinor(runningMinor),
+  };
+}
+
+export function assertBalancedLines(lines: JournalLineInput[]): JournalLineInput[] {
+  const clean = lines
+    .map((l) => ({
+      ...l,
+      debit: round2(Math.max(0, l.debit)),
+      credit: round2(Math.max(0, l.credit)),
+    }))
+    .filter((l) => l.debit > 0 || l.credit > 0);
+
+  if (clean.length < 2) {
+    throw new Error('Double-entry voucher requires at least one debit and one credit line.');
+  }
+
+  const totalDrMinor = clean.reduce((s, l) => s + toMinor(l.debit), 0);
+  const totalCrMinor = clean.reduce((s, l) => s + toMinor(l.credit), 0);
+
+  if (Math.abs(totalDrMinor - totalCrMinor) > 1) {
+    throw new Error(
+      `Unbalanced journal entry: Debit (${fromMinor(totalDrMinor)}) != Credit (${fromMinor(totalCrMinor)}).`
+    );
+  }
+  return clean;
+}
+
+export function buildVoucherJournalLines(params: {
+  voucherType: Voucher['voucherType'];
+  accounts: Account[];
+  partyAccount?: Account | null;
+  primaryAccount?: Account | null;
+  paymentAccount?: Account | null;
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  taxInclusive?: boolean;
+  otherCharges: number;
+  grandTotal: number;
+  paidAmount: number;
+  manualLines?: JournalLineInput[];
+  narration?: string;
+}): JournalLineInput[] {
+  const {
+    voucherType,
+    accounts,
+    partyAccount,
+    primaryAccount,
+    paymentAccount,
+    subtotal,
+    discountAmount,
+    taxAmount,
+    taxInclusive = false,
+    otherCharges,
+    grandTotal,
+    paidAmount,
+    manualLines,
+    narration,
+  } = params;
+
+  const findSys = (code: string, fallbackCat?: AccountCategory): Account => {
+    const byCode = accounts.find((a) => a.systemCode === code);
+    if (byCode) return byCode;
+    if (fallbackCat) {
+      const byCat = accounts.find((a) => a.category === fallbackCat);
+      if (byCat) return byCat;
+    }
+    throw new Error(`Missing required ledger account (${code}).`);
+  };
+
+  const cashAcc = findSys('CASH_MAIN', 'Cash-in-hand');
+  const salesAcc = primaryAccount || findSys('SALES_MAIN', 'Income Accounts');
+  const purchaseAcc = primaryAccount || findSys('PURCHASE_MAIN', 'Expense Accounts');
+  const taxAcc = findSys('TAX_PAYABLE', 'Liabilities');
+  const discAllowedAcc = findSys('DISCOUNT_ALLOWED', 'Expense Accounts');
+  const discReceivedAcc = findSys('DISCOUNT_RECEIVED', 'Income Accounts');
+  const otherChargesAcc = findSys('OTHER_CHARGES', 'Income Accounts');
+
+  const lines: JournalLineInput[] = [];
+
+  if (voucherType === 'sales') {
+    const debitTarget = partyAccount || cashAcc;
+    const salesCreditAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
+    lines.push({
+      accountId: debitTarget.id,
+      accountName: debitTarget.name,
+      accountCategory: debitTarget.category,
+      debit: round2(grandTotal),
+      credit: 0,
+      narration: narration || 'Sales Invoice',
+    });
+    if (discountAmount > 0) {
+      lines.push({
+        accountId: discAllowedAcc.id,
+        accountName: discAllowedAcc.name,
+        accountCategory: discAllowedAcc.category,
+        debit: round2(discountAmount),
+        credit: 0,
+        narration: 'Sales Discount',
+      });
+    }
+    if (salesCreditAmount > 0) {
+      lines.push({
+        accountId: salesAcc.id,
+        accountName: salesAcc.name,
+        accountCategory: salesAcc.category,
+        debit: 0,
+        credit: salesCreditAmount,
+        narration: narration || 'Sales Revenue',
+      });
+    }
+    if (taxAmount > 0) {
+      lines.push({
+        accountId: taxAcc.id,
+        accountName: taxAcc.name,
+        accountCategory: taxAcc.category,
+        debit: 0,
+        credit: round2(taxAmount),
+        narration: 'Output GST / Tax',
+      });
+    }
+    if (otherCharges > 0) {
+      lines.push({
+        accountId: otherChargesAcc.id,
+        accountName: otherChargesAcc.name,
+        accountCategory: otherChargesAcc.category,
+        debit: 0,
+        credit: round2(otherCharges),
+        narration: 'Other Charges',
+      });
+    }
+
+    if (partyAccount && paidAmount > 0) {
+      const payTarget = paymentAccount || cashAcc;
+      lines.push({
+        accountId: payTarget.id,
+        accountName: payTarget.name,
+        accountCategory: payTarget.category,
+        debit: round2(paidAmount),
+        credit: 0,
+        narration: 'Payment received on invoice',
+      });
+      lines.push({
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: 0,
+        credit: round2(paidAmount),
+        narration: 'Payment received on invoice',
+      });
+    }
+    return assertBalancedLines(lines);
+  }
+
+  if (voucherType === 'purchase') {
+    const creditTarget = partyAccount || cashAcc;
+    const purchaseDebitAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
+    if (purchaseDebitAmount > 0) {
+      lines.push({
+        accountId: purchaseAcc.id,
+        accountName: purchaseAcc.name,
+        accountCategory: purchaseAcc.category,
+        debit: purchaseDebitAmount,
+        credit: 0,
+        narration: narration || 'Purchases',
+      });
+    }
+    if (taxAmount > 0) {
+      lines.push({
+        accountId: taxAcc.id,
+        accountName: taxAcc.name,
+        accountCategory: taxAcc.category,
+        debit: round2(taxAmount),
+        credit: 0,
+        narration: 'Input GST / Tax',
+      });
+    }
+    if (otherCharges > 0) {
+      lines.push({
+        accountId: purchaseAcc.id,
+        accountName: purchaseAcc.name,
+        accountCategory: purchaseAcc.category,
+        debit: round2(otherCharges),
+        credit: 0,
+        narration: 'Purchase Freight / Other Charges',
+      });
+    }
+    if (discountAmount > 0) {
+      lines.push({
+        accountId: discReceivedAcc.id,
+        accountName: discReceivedAcc.name,
+        accountCategory: discReceivedAcc.category,
+        debit: 0,
+        credit: round2(discountAmount),
+        narration: 'Purchase Discount',
+      });
+    }
+    lines.push({
+      accountId: creditTarget.id,
+      accountName: creditTarget.name,
+      accountCategory: creditTarget.category,
+      debit: 0,
+      credit: round2(grandTotal),
+      narration: narration || 'Purchase Bill',
+    });
+
+    if (partyAccount && paidAmount > 0) {
+      const paySource = paymentAccount || cashAcc;
+      lines.push({
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: round2(paidAmount),
+        credit: 0,
+        narration: 'Paid on purchase bill',
+      });
+      lines.push({
+        accountId: paySource.id,
+        accountName: paySource.name,
+        accountCategory: paySource.category,
+        debit: 0,
+        credit: round2(paidAmount),
+        narration: 'Paid on purchase bill',
+      });
+    }
+    return assertBalancedLines(lines);
+  }
+
+  if (voucherType === 'sales_return' || voucherType === 'credit_note') {
+    const isCN = voucherType === 'credit_note';
+    const creditTarget = partyAccount || cashAcc;
+    const salesDebitAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
+    if (salesDebitAmount > 0) {
+      lines.push({
+        accountId: salesAcc.id,
+        accountName: salesAcc.name,
+        accountCategory: salesAcc.category,
+        debit: salesDebitAmount,
+        credit: 0,
+        narration: narration || (isCN ? 'Credit Note Revenue Adjustment' : 'Sales Return'),
+      });
+    }
+    if (taxAmount > 0) {
+      lines.push({
+        accountId: taxAcc.id,
+        accountName: taxAcc.name,
+        accountCategory: taxAcc.category,
+        debit: round2(taxAmount),
+        credit: 0,
+        narration: isCN ? 'Credit Note Tax Reversal' : 'Sales Return Tax Reversal',
+      });
+    }
+    if (otherCharges > 0) {
+      lines.push({
+        accountId: otherChargesAcc.id,
+        accountName: otherChargesAcc.name,
+        accountCategory: otherChargesAcc.category,
+        debit: round2(otherCharges),
+        credit: 0,
+        narration: 'Return Other Charges',
+      });
+    }
+    if (discountAmount > 0) {
+      lines.push({
+        accountId: discAllowedAcc.id,
+        accountName: discAllowedAcc.name,
+        accountCategory: discAllowedAcc.category,
+        debit: 0,
+        credit: round2(discountAmount),
+        narration: 'Discount Reversal',
+      });
+    }
+    lines.push({
+      accountId: creditTarget.id,
+      accountName: creditTarget.name,
+      accountCategory: creditTarget.category,
+      debit: 0,
+      credit: round2(grandTotal),
+      narration: narration || (isCN ? 'Credit Note Issued' : 'Sales Return Credit Note'),
+    });
+
+    if (partyAccount && paidAmount > 0) {
+      const paySource = paymentAccount || cashAcc;
+      lines.push({
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: round2(paidAmount),
+        credit: 0,
+        narration: 'Cash/Bank Refund on Credit Note',
+      });
+      lines.push({
+        accountId: paySource.id,
+        accountName: paySource.name,
+        accountCategory: paySource.category,
+        debit: 0,
+        credit: round2(paidAmount),
+        narration: 'Cash/Bank Refund on Credit Note',
+      });
+    }
+    return assertBalancedLines(lines);
+  }
+
+  if (voucherType === 'purchase_return' || voucherType === 'debit_note') {
+    const isDN = voucherType === 'debit_note';
+    const debitTarget = partyAccount || cashAcc;
+    const purCreditAmount = taxInclusive ? Math.max(0, subMoney(subtotal, taxAmount)) : round2(subtotal);
+    lines.push({
+      accountId: debitTarget.id,
+      accountName: debitTarget.name,
+      accountCategory: debitTarget.category,
+      debit: round2(grandTotal),
+      credit: 0,
+      narration: narration || (isDN ? 'Debit Note Issued' : 'Purchase Return Debit Note'),
+    });
+    if (discountAmount > 0) {
+      lines.push({
+        accountId: discReceivedAcc.id,
+        accountName: discReceivedAcc.name,
+        accountCategory: discReceivedAcc.category,
+        debit: round2(discountAmount),
+        credit: 0,
+        narration: 'Discount Reversal',
+      });
+    }
+    if (purCreditAmount > 0) {
+      lines.push({
+        accountId: purchaseAcc.id,
+        accountName: purchaseAcc.name,
+        accountCategory: purchaseAcc.category,
+        debit: 0,
+        credit: purCreditAmount,
+        narration: narration || (isDN ? 'Debit Note Purchase Adjustment' : 'Purchase Return'),
+      });
+    }
+    if (taxAmount > 0) {
+      lines.push({
+        accountId: taxAcc.id,
+        accountName: taxAcc.name,
+        accountCategory: taxAcc.category,
+        debit: 0,
+        credit: round2(taxAmount),
+        narration: isDN ? 'Debit Note Tax Reversal' : 'Purchase Return Tax Reversal',
+      });
+    }
+    if (otherCharges > 0) {
+      lines.push({
+        accountId: purchaseAcc.id,
+        accountName: purchaseAcc.name,
+        accountCategory: purchaseAcc.category,
+        debit: 0,
+        credit: round2(otherCharges),
+        narration: 'Return Other Charges',
+      });
+    }
+
+    if (partyAccount && paidAmount > 0) {
+      const payTarget = paymentAccount || cashAcc;
+      lines.push({
+        accountId: payTarget.id,
+        accountName: payTarget.name,
+        accountCategory: payTarget.category,
+        debit: round2(paidAmount),
+        credit: 0,
+        narration: 'Cash/Bank Refund Received on Debit Note',
+      });
+      lines.push({
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: 0,
+        credit: round2(paidAmount),
+        narration: 'Cash/Bank Refund Received on Debit Note',
+      });
+    }
+    return assertBalancedLines(lines);
+  }
+
+  if (voucherType === 'receipt') {
+    if (!partyAccount || !paymentAccount) {
+      throw new Error('Receipt voucher requires both receiving Cash/Bank and Party/Income account.');
+    }
+    return assertBalancedLines([
+      {
+        accountId: paymentAccount.id,
+        accountName: paymentAccount.name,
+        accountCategory: paymentAccount.category,
+        debit: round2(grandTotal),
+        credit: 0,
+        narration: narration || `Receipt from ${partyAccount.name}`,
+      },
+      {
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: 0,
+        credit: round2(grandTotal),
+        narration: narration || `Receipt into ${paymentAccount.name}`,
+      },
+    ]);
+  }
+
+  if (voucherType === 'payment') {
+    if (!partyAccount || !paymentAccount) {
+      throw new Error('Payment voucher requires both paying Cash/Bank and Party/Expense account.');
+    }
+    return assertBalancedLines([
+      {
+        accountId: partyAccount.id,
+        accountName: partyAccount.name,
+        accountCategory: partyAccount.category,
+        debit: round2(grandTotal),
+        credit: 0,
+        narration: narration || `Payment via ${paymentAccount.name}`,
+      },
+      {
+        accountId: paymentAccount.id,
+        accountName: paymentAccount.name,
+        accountCategory: paymentAccount.category,
+        debit: 0,
+        credit: round2(grandTotal),
+        narration: narration || `Payment to ${partyAccount.name}`,
+      },
+    ]);
+  }
+
+  if (voucherType === 'contra') {
+    if (!primaryAccount || !paymentAccount) {
+      throw new Error('Contra voucher requires both source and destination Cash/Bank accounts.');
+    }
+    return assertBalancedLines([
+      {
+        accountId: primaryAccount.id,
+        accountName: primaryAccount.name,
+        accountCategory: primaryAccount.category,
+        debit: round2(grandTotal),
+        credit: 0,
+        narration: narration || `Transfer from ${paymentAccount.name}`,
+      },
+      {
+        accountId: paymentAccount.id,
+        accountName: paymentAccount.name,
+        accountCategory: paymentAccount.category,
+        debit: 0,
+        credit: round2(grandTotal),
+        narration: narration || `Transfer to ${primaryAccount.name}`,
+      },
+    ]);
+  }
+
+  if (voucherType === 'journal') {
+    if (!manualLines || manualLines.length < 2) {
+      throw new Error('Journal voucher requires at least 2 lines.');
+    }
+    return assertBalancedLines(manualLines);
+  }
+
+  throw new Error('Unsupported voucher type');
+}
+
+export interface ProductInventoryValuation {
+  productId: string;
+  productName: string;
+  method: 'weighted_avg' | 'fifo';
+  qtyOnHand: number;
+  weightedAvgValue: number;
+  fifoValue: number;
+  selectedValue: number;
+}
+
+export function computeInventoryValuation(
+  products: Product[],
+  stockMovements: StockMovement[],
+  methodOverride?: 'weighted_avg' | 'fifo'
+): {
+  items: ProductInventoryValuation[];
+  totalWeightedValue: number;
+  totalFifoValue: number;
+  totalSelectedValue: number;
+} {
+  const movementsByProduct = new Map<string, StockMovement[]>();
+  for (const m of stockMovements) {
+    const arr = movementsByProduct.get(m.productId) || [];
+    arr.push(m);
+    movementsByProduct.set(m.productId, arr);
+  }
+
+  const items: ProductInventoryValuation[] = products.map((p) => {
+    const method = methodOverride || p.valuationMethod || 'weighted_avg';
+    const qtyOnHand = Math.max(0, Number(p.currentStock) || 0);
+    const weightedAvgValue = round2(qtyOnHand * (Number(p.purchaseRate) || 0));
+
+    // FIFO layers built chronologically from opening stock + incoming layers - outgoing sales/out/damaged
+    const layers: Array<{ qty: number; rate: number }> = [];
+    if (p.openingStock > 0) {
+      layers.push({ qty: Number(p.openingStock), rate: Number(p.purchaseRate) || 0 });
+    }
+    const moves = [...(movementsByProduct.get(p.id) || [])].sort((a, b) => a.date.localeCompare(b.date));
+    for (const mv of moves) {
+      const q = Math.abs(Number(mv.quantity) || 0);
+      if (q <= 0) continue;
+      const isInbound =
+        mv.movementType === 'in' ||
+        mv.movementType === 'purchase' ||
+        mv.movementType === 'sales_return' ||
+        (mv.movementType === 'adjustment' && mv.quantity > 0) ||
+        (mv.movementType === 'count' && mv.quantity > 0);
+      if (isInbound) {
+        layers.push({ qty: q, rate: Number(mv.rate) || Number(p.purchaseRate) || 0 });
+      } else if (
+        mv.movementType === 'out' ||
+        mv.movementType === 'sale' ||
+        mv.movementType === 'purchase_return' ||
+        mv.movementType === 'damaged' ||
+        (mv.movementType === 'adjustment' && mv.quantity < 0) ||
+        (mv.movementType === 'count' && mv.quantity < 0)
+      ) {
+        let toConsume = q;
+        while (toConsume > 0 && layers.length > 0) {
+          if (layers[0].qty <= toConsume) {
+            toConsume -= layers[0].qty;
+            layers.shift();
+          } else {
+            layers[0].qty -= toConsume;
+            toConsume = 0;
+          }
+        }
+      }
+    }
+
+    let fifoValue = 0;
+    const fifoTotalQty = layers.reduce((s, l) => s + l.qty, 0);
+    if (layers.length > 0 && Math.abs(fifoTotalQty - qtyOnHand) < 0.001) {
+      fifoValue = round2(layers.reduce((s, l) => s + l.qty * l.rate, 0));
+    } else if (qtyOnHand > 0) {
+      // Scale to remaining qtyOnHand from latest layers if legacy product had manual stock edits without movements
+      let rem = qtyOnHand;
+      let val = 0;
+      for (let i = layers.length - 1; i >= 0 && rem > 0; i--) {
+        const take = Math.min(rem, layers[i].qty);
+        val += take * layers[i].rate;
+        rem -= take;
+      }
+      if (rem > 0) {
+        val += rem * (Number(p.purchaseRate) || 0);
+      }
+      fifoValue = round2(val);
+    }
+
+    const selectedValue = method === 'fifo' ? fifoValue : weightedAvgValue;
+    return {
+      productId: p.id,
+      productName: p.name,
+      method,
+      qtyOnHand,
+      weightedAvgValue,
+      fifoValue,
+      selectedValue,
+    };
+  });
+
+  const totalWeightedValue = round2(items.reduce((s, i) => addMoney(s, i.weightedAvgValue), 0));
+  const totalFifoValue = round2(items.reduce((s, i) => addMoney(s, i.fifoValue), 0));
+  const totalSelectedValue = round2(items.reduce((s, i) => addMoney(s, i.selectedValue), 0));
+
+  return { items, totalWeightedValue, totalFifoValue, totalSelectedValue };
+}
+
+export interface CashFlowStatementData {
+  openingCashAndBank: number;
+  closingCashAndBank: number;
+  netCashChange: number;
+  operatingInflows: number;
+  operatingOutflows: number;
+  netOperatingCash: number;
+  investingCashFlow: number;
+  financingCashFlow: number;
+  lines: Array<{
+    section: 'Operating' | 'Investing' | 'Financing';
+    label: string;
+    amount: number;
+  }>;
+}
+
+export function generateCashFlowStatement(params: {
+  accounts: Account[];
+  journalEntries: JournalEntry[];
+  dateFrom?: string;
+  dateTo?: string;
+}): CashFlowStatementData {
+  const { accounts, journalEntries, dateFrom, dateTo } = params;
+  const isCashOrBank = (cat: AccountCategory) =>
+    cat === 'Cash-in-hand' || cat === 'Bank Accounts';
+  const cashAccountIds = new Set(accounts.filter((a) => isCashOrBank(a.category)).map((a) => a.id));
+
+  let openingMinor = accounts
+    .filter((a) => cashAccountIds.has(a.id))
+    .reduce(
+      (s, a) => s + (a.openingType === 'Dr' ? toMinor(a.openingBalance) : -toMinor(a.openingBalance)),
+      0
+    );
+
+  // Group entries by voucherId so we know what counterpart account drove the cash movement
+  const entriesByVoucher = new Map<string, JournalEntry[]>();
+  for (const e of journalEntries) {
+    const arr = entriesByVoucher.get(e.voucherId) || [];
+    arr.push(e);
+    entriesByVoucher.set(e.voucherId, arr);
+  }
+
+  let opInMinor = 0;
+  let opOutMinor = 0;
+  let invMinor = 0;
+  let finMinor = 0;
+  const lineBuckets = new Map<string, { section: 'Operating' | 'Investing' | 'Financing'; amountMinor: number }>();
+
+  const addBucket = (
+    section: 'Operating' | 'Investing' | 'Financing',
+    label: string,
+    deltaMinor: number
+  ) => {
+    const key = `${section}::${label}`;
+    const prev = lineBuckets.get(key) || { section, amountMinor: 0 };
+    prev.amountMinor += deltaMinor;
+    lineBuckets.set(key, prev);
+  };
+
+  for (const entry of journalEntries) {
+    if (!cashAccountIds.has(entry.accountId)) continue;
+    const netCashMinor = toMinor(entry.debit) - toMinor(entry.credit);
+    if (netCashMinor === 0) continue;
+
+    if (dateFrom && entry.date < dateFrom) {
+      openingMinor += netCashMinor;
+      continue;
+    }
+    if (dateTo && entry.date > dateTo) {
+      continue;
+    }
+
+    // Internal transfers between Cash/Bank cancel out across consolidated cash+bank balance
+    const siblingEntries = entriesByVoucher.get(entry.voucherId) || [];
+    const counterparts = siblingEntries.filter((s) => !cashAccountIds.has(s.accountId));
+    if (counterparts.length === 0) {
+      // Contra transfer between two cash/bank accounts -> net 0 cash impact
+      continue;
+    }
+
+    const cats = new Set(counterparts.map((c) => c.accountCategory));
+    if (cats.has('Capital Accounts') || cats.has('Liabilities')) {
+      // Distinguish tax/payable vs capital/loans if possible; Capital & Loan Liabilities -> Financing
+      const isTaxOnly =
+        counterparts.length === 1 &&
+        (counterparts[0].accountName.toLowerCase().includes('tax') ||
+          counterparts[0].accountName.toLowerCase().includes('gst') ||
+          counterparts[0].accountName.toLowerCase().includes('vat'));
+      if (isTaxOnly) {
+        if (netCashMinor > 0) opInMinor += netCashMinor;
+        else opOutMinor += Math.abs(netCashMinor);
+        addBucket('Operating', 'Taxes Collected / Paid', netCashMinor);
+      } else {
+        finMinor += netCashMinor;
+        const label = netCashMinor >= 0 ? 'Capital & Loan Inflows' : 'Drawings & Loan Repayments';
+        addBucket('Financing', label, netCashMinor);
+      }
+    } else if (cats.has('Assets')) {
+      invMinor += netCashMinor;
+      const label = netCashMinor >= 0 ? 'Sale of Fixed / Other Assets' : 'Purchase of Fixed / Other Assets';
+      addBucket('Investing', label, netCashMinor);
+    } else {
+      if (netCashMinor > 0) {
+        opInMinor += netCashMinor;
+        addBucket('Operating', 'Cash Received from Customers & Sales', netCashMinor);
+      } else {
+        opOutMinor += Math.abs(netCashMinor);
+        const label =
+          entry.voucherType === 'purchase' || cats.has('Suppliers')
+            ? 'Cash Paid to Suppliers & Purchases'
+            : 'Operating Expenses & Payments';
+        addBucket('Operating', label, netCashMinor);
+      }
+    }
+  }
+
+  const netOperatingMinor = opInMinor - opOutMinor;
+  const netChangeMinor = netOperatingMinor + invMinor + finMinor;
+  const closingMinor = openingMinor + netChangeMinor;
+
+  return {
+    openingCashAndBank: fromMinor(openingMinor),
+    closingCashAndBank: fromMinor(closingMinor),
+    netCashChange: fromMinor(netChangeMinor),
+    operatingInflows: fromMinor(opInMinor),
+    operatingOutflows: fromMinor(opOutMinor),
+    netOperatingCash: fromMinor(netOperatingMinor),
+    investingCashFlow: fromMinor(invMinor),
+    financingCashFlow: fromMinor(finMinor),
+    lines: Array.from(lineBuckets.entries()).map(([key, v]) => ({
+      section: v.section,
+      label: key.split('::')[1] || key,
+      amount: fromMinor(v.amountMinor),
+    })),
+  };
+}
+
+export interface AgingRow {
+  accountId: string;
+  partyName: string;
+  bucket0to30: number;
+  bucket31to60: number;
+  bucket61to90: number;
+  bucket90Plus: number;
+  totalOutstanding: number;
+}
+
+export function generateAgingReport(params: {
+  vouchers: Voucher[];
+  side: 'receivable' | 'payable';
+  asOfDate: string;
+}): { rows: AgingRow[]; totals: Omit<AgingRow, 'accountId' | 'partyName'> } {
+  const { vouchers, side, asOfDate } = params;
+  const targetType = side === 'receivable' ? 'sales' : 'purchase';
+  const asOfMs = new Date(`${asOfDate.slice(0, 10)}T00:00:00Z`).getTime();
+
+  const map = new Map<string, AgingRow>();
+  for (const v of vouchers) {
+    if (v.voucherType !== targetType) continue;
+    if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
+    const rem = round2(Number(v.remainingAmount) || 0);
+    if (rem <= 0.009) continue;
+
+    const refDate = (v.dueDate || v.date).slice(0, 10);
+    const refMs = new Date(`${refDate}T00:00:00Z`).getTime();
+    const ageDays = Number.isFinite(asOfMs) && Number.isFinite(refMs)
+      ? Math.max(0, Math.floor((asOfMs - refMs) / 86400000))
+      : 0;
+
+    const key = v.partyAccountId || v.partyName || 'walkin';
+    const existing = map.get(key) || {
+      accountId: v.partyAccountId || '',
+      partyName: v.partyName || (side === 'receivable' ? 'Cash / Walk-in' : 'Cash Vendor'),
+      bucket0to30: 0,
+      bucket31to60: 0,
+      bucket61to90: 0,
+      bucket90Plus: 0,
+      totalOutstanding: 0,
+    };
+
+    if (ageDays <= 30) existing.bucket0to30 = addMoney(existing.bucket0to30, rem);
+    else if (ageDays <= 60) existing.bucket31to60 = addMoney(existing.bucket31to60, rem);
+    else if (ageDays <= 90) existing.bucket61to90 = addMoney(existing.bucket61to90, rem);
+    else existing.bucket90Plus = addMoney(existing.bucket90Plus, rem);
+
+    existing.totalOutstanding = addMoney(existing.totalOutstanding, rem);
+    map.set(key, existing);
+  }
+
+  const rows = Array.from(map.values()).sort((a, b) => b.totalOutstanding - a.totalOutstanding);
+  const totals = rows.reduce(
+    (acc, r) => ({
+      bucket0to30: addMoney(acc.bucket0to30, r.bucket0to30),
+      bucket31to60: addMoney(acc.bucket31to60, r.bucket31to60),
+      bucket61to90: addMoney(acc.bucket61to90, r.bucket61to90),
+      bucket90Plus: addMoney(acc.bucket90Plus, r.bucket90Plus),
+      totalOutstanding: addMoney(acc.totalOutstanding, r.totalOutstanding),
+    }),
+    { bucket0to30: 0, bucket31to60: 0, bucket61to90: 0, bucket90Plus: 0, totalOutstanding: 0 }
+  );
+
+  return { rows, totals };
+}
+
+export interface ProductProfitabilityRow {
+  productId: string;
+  name: string;
+  qtySold: number;
+  salesRevenue: number;
+  estimatedCost: number;
+  grossProfit: number;
+  marginPercent: number;
+}
+
+export interface PartyAnalyticsRow {
+  accountId: string;
+  name: string;
+  invoiceCount: number;
+  totalVolume: number;
+  paidAmount: number;
+  outstanding: number;
+  estimatedProfit: number;
+}
+
+export function generateProductAndCustomerAnalytics(params: {
+  vouchers: Voucher[];
+  products: Product[];
+  dateFrom?: string;
+  dateTo?: string;
+}): {
+  productStats: ProductProfitabilityRow[];
+  topCustomers: PartyAnalyticsRow[];
+  topSuppliers: PartyAnalyticsRow[];
+} {
+  const { vouchers, products, dateFrom, dateTo } = params;
+  const costLookup = new Map<string, number>();
+  for (const p of products) {
+    costLookup.set(p.id, Number(p.purchaseRate) || 0);
+  }
+
+  const prodMap = new Map<string, ProductProfitabilityRow>();
+  const custMap = new Map<string, PartyAnalyticsRow>();
+  const suppMap = new Map<string, PartyAnalyticsRow>();
+
+  for (const v of vouchers) {
+    if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
+    if (dateFrom && v.date < dateFrom) continue;
+    if (dateTo && v.date > dateTo) continue;
+
+    if (v.voucherType === 'sales' || v.voucherType === 'sales_return' || v.voucherType === 'credit_note') {
+      const sign = v.voucherType === 'sales' ? 1 : -1;
+      let invoiceCost = 0;
+
+      for (const item of v.items || []) {
+        const qtySigned = round2((Number(item.quantity) || 0) * sign);
+        const netRevSigned = round2(
+          (Number(item.taxableAmount ?? item.lineTotal) || 0) * sign
+        );
+        const unitCost = costLookup.get(item.productId) ?? round2((Number(item.rate) || 0) * 0.7);
+        const itemCostSigned = round2(unitCost * qtySigned);
+        invoiceCost = addMoney(invoiceCost, itemCostSigned);
+
+        const pKey = item.productId || item.name;
+        const pRow = prodMap.get(pKey) || {
+          productId: item.productId || pKey,
+          name: item.name,
+          qtySold: 0,
+          salesRevenue: 0,
+          estimatedCost: 0,
+          grossProfit: 0,
+          marginPercent: 0,
+        };
+        pRow.qtySold = round2(pRow.qtySold + qtySigned);
+        pRow.salesRevenue = addMoney(pRow.salesRevenue, netRevSigned);
+        pRow.estimatedCost = addMoney(pRow.estimatedCost, itemCostSigned);
+        pRow.grossProfit = subMoney(pRow.salesRevenue, pRow.estimatedCost);
+        pRow.marginPercent =
+          pRow.salesRevenue > 0 ? round2((pRow.grossProfit / pRow.salesRevenue) * 100) : 0;
+        prodMap.set(pKey, pRow);
+      }
+
+      const cKey = v.partyAccountId || v.partyName || 'walkin';
+      const cRow = custMap.get(cKey) || {
+        accountId: v.partyAccountId || '',
+        name: v.partyName || 'Cash / Walk-in Customer',
+        invoiceCount: 0,
+        totalVolume: 0,
+        paidAmount: 0,
+        outstanding: 0,
+        estimatedProfit: 0,
+      };
+      if (v.voucherType === 'sales') cRow.invoiceCount += 1;
+      cRow.totalVolume = addMoney(cRow.totalVolume, round2((v.grandTotal || 0) * sign));
+      cRow.paidAmount = addMoney(cRow.paidAmount, round2((v.paidAmount || 0) * sign));
+      if (v.voucherType === 'sales') {
+        cRow.outstanding = addMoney(cRow.outstanding, v.remainingAmount || 0);
+      }
+      const netSaleBase = round2(((v.subtotal || v.grandTotal || 0) - (v.discountAmount || 0)) * sign);
+      cRow.estimatedProfit = addMoney(cRow.estimatedProfit, subMoney(netSaleBase, invoiceCost));
+      custMap.set(cKey, cRow);
+    }
+
+    if (v.voucherType === 'purchase' || v.voucherType === 'purchase_return' || v.voucherType === 'debit_note') {
+      const sign = v.voucherType === 'purchase' ? 1 : -1;
+      const sKey = v.partyAccountId || v.partyName || 'cash_vendor';
+      const sRow = suppMap.get(sKey) || {
+        accountId: v.partyAccountId || '',
+        name: v.partyName || 'Cash Supplier',
+        invoiceCount: 0,
+        totalVolume: 0,
+        paidAmount: 0,
+        outstanding: 0,
+        estimatedProfit: 0,
+      };
+      if (v.voucherType === 'purchase') sRow.invoiceCount += 1;
+      sRow.totalVolume = addMoney(sRow.totalVolume, round2((v.grandTotal || 0) * sign));
+      sRow.paidAmount = addMoney(sRow.paidAmount, round2((v.paidAmount || 0) * sign));
+      if (v.voucherType === 'purchase') {
+        sRow.outstanding = addMoney(sRow.outstanding, v.remainingAmount || 0);
+      }
+      suppMap.set(sKey, sRow);
+    }
+  }
+
+  return {
+    productStats: Array.from(prodMap.values()).sort((a, b) => b.salesRevenue - a.salesRevenue),
+    topCustomers: Array.from(custMap.values()).sort((a, b) => b.totalVolume - a.totalVolume),
+    topSuppliers: Array.from(suppMap.values()).sort((a, b) => b.totalVolume - a.totalVolume),
+  };
+}
+
+export function generateExpenseAnalytics(params: {
+  expenses: ExpenseRecord[];
+  dateFrom?: string;
+  dateTo?: string;
+}): {
+  totalAmount: number;
+  byCategory: Array<{ category: string; count: number; total: number }>;
+  byDepartment: Array<{ department: string; count: number; total: number }>;
+  byMonth: Array<{ month: string; total: number }>;
+} {
+  const { expenses, dateFrom, dateTo } = params;
+  const catMap = new Map<string, { category: string; count: number; total: number }>();
+  const deptMap = new Map<string, { department: string; count: number; total: number }>();
+  const monthMap = new Map<string, number>();
+  let totalAmount = 0;
+
+  for (const exp of expenses) {
+    if (exp.status === 'rejected') continue;
+    if (dateFrom && exp.date < dateFrom) continue;
+    if (dateTo && exp.date > dateTo) continue;
+
+    const amt = round2(Number(exp.amount) || 0);
+    totalAmount = addMoney(totalAmount, amt);
+
+    const cat = exp.category || 'General';
+    const c = catMap.get(cat) || { category: cat, count: 0, total: 0 };
+    c.count += 1;
+    c.total = addMoney(c.total, amt);
+    catMap.set(cat, c);
+
+    const dept = exp.department || 'General / Unassigned';
+    const d = deptMap.get(dept) || { department: dept, count: 0, total: 0 };
+    d.count += 1;
+    d.total = addMoney(d.total, amt);
+    deptMap.set(dept, d);
+
+    const ym = exp.date.slice(0, 7);
+    monthMap.set(ym, addMoney(monthMap.get(ym) || 0, amt));
+  }
+
+  return {
+    totalAmount,
+    byCategory: Array.from(catMap.values()).sort((a, b) => b.total - a.total),
+    byDepartment: Array.from(deptMap.values()).sort((a, b) => b.total - a.total),
+    byMonth: Array.from(monthMap.entries())
+      .map(([month, total]) => ({ month, total }))
+      .sort((a, b) => a.month.localeCompare(b.month)),
+  };
+}
+
+export interface FinancialStatements {
+  trialBalance: Array<{
+    accountId: string;
+    accountName: string;
+    category: AccountCategory;
+    debit: number;
+    credit: number;
+  }>;
+  trialTotalDebit: number;
+  trialTotalCredit: number;
+  openingStockValue: number;
+  closingStockValue: number;
+  closingStockFifoValue: number;
+  netSales: number;
+  netPurchases: number;
+  grossProfit: number;
+  otherIncome: number;
+  operatingExpenses: number;
+  netProfit: number;
+  assets: Array<{ name: string; category: string; amount: number }>;
+  liabilitiesAndCapital: Array<{ name: string; category: string; amount: number }>;
+  totalAssets: number;
+  totalLiabilitiesAndCapital: number;
+  taxSummary: Array<{
+    taxName: string;
+    rate: number;
+    salesTaxable: number;
+    outputTax: number;
+    purchaseTaxable: number;
+    inputTax: number;
+    netTax: number;
+  }>;
+}
+
+export function generateFinancialReports(params: {
+  accounts: Account[];
+  journalEntries: JournalEntry[];
+  vouchers: Voucher[];
+  products: Product[];
+  taxRates: TaxRate[];
+  stockMovements?: StockMovement[];
+  valuationMethod?: 'weighted_avg' | 'fifo';
+  dateFrom?: string;
+  dateTo?: string;
+}): FinancialStatements {
+  const {
+    accounts,
+    journalEntries,
+    vouchers,
+    products,
+    stockMovements = [],
+    valuationMethod = 'weighted_avg',
+    dateFrom,
+    dateTo,
+  } = params;
+  const balances = computeAccountBalances(accounts, journalEntries, dateFrom, dateTo);
+
+  const trialBalance = balances
+    .filter((b) => b.netBalance > 0.001)
+    .map((b) => ({
+      accountId: b.id,
+      accountName: b.name,
+      category: b.category,
+      debit: b.balanceSide === 'Dr' ? b.netBalance : 0,
+      credit: b.balanceSide === 'Cr' ? b.netBalance : 0,
+    }));
+
+  const trialTotalDebit = round2(trialBalance.reduce((s, r) => addMoney(s, r.debit), 0));
+  const trialTotalCredit = round2(trialBalance.reduce((s, r) => addMoney(s, r.credit), 0));
+
+  const openingStockValue = round2(
+    products.reduce((s, p) => addMoney(s, p.openingStock * p.purchaseRate), 0)
+  );
+
+  const valuation = computeInventoryValuation(products, stockMovements, valuationMethod);
+  const closingStockValue =
+    valuationMethod === 'fifo' ? valuation.totalFifoValue : valuation.totalWeightedValue;
+  const closingStockFifoValue = valuation.totalFifoValue;
+
+  const salesAccount = balances.find((b) => b.systemCode === 'SALES_MAIN');
+  const purchaseAccount = balances.find((b) => b.systemCode === 'PURCHASE_MAIN');
+  const discAllowed = balances.find((b) => b.systemCode === 'DISCOUNT_ALLOWED');
+  const discReceived = balances.find((b) => b.systemCode === 'DISCOUNT_RECEIVED');
+
+  const netSales = subMoney(
+    salesAccount ? salesAccount.displayBalance : 0,
+    discAllowed ? discAllowed.displayBalance : 0
+  );
+  const netPurchases = subMoney(
+    purchaseAccount ? purchaseAccount.displayBalance : 0,
+    discReceived ? discReceived.displayBalance : 0
+  );
+
+  const grossProfit = subMoney(
+    addMoney(netSales, closingStockValue),
+    addMoney(openingStockValue, netPurchases)
+  );
+
+  const otherIncome = round2(
+    balances
+      .filter(
+        (b) =>
+          b.category === 'Income Accounts' &&
+          b.systemCode !== 'SALES_MAIN' &&
+          b.systemCode !== 'DISCOUNT_RECEIVED'
+      )
+      .reduce((s, b) => addMoney(s, b.displayBalance), 0)
+  );
+
+  const operatingExpenses = round2(
+    balances
+      .filter(
+        (b) =>
+          b.category === 'Expense Accounts' &&
+          b.systemCode !== 'PURCHASE_MAIN' &&
+          b.systemCode !== 'DISCOUNT_ALLOWED'
+      )
+      .reduce((s, b) => addMoney(s, b.displayBalance), 0)
+  );
+
+  const netProfit = subMoney(addMoney(grossProfit, otherIncome), operatingExpenses);
+
+  const assetAccounts: Array<{ name: string; category: string; amount: number }> = balances
+    .filter(
+      (b) =>
+        (b.category === 'Cash-in-hand' ||
+          b.category === 'Bank Accounts' ||
+          b.category === 'Customers' ||
+          b.category === 'Assets') &&
+        Math.abs(b.displayBalance) > 0.001
+    )
+    .map((b) => ({ name: b.name, category: b.category, amount: b.displayBalance }));
+
+  if (closingStockValue > 0) {
+    assetAccounts.push({
+      name:
+        valuationMethod === 'fifo'
+          ? 'Closing Inventory / Stock (FIFO)'
+          : 'Closing Inventory / Stock',
+      category: 'Inventory',
+      amount: closingStockValue,
+    });
+  }
+
+  const liabilityAccounts: Array<{ name: string; category: string; amount: number }> = balances
+    .filter(
+      (b) =>
+        (b.category === 'Suppliers' ||
+          b.category === 'Liabilities' ||
+          b.category === 'Capital Accounts') &&
+        Math.abs(b.displayBalance) > 0.001
+    )
+    .map((b) => ({ name: b.name, category: b.category, amount: b.displayBalance }));
+
+  if (Math.abs(netProfit) > 0.001) {
+    liabilityAccounts.push({
+      name: netProfit >= 0 ? 'Net Profit (Current Period)' : 'Net Loss (Current Period)',
+      category: 'Retained Earnings',
+      amount: netProfit,
+    });
+  }
+
+  const totalAssets = round2(assetAccounts.reduce((s, a) => addMoney(s, a.amount), 0));
+  const totalLiabilitiesAndCapital = round2(
+    liabilityAccounts.reduce((s, l) => addMoney(s, l.amount), 0)
+  );
+
+  const taxMap = new Map<
+    string,
+    {
+      taxName: string;
+      rate: number;
+      salesTaxable: number;
+      outputTax: number;
+      purchaseTaxable: number;
+      inputTax: number;
+    }
+  >();
+
+  const filteredVouchers = vouchers.filter((v) => {
+    if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) return false;
+    if (dateFrom && v.date < dateFrom) return false;
+    if (dateTo && v.date > dateTo) return false;
+    return true;
+  });
+
+  for (const v of filteredVouchers) {
+    if (!v.items || v.items.length === 0) continue;
+    const sign =
+      v.voucherType === 'sales_return' ||
+      v.voucherType === 'purchase_return' ||
+      v.voucherType === 'credit_note' ||
+      v.voucherType === 'debit_note'
+        ? -1
+        : 1;
+    const isSaleSide =
+      v.voucherType === 'sales' ||
+      v.voucherType === 'sales_return' ||
+      v.voucherType === 'credit_note';
+    const isPurchaseSide =
+      v.voucherType === 'purchase' ||
+      v.voucherType === 'purchase_return' ||
+      v.voucherType === 'debit_note';
+    if (!isSaleSide && !isPurchaseSide) continue;
+
+    for (const item of v.items) {
+      const key = `${item.taxName || 'No Tax'}__${item.taxRate || 0}`;
+      const existing = taxMap.get(key) || {
+        taxName: item.taxName || 'Exempt / No Tax',
+        rate: item.taxRate || 0,
+        salesTaxable: 0,
+        outputTax: 0,
+        purchaseTaxable: 0,
+        inputTax: 0,
+      };
+      const taxable = round2(
+        (item.taxableAmount ?? item.quantity * item.rate - item.discountAmount) * sign
+      );
+      const tax = round2((item.taxAmount || 0) * sign);
+
+      if (isSaleSide) {
+        existing.salesTaxable = addMoney(existing.salesTaxable, taxable);
+        existing.outputTax = addMoney(existing.outputTax, tax);
+      } else {
+        existing.purchaseTaxable = addMoney(existing.purchaseTaxable, taxable);
+        existing.inputTax = addMoney(existing.inputTax, tax);
+      }
+      taxMap.set(key, existing);
+    }
+  }
+
+  const taxSummary = Array.from(taxMap.values()).map((t) => ({
+    ...t,
+    netTax: subMoney(t.outputTax, t.inputTax),
+  }));
+
+  return {
+    trialBalance,
+    trialTotalDebit,
+    trialTotalCredit,
+    openingStockValue,
+    closingStockValue,
+    closingStockFifoValue,
+    netSales,
+    netPurchases,
+    grossProfit,
+    otherIncome,
+    operatingExpenses,
+    netProfit,
+    assets: assetAccounts,
+    liabilitiesAndCapital: liabilityAccounts,
+    totalAssets,
+    totalLiabilitiesAndCapital,
+    taxSummary,
+  };
+}
