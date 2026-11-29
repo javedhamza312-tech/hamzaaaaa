@@ -32,3 +32,21 @@ Critical accounting and rules tests pass, but the live business still shows miss
 accounts until PR #3 is merged and verified. Several modules are partial (see
 `PROJECT_AUDIT.md`), and no end-to-end browser test has been run. The application should
 not be called production-ready until those items pass.
+
+## Update — branch `feat/inventory-ledger-and-modules`
+
+Totals now: **40/40** posting & accounting unit checks, **11/11** RBAC/security unit checks,
+**61/61** Firestore emulator checks (12 suites incl. stock, advances, recurring expenses);
+`tsc --noEmit` clean; `vite build` succeeds.
+
+| Item | Result | Evidence |
+|---|---|---|
+| 8. Inventory movements — manual stock in/out/adjust/count/damaged | PASS (was FAIL) | Posts Inventory ↔ Inventory Adjustment at cost in one transaction with a live stock re-read; balance sheet balances, loss hits P&L once; emulator: owner posts, Inventory Manager quantity-only and cannot write ledger docs |
+| 7. Overpayments / supplier advances | PASS (allocation now IMPLEMENTED) | Available advance derived from ledger vs open documents; "Apply" allocates without cash/ledger impact; cannot be refunded |
+| Payment terms → due date | PASS | Net N / N days / Due on receipt / COD |
+| Recurring expenses | PASS | Drift-free schedule; generated as *pending* at deterministic ids; duplicate creation rejected by rules |
+| Day-end cash closing | PASS | Expected = opening + receipts − payments from ledger; over/short journal via postVoucher; one per account per day |
+| DD-MM-YYYY dates | PASS | Business setting applied on screen and in PDF/WhatsApp exports |
+| Delivery challan stock (B15) | NOT IMPLEMENTED (needs owner decision) | Conversion to invoice already moves stock + COGS; challan stock-out would double count |
+| Urdu translation of all screens, attachment file upload | NOT IMPLEMENTED | Next round; upload depends on Firebase Storage being enabled |
+| 15. Mobile responsiveness | BLOCKED | No browser automation available |
