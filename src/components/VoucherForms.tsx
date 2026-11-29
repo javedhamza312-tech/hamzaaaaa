@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { createAccount, postVoucher } from '../services/firestoreService';
@@ -264,6 +264,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     }
     return base;
   }, [isSalesSide, salesAccounts, purchaseAccounts, effectivePrimaryAccountId, accounts]);
+
+  // Due date follows the party's payment terms (e.g. "Net 30") until the user picks one.
+  const dueDateTouchedRef = useRef<boolean>(Boolean(prefill?.editDraft));
+  const partyTerms = accounts.find((a) => a.id === partyAccountId)?.paymentTerms;
+  useEffect(() => {
+    if (!isInvoiceForm || dueDateTouchedRef.current) return;
+    const days = parsePaymentTermsDays(partyTerms);
+    if (days === null || !date) return;
+    setDueDate(addDaysToIsoDate(date, days));
+  }, [isInvoiceForm, date, partyTerms]);
 
   const handlePaymentMethodChange = (method: PaymentMethod) => {
     setPaymentMethod(method);
@@ -687,7 +697,10 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                 <input
                   type="date"
                   value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
+                  onChange={(e) => {
+                    dueDateTouchedRef.current = true;
+                    setDueDate(e.target.value);
+                  }}
                   className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
                 />
               </div>

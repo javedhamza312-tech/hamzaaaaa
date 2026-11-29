@@ -1693,3 +1693,21 @@ export function computeAvailablePartyCredit(params: {
   }
   return fromMinor(Math.max(0, openMinor - owedMinor));
 }
+
+/** Days of credit in a free-text payment term ("Net 30", "45 days", "Due on receipt", "COD"); null if unknown. */
+export function parsePaymentTermsDays(terms: string | undefined | null): number | null {
+  const t = (terms || '').trim().toLowerCase();
+  if (!t) return null;
+  if (/(due on receipt|on receipt|immediate|cash on delivery|\bcod\b|advance)/.test(t)) return 0;
+  const m = /(\d{1,3})/.exec(t);
+  if (!m) return null;
+  const days = Number(m[1]);
+  return days >= 0 && days <= 365 ? days : null;
+}
+
+/** ISO date + n days (UTC-safe). */
+export function addDaysToIsoDate(iso: string, days: number): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d) + days * 86400000);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}

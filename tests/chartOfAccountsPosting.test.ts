@@ -10,6 +10,8 @@ import {
   buildCogsJournalLines,
   buildStockAdjustmentJournalLines,
   computeAvailablePartyCredit,
+  addDaysToIsoDate,
+  parsePaymentTermsDays,
   buildVoucherJournalLines,
   computeReportPeriod,
   generateCashFlowStatement,
@@ -522,3 +524,15 @@ test('Report period presets (Monday weeks, Pakistan July–June FY, configurable
 });
 
 console.log(`\nAll ${passed} Chart of Accounts & posting checks passed.`);
+
+test('Payment terms → due date', () => {
+  assert.equal(parsePaymentTermsDays('Net 30'), 30);
+  assert.equal(parsePaymentTermsDays('45 days'), 45);
+  assert.equal(parsePaymentTermsDays('Due on receipt'), 0);
+  assert.equal(parsePaymentTermsDays('COD'), 0);
+  assert.equal(parsePaymentTermsDays('monthly'), null);
+  assert.equal(parsePaymentTermsDays(''), null);
+  assert.equal(addDaysToIsoDate('2026-11-29', 30), '2026-12-29');
+  assert.equal(addDaysToIsoDate('2026-02-20', 10), '2026-03-02');
+});
+console.log(`All ${passed} checks passed (incl. payment terms).`);

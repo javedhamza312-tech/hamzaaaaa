@@ -38,8 +38,8 @@ Open, in priority order (see `NEXT_STEPS.md`):
 - [x] P2 Chart of Accounts — idempotent repair, health report, Manager role
 - [x] P3 Accounting engine — stock in/out/adjust/count/damaged post Inventory ↔ Inventory Adjustment at cost, in one transaction with a live stock re-read (B13); verified unit + emulator
 - [x] P4 Sales/Purchase — apply customer/supplier advances to open invoices/bills (derived availability, `advance_applied` allocation, no cash/ledger impact); verified unit + emulator
-- [ ] P5 Parties — due date from payment terms
-- [ ] P6 Inventory — delivery challan stock (B15)
+- [x] P5 Parties — due date auto-filled from party payment terms (Net 30, N days, Due on receipt, COD) until edited; verified unit
+- [ ] P6 Inventory — delivery challan stock (B15) — DEFERRED: needs owner decision; invoices converted from a challan already move stock + COGS, so challan stock-out would double-count unless conversion skips it
 - [ ] P7 Cash/bank/expenses — recurring expense generator; day-end cash closing
 - [ ] P8 Reports — apply DD-MM-YYYY date format setting (B14)
 - [ ] P9 UX — Urdu strings, attachment upload

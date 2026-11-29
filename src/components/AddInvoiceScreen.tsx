@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { postVoucher, saveProduct } from '../services/firestoreService';
@@ -394,6 +394,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     setVoucherNumber(defaultNumber);
     setDate(todayISO());
     setDueDate(todayISO());
+    dueDateTouchedRef.current = false;
     setPoNumber('');
     setPartySelectionMode('unselected');
     setPartyAccountId('');
@@ -435,6 +436,15 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     () => cashBankAccounts.find((a) => a.id === paymentAccountId) || cashBankAccounts[0] || null,
     [cashBankAccounts, paymentAccountId]
   );
+
+  // Due date follows the customer's payment terms (e.g. "Net 30") until the user picks one.
+  const dueDateTouchedRef = useRef<boolean>(Boolean(editDraft));
+  useEffect(() => {
+    if (dueDateTouchedRef.current || partySelectionMode !== 'customer') return;
+    const days = parsePaymentTermsDays(selectedCustomer?.paymentTerms);
+    if (days === null || !date) return;
+    setDueDate(addDaysToIsoDate(date, days));
+  }, [date, partySelectionMode, selectedCustomer?.paymentTerms]);
 
   // One idempotency key per opened invoice form — a double-click/retry can never post twice.
   const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
@@ -1334,7 +1344,10 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   type="date"
                   value={dueDate}
                   onChange={(e) => {
-                    if (e.target.value) setDueDate(e.target.value);
+                    if (e.target.value) {
+                      dueDateTouchedRef.current = true;
+                      setDueDate(e.target.value);
+                    }
                   }}
                   aria-label="Due Date"
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
