@@ -39,9 +39,11 @@ import {
   TaxRate,
   Voucher,
   VoucherLineItem,
+  generateSafeId,
   round2,
   todayISO,
 } from '../types/accounting';
+import { isActiveAccount, isEligibleSalesAccount } from '../lib/chartOfAccounts';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { NumericInput } from './NumericInput';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
@@ -140,11 +142,11 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     [accountsWithBalances]
   );
   const salesAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Income Accounts'),
+    () => accounts.filter(isEligibleSalesAccount),
     [accounts]
   );
   const cashBankAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Cash-in-hand' || a.category === 'Bank Accounts'),
+    () => accounts.filter((a) => isActiveAccount(a) && (a.category === 'Cash-in-hand' || a.category === 'Bank Accounts')),
     [accounts]
   );
 
@@ -434,6 +436,17 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     [cashBankAccounts, paymentAccountId]
   );
 
+  // One idempotency key per opened invoice form — a double-click/retry can never post twice.
+  const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
+
+  const handlePaymentAccountChange = (id: string) => {
+    setPaymentAccountId(id);
+    const acc = cashBankAccounts.find((a) => a.id === id);
+    // Keep the payment method label consistent with the ledger account actually debited.
+    if (acc?.category === 'Bank Accounts' && paymentMethod === 'Cash') setPaymentMethod('Bank Transfer');
+    if (acc?.category === 'Cash-in-hand' && paymentMethod !== 'Cash') setPaymentMethod('Cash');
+  };
+
   // Stock shortage warnings for items
   const stockWarnings = useMemo(() => {
     const warnings = new Map<string, { available: number; requested: number; name: string; unit: string }>();
@@ -665,8 +678,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
     // 6. Payment Management
     const isCustomerCredit = partySelectionMode === 'customer' && Boolean(partyAccountId);
+    // Entered amount is never silently trimmed; an overpayment is rejected in validateBeforeSubmit.
     const paidAmount = isCustomerCredit
-      ? round2(Math.min(grandTotal, Math.max(0, Number(paidAmountInput) || 0)))
+      ? round2(Math.max(0, Number(paidAmountInput) || 0))
       : grandTotal;
     const balanceDue = round2(Math.max(0, grandTotal - paidAmount));
 
@@ -749,8 +763,18 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   const handlePaymentMethodSelect = (method: PaymentMethod) => {
     setPaymentMethod(method);
-    if (method === 'Bank' || method === 'Card') {
-      const bankAcc = cashBankAccounts.find((a) => a.category === 'Bank Accounts');
+    if (
+      method === 'Bank' ||
+      method === 'Bank Transfer' ||
+      method === 'Card' ||
+      method === 'Cheque' ||
+      method === 'Online Payment'
+    ) {
+      const current = cashBankAccounts.find((a) => a.id === paymentAccountId);
+      const bankAcc =
+        (current?.category === 'Bank Accounts' ? current : null) ||
+        cashBankAccounts.find((a) => a.systemCode === 'BANK_MAIN') ||
+        cashBankAccounts.find((a) => a.category === 'Bank Accounts');
       if (bankAcc) setPaymentAccountId(bankAcc.id);
     } else if (method === 'Cash') {
       const cashAcc =
@@ -1025,7 +1049,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     }
     if (calc.grandTotal <= 0) return 'Grand Total must be greater than zero.';
     if (calc.paidAmount < 0 || calc.paidAmount > calc.grandTotal + 0.001) {
-      return 'Amount received cannot be negative or exceed Grand Total.';
+      return calc.paidAmount < 0
+        ? 'Amount received cannot be negative.'
+        : `Amount received (${formatNumber(calc.paidAmount)}) is more than the Grand Total (${formatNumber(calc.grandTotal)}). Enter at most ${formatNumber(calc.grandTotal)} and record the extra ${formatNumber(round2(calc.paidAmount - calc.grandTotal))} as an advance receipt from the customer.`;
     }
     return null;
   };
@@ -1167,6 +1193,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         existingDraftId: editDraft?.id,
         templateId,
         termsAndConditions,
+        idempotencyKey: editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
 
       clearDraftStorage();
@@ -1685,7 +1712,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           />
                           <select
                             value={paymentAccountId}
-                            onChange={(e) => setPaymentAccountId(e.target.value)}
+                            onChange={(e) => handlePaymentAccountChange(e.target.value)}
                             className="flex-1 min-w-[105px] max-w-full border border-slate-300 rounded px-1.5 py-1 text-xs text-slate-700 bg-white"
                           >
                             {cashBankAccounts.map((cb) => (
@@ -1741,7 +1768,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     </span>
                     <select
                       value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
+                      onChange={(e) => handlePaymentAccountChange(e.target.value)}
                       className="w-full max-w-full min-w-0 border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 bg-white"
                     >
                       {cashBankAccounts.map((cb) => (

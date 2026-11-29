@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   query,
   runTransaction,
@@ -54,7 +55,13 @@ import {
   sanitizeStr,
   todayISO,
 } from '../types/accounting';
-import { buildVoucherJournalLines } from '../lib/accountingEngine';
+import { assertBalancedLines, buildCogsJournalLines, buildVoucherJournalLines } from '../lib/accountingEngine';
+import {
+  findSystemAccount,
+  isActiveAccount,
+  isCashOrBankAccount,
+  planChartOfAccountsRepair,
+} from '../lib/chartOfAccounts';
 
 function getActorUid(fallback?: string): string {
   return auth.currentUser?.uid || fallback || '';
@@ -263,52 +270,146 @@ function buildBusinessProfilePayload(
   return base;
 }
 
-const CORE_SYSTEM_ACCOUNTS: Array<{
-  id: string;
-  name: string;
-  category: AccountCategory;
-  openingType: 'Dr' | 'Cr';
-  systemCode: string;
-}> = [
-  { id: 'sys_cash_main', name: 'Cash-in-Hand', category: 'Cash-in-hand', openingType: 'Dr', systemCode: 'CASH_MAIN' },
-  { id: 'sys_sales_main', name: 'Sales Account', category: 'Income Accounts', openingType: 'Cr', systemCode: 'SALES_MAIN' },
-  { id: 'sys_purchase_main', name: 'Purchase Account', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'PURCHASE_MAIN' },
-  { id: 'sys_tax_payable', name: 'GST / Tax Account', category: 'Liabilities', openingType: 'Cr', systemCode: 'TAX_PAYABLE' },
-  { id: 'sys_discount_allowed', name: 'Discount Allowed', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'DISCOUNT_ALLOWED' },
-  { id: 'sys_discount_received', name: 'Discount Received', category: 'Income Accounts', openingType: 'Cr', systemCode: 'DISCOUNT_RECEIVED' },
-  { id: 'sys_other_charges', name: 'Other Charges Income', category: 'Income Accounts', openingType: 'Cr', systemCode: 'OTHER_CHARGES' },
-  { id: 'sys_inventory_adj', name: 'Inventory Adjustment', category: 'Expense Accounts', openingType: 'Dr', systemCode: 'INVENTORY_ADJ' },
-];
+export interface ChartOfAccountsReport {
+  businessId: string;
+  created: string[];
+  linked: string[];
+  conflicts: string[];
+  missingAfterRepair: string[];
+}
 
-async function provisionBusinessAccountsAndWarehouse(
-  businessId: string,
-  ownerUid: string
-): Promise<void> {
-  const existingAccs = await queryBusinessSubDocs(businessId, 'accounts');
-  if (existingAccs.length === 0) {
-    const batch = writeBatch(db);
-    for (const acc of CORE_SYSTEM_ACCOUNTS) {
-      const ref = doc(db, 'businesses', businessId, 'accounts', acc.id);
-      batch.set(ref, {
-        id: acc.id,
-        userId: ownerUid,
-        businessId,
-        name: acc.name,
-        category: acc.category,
-        openingBalance: 0,
-        openingType: acc.openingType,
-        phone: '',
-        address: '',
-        ntn: '',
-        notes: '',
-        isSystem: true,
-        systemCode: acc.systemCode,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+/**
+ * Idempotent Chart of Accounts initialisation / repair for ONE business.
+ *
+ * Previously system accounts were only provisioned when a business had zero accounts, so any
+ * business where a customer/supplier/cash account was created first never received SALES_MAIN,
+ * PURCHASE_MAIN, etc. This runs safely on every load:
+ *  1. reads the business's existing accounts,
+ *  2. creates ONLY missing system accounts at deterministic ids (re-runs and concurrent tabs can
+ *     never create duplicates — the transaction re-checks each id),
+ *  3. links (never duplicates) an existing user account that clearly is the system account,
+ *  4. never modifies names, ids, opening balances or postings of existing accounts,
+ *  5. returns configuration conflicts for a human to resolve.
+ */
+export async function ensureChartOfAccounts(businessId: string): Promise<ChartOfAccountsReport> {
+  const report: ChartOfAccountsReport = { businessId, created: [], linked: [], conflicts: [], missingAfterRepair: [] };
+  const actorUid = getActorUid(businessId);
+  if (!businessId || !actorUid) return report;
+
+  let existing: Account[];
+  try {
+    existing = (await queryBusinessSubDocs(businessId, 'accounts')).map((d) => d.data() as Account);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `businesses/${businessId}/accounts`);
+  }
+
+  const plan = planChartOfAccountsRepair(existing);
+  report.conflicts = plan.conflicts;
+  if (plan.toCreate.length === 0 && plan.toAdopt.length === 0) {
+    return report;
+  }
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const createRefs = plan.toCreate.map((def) => ({
+        def,
+        ref: doc(db, 'businesses', businessId, 'accounts', def.id),
+      }));
+      const adoptRefs = plan.toAdopt.map((a) => ({
+        ...a,
+        ref: doc(db, 'businesses', businessId, 'accounts', a.accountId),
+      }));
+      // Reads first (Firestore transaction rule)
+      const createSnaps = await Promise.all(createRefs.map((c) => tx.get(c.ref)));
+      const adoptSnaps = await Promise.all(adoptRefs.map((a) => tx.get(a.ref)));
+
+      createRefs.forEach(({ def, ref }, i) => {
+        if (createSnaps[i].exists()) return; // created concurrently — keep it, never overwrite
+        tx.set(ref, {
+          id: def.id,
+          userId: actorUid,
+          businessId,
+          name: def.name,
+          category: def.category,
+          groupName: def.groupName,
+          accountCode: def.accountCode,
+          openingBalance: 0,
+          openingType: def.openingType,
+          phone: '',
+          address: '',
+          ntn: '',
+          notes: '',
+          isSystem: true,
+          systemCode: def.code,
+          isActive: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        report.created.push(def.code);
       });
+
+      adoptRefs.forEach(({ definition, ref }, i) => {
+        const snap = adoptSnaps[i];
+        if (!snap.exists()) return;
+        const data = snap.data() as Account;
+        if (data.systemCode || data.isSystem) return;
+        tx.update(ref, {
+          isSystem: true,
+          systemCode: definition.code,
+          accountCode: data.accountCode || definition.accountCode,
+          updatedAt: serverTimestamp(),
+        });
+        report.linked.push(`${definition.code} → "${data.name}"`);
+      });
+
+      if (report.created.length > 0 || report.linked.length > 0) {
+        const logId = generateSafeId('log');
+        tx.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+          id: logId,
+          userId: actorUid,
+          businessId,
+          action: 'REPAIR_CHART_OF_ACCOUNTS',
+          entityType: 'Account',
+          entityId: businessId,
+          summary: sanitizeStr(
+            `Chart of accounts repaired. Created: ${report.created.join(', ') || 'none'}. Linked: ${
+              report.linked.join(', ') || 'none'
+            }.`,
+            300
+          ),
+          createdAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/accounts`);
+  }
+
+  // Verify against the server — never report success before the database confirms it.
+  for (const def of plan.toCreate) {
+    try {
+      const snap = await getDocFromServer(doc(db, 'businesses', businessId, 'accounts', def.id));
+      if (!snap.exists() || (snap.data() as Account).systemCode !== def.code) {
+        report.missingAfterRepair.push(def.code);
+      }
+    } catch {
+      report.missingAfterRepair.push(`${def.code} (could not be verified — offline?)`);
     }
+  }
+  if (report.created.length || report.linked.length || report.conflicts.length) {
+    console.info('[ChartOfAccounts]', report);
+  }
+  return report;
+}
+
+async function ensureDefaultWarehouse(businessId: string, ownerUid: string): Promise<void> {
+  const existing = await queryBusinessSubDocs(businessId, 'warehouses');
+  if (existing.length > 0) return;
+  await runTransaction(db, async (tx) => {
     const whRef = doc(db, 'businesses', businessId, 'warehouses', 'wh_main');
-    batch.set(whRef, {
+    const snap = await tx.get(whRef);
+    if (snap.exists()) return;
+    tx.set(whRef, {
       id: 'wh_main',
       userId: ownerUid,
       businessId,
@@ -321,7 +422,18 @@ async function provisionBusinessAccountsAndWarehouse(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+  });
+}
+
+async function provisionBusinessAccountsAndWarehouse(
+  businessId: string,
+  ownerUid: string
+): Promise<void> {
+  await ensureChartOfAccounts(businessId);
+  try {
+    await ensureDefaultWarehouse(businessId, ownerUid);
+  } catch {
+    // Warehouse is non-financial; never block account provisioning on it.
   }
 }
 
@@ -433,9 +545,15 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
       });
     }
 
-    await provisionBusinessAccountsAndWarehouse(uid, uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}`);
+  }
+  // Chart of Accounts repair is idempotent and re-run for the active business by BookContext,
+  // so a failure here must not block sign-in.
+  try {
+    await provisionBusinessAccountsAndWarehouse(uid, uid);
+  } catch (err) {
+    console.error('[ChartOfAccounts] provisioning failed for', uid, err);
   }
 }
 
@@ -900,8 +1018,34 @@ export async function createAccount(
     address?: string;
     ntn?: string;
     notes?: string;
+    accountCode?: string;
   }
 ): Promise<Account> {
+  if (!uid) throw new Error('No active business selected. Please reload and try again.');
+  const cleanName = sanitizeStr(data.name, 120);
+  if (!cleanName) throw new Error('Account name is required.');
+  if (!data.category) throw new Error('Account category is required.');
+
+  // Duplicate guard: same name in the same category under the same business.
+  try {
+    const existing = await queryBusinessSubDocs(uid, 'accounts');
+    const dup = existing
+      .map((d) => d.data() as Account)
+      .find(
+        (a) =>
+          a.category === data.category &&
+          (a.name || '').trim().toLowerCase() === cleanName.trim().toLowerCase()
+      );
+    if (dup) {
+      throw new Error(
+        `An account named "${dup.name}" already exists under ${data.category}${dup.isActive === false ? ' (inactive — reactivate it instead)' : ''}.`
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('An account named')) throw error;
+    handleFirestoreError(error, OperationType.LIST, `businesses/${uid}/accounts`);
+  }
+
   const id = generateSafeId('acc');
   const actorUid = getActorUid(uid);
   const ref = doc(db, 'businesses', uid, 'accounts', id);
@@ -909,10 +1053,11 @@ export async function createAccount(
     id,
     userId: actorUid,
     businessId: uid,
-    name: sanitizeStr(data.name, 120),
+    name: cleanName,
     category: data.category,
     subGroup: sanitizeStr(data.subGroup, 80),
     groupName: sanitizeStr(data.groupName, 80),
+    accountCode: sanitizeStr(data.accountCode, 20),
     openingBalance: round2(Math.max(0, Number(data.openingBalance) || 0)),
     openingType: data.openingType,
     phone: sanitizeStr(data.phone, 30),
@@ -921,6 +1066,7 @@ export async function createAccount(
     notes: sanitizeStr(data.notes, 300),
     isSystem: false,
     systemCode: '',
+    isActive: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -940,10 +1086,87 @@ export async function createAccount(
       createdAt: serverTimestamp(),
     });
     await batch.commit();
-    return payload as unknown as Account;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/accounts/${id}`);
   }
+
+  // Read back from the server so callers only show success once Firestore confirms the document.
+  return verifyAccountPersisted(uid, id);
+}
+
+async function verifyAccountPersisted(businessId: string, accountId: string): Promise<Account> {
+  let snap;
+  try {
+    snap = await getDocFromServer(doc(db, 'businesses', businessId, 'accounts', accountId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `businesses/${businessId}/accounts/${accountId}`);
+  }
+  if (!snap.exists()) {
+    throw new Error('The account could not be verified in the database after saving. Please check your connection and try again.');
+  }
+  const saved = snap.data() as Account;
+  if (saved.businessId && saved.businessId !== businessId) {
+    throw new Error('Saved account is linked to the wrong business. Please contact support.');
+  }
+  return saved;
+}
+
+/** Lists account ids referenced by any posting/master record — such accounts must never be hard-deleted. */
+async function isAccountReferenced(businessId: string, accountId: string): Promise<boolean> {
+  const checks: Array<[string, string]> = [
+    ['journalEntries', 'accountId'],
+    ['vouchers', 'partyAccountId'],
+    ['vouchers', 'primaryAccountId'],
+    ['vouchers', 'paymentAccountId'],
+    ['customers', 'accountId'],
+    ['suppliers', 'accountId'],
+    ['payments', 'paymentAccountId'],
+    ['expenses', 'expenseAccountId'],
+    ['expenses', 'paymentAccountId'],
+  ];
+  for (const [col, field] of checks) {
+    const snap = await getDocs(
+      query(
+        collection(db, 'businesses', businessId, col),
+        where('businessId', '==', businessId),
+        where(field, '==', accountId)
+      )
+    );
+    if (!snap.empty) return true;
+  }
+  // Legacy personal workspace documents may lack businessId — fall back to a userId-scoped check.
+  const actorUid = getActorUid(businessId);
+  if (businessId === actorUid) {
+    const legacy = await getDocs(
+      query(
+        collection(db, 'businesses', businessId, 'journalEntries'),
+        where('userId', '==', actorUid),
+        where('accountId', '==', accountId)
+      )
+    );
+    if (!legacy.empty) return true;
+  }
+  return false;
+}
+
+/** Safe alternative to deleting: hides the account from selectors and blocks new postings. */
+export async function setAccountActive(
+  businessId: string,
+  account: Account,
+  active: boolean
+): Promise<Account> {
+  if (!active && account.isSystem) {
+    throw new Error('System ledger accounts cannot be deactivated — the posting engine depends on them.');
+  }
+  try {
+    await updateDoc(doc(db, 'businesses', businessId, 'accounts', account.id), {
+      isActive: active,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/accounts/${account.id}`);
+  }
+  return verifyAccountPersisted(businessId, account.id);
 }
 
 export async function updateAccount(
@@ -952,10 +1175,24 @@ export async function updateAccount(
   data: Partial<Account>
 ): Promise<void> {
   const ref = doc(db, 'businesses', uid, 'accounts', accountId);
+  let current: Account;
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) throw new Error('Account no longer exists. Refresh and try again.');
+    current = snap.data() as Account;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Account no longer exists')) throw error;
+    handleFirestoreError(error, OperationType.GET, `businesses/${uid}/accounts/${accountId}`);
+  }
+  const cleanName = sanitizeStr(data.name, 120);
+  if (!cleanName) throw new Error('Account name is required.');
+  if (current.isSystem && data.category && data.category !== current.category) {
+    throw new Error(`"${current.name}" is a system ledger account; its category cannot be changed.`);
+  }
   try {
     const clean: Record<string, unknown> = {
-      name: sanitizeStr(data.name, 120),
-      category: data.category,
+      name: cleanName,
+      category: current.isSystem ? current.category : data.category || current.category,
       openingBalance: round2(Math.max(0, Number(data.openingBalance) || 0)),
       openingType: data.openingType || 'Dr',
       phone: sanitizeStr(data.phone, 30),
@@ -973,14 +1210,31 @@ export async function updateAccount(
     if (data.country !== undefined) clean.country = sanitizeStr(data.country, 80);
     if (data.creditLimit !== undefined) clean.creditLimit = round2(Math.max(0, Number(data.creditLimit) || 0));
     if (data.paymentTerms !== undefined) clean.paymentTerms = sanitizeStr(data.paymentTerms, 80);
+    if (data.accountCode !== undefined) clean.accountCode = sanitizeStr(data.accountCode, 20);
     await updateDoc(ref, clean);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/accounts/${accountId}`);
   }
+  await verifyAccountPersisted(uid, accountId);
 }
 
 export async function deleteAccount(uid: string, accountId: string): Promise<void> {
   const ref = doc(db, 'businesses', uid, 'accounts', accountId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    if ((snap.data() as Account).isSystem) {
+      throw new Error('System ledger accounts cannot be deleted.');
+    }
+    if (await isAccountReferenced(uid, accountId)) {
+      throw new Error(
+        'This account is used by existing transactions or records and cannot be deleted. Deactivate it instead to hide it from new entries.'
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && /cannot be deleted/.test(error.message)) throw error;
+    handleFirestoreError(error, OperationType.GET, `businesses/${uid}/accounts/${accountId}`);
+  }
   try {
     await deleteDoc(ref);
   } catch (error) {
@@ -1666,6 +1920,77 @@ export async function postVoucher(
   );
   const isCashTrade = isTradeDoc && !partyAccount;
 
+  // ---------------------------------------------------------------------------
+  // Pre-posting validation — nothing is written unless every reference is valid.
+  // ---------------------------------------------------------------------------
+  if (!isDraft) {
+    const knownIds = new Set(accounts.map((a) => a.id));
+    const checkRef = (acc: Account | null | undefined, role: string) => {
+      if (!acc) return;
+      if (!acc.id || !knownIds.has(acc.id)) {
+        throw new Error(`${role} "${acc.name || acc.id}" does not belong to this business. Refresh and select it again.`);
+      }
+      if (!isActiveAccount(acc)) {
+        throw new Error(`${role} "${acc.name}" is inactive. Reactivate it or choose another account.`);
+      }
+    };
+    checkRef(partyAccount, 'Party account');
+    checkRef(primaryAccount, voucherType === 'purchase' ? 'Purchase account' : 'Account');
+    checkRef(paymentAccount, 'Payment account');
+
+    if (isTradeDoc && partyAccount && partyAccount.category !== 'Customers' && partyAccount.category !== 'Suppliers') {
+      throw new Error(`"${partyAccount.name}" is not a customer or supplier account.`);
+    }
+
+    if (isTradeDoc) {
+      if (round2(grandTotal) <= 0) throw new Error('Grand total must be greater than zero.');
+      const lineItems = items || [];
+      if (lineItems.length === 0) throw new Error('Add at least one item or service.');
+      for (const it of lineItems) {
+        if (!(Number(it.quantity) > 0)) throw new Error(`Quantity for "${it.name || 'item'}" must be greater than zero.`);
+        if (Number(it.rate) < 0) throw new Error(`Rate for "${it.name || 'item'}" cannot be negative.`);
+      }
+      const isPurchaseSide = ['purchase', 'purchase_return', 'debit_note'].includes(voucherType);
+      if (isPurchaseSide && primaryAccount?.systemCode === 'INVENTORY_MAIN') {
+        const nonStock = lineItems.filter((it) => !it.productId);
+        if (nonStock.length > 0) {
+          throw new Error(
+            `Inventory can only be debited for stock products. "${nonStock[0].name}" is not a stock product — select a product or choose Purchase Account / an expense account.`
+          );
+        }
+      }
+    }
+
+    // Overpayment is not silently trimmed: the user must record the excess as an advance.
+    if (isTradeDoc && partyAccount && round2(paidAmount) > round2(grandTotal) + 0.005) {
+      const excess = round2(paidAmount - grandTotal);
+      throw new Error(
+        `Paid amount (${round2(paidAmount)}) is more than the ${voucherType === 'purchase' ? 'bill' : 'invoice'} total (${round2(
+          grandTotal
+        )}). Enter at most ${round2(grandTotal)} here and record the extra ${excess} as an advance payment to/from "${
+          partyAccount.name
+        }" so it stays in their ledger.`
+      );
+    }
+    if (round2(paidAmount) < 0) throw new Error('Paid amount cannot be negative.');
+
+    // Settlement account must be a real Cash/Bank ledger whenever money moves.
+    const moneyMoves = isCashTrade || (isTradeDoc && paidAmount > 0) || voucherType === 'receipt' || voucherType === 'payment';
+    if (moneyMoves && isTradeDoc) {
+      const settlement = paymentAccount || findSystemAccount(accounts, 'CASH_MAIN');
+      if (!settlement || !isCashOrBankAccount(settlement)) {
+        throw new Error('Select the Cash or Bank account used for this payment.');
+      }
+      const bankMethods: PaymentMethod[] = ['Bank', 'Bank Transfer', 'Cheque', 'Card', 'Online Payment'];
+      if (paymentMethod === 'Cash' && settlement.category === 'Bank Accounts') {
+        throw new Error(`Payment method is "Cash" but the selected account "${settlement.name}" is a bank account. Choose a cash account or change the method.`);
+      }
+      if (paymentMethod && bankMethods.includes(paymentMethod) && settlement.category === 'Cash-in-hand') {
+        throw new Error(`Payment method is "${paymentMethod}" but the selected account "${settlement.name}" is a cash account. Choose a bank account or change the method.`);
+      }
+    }
+  }
+
   const actualPaid = isCashTrade
     ? round2(grandTotal)
     : round2(Math.min(grandTotal, Math.max(0, paidAmount)));
@@ -1715,7 +2040,8 @@ export async function postVoucher(
         narration,
       });
 
-  const voucherId = existingDraftId || generateSafeId('vch');
+  const safeIdemKey = (idempotencyKey || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100);
+  const voucherId = existingDraftId || (safeIdemKey ? `vch_${safeIdemKey}` : generateSafeId('vch'));
   const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
 
   const sanitizedOtherChargesList = (otherChargesList || [])
@@ -1831,11 +2157,55 @@ export async function postVoucher(
     ['sales', 'purchase', 'sales_return', 'purchase_return'].includes(voucherType) ||
     ((voucherType === 'credit_note' || voucherType === 'debit_note') && Boolean(returnStock));
 
+  // Accounts the transaction will verify live (exist, active, same business) before posting.
+  const isSalesSideDoc = voucherType === 'sales' || voucherType === 'sales_return' || voucherType === 'credit_note';
+  const mayPostCogs = !isDraft && isSalesSideDoc && shouldMoveStock && (items || []).some((it) => Boolean(it.productId));
+  const accountIdsToVerify = new Set<string>(journalLines.map((l) => l.accountId));
+  if (mayPostCogs) {
+    const cogsAcc = findSystemAccount(accounts, 'COST_OF_GOODS_SOLD');
+    const invAcc = findSystemAccount(accounts, 'INVENTORY_MAIN');
+    if (cogsAcc) accountIdsToVerify.add(cogsAcc.id);
+    if (invAcc) accountIdsToVerify.add(invAcc.id);
+  }
+
+  let finalJournalLines: JournalLineInput[] = journalLines;
+  let alreadyPosted: Voucher | null = null;
+
   try {
     await runTransaction(db, async (tx) => {
+      finalJournalLines = journalLines;
+      alreadyPosted = null;
       // PHASE 1: ALL READS BEFORE WRITES
       const businessRef = doc(db, 'businesses', uid);
       const businessSnap = await tx.get(businessRef);
+
+      // Idempotency / duplicate-submit guard: the voucher id is deterministic for an idempotency
+      // key, so a retried or double-clicked save finds the first posting and writes nothing.
+      if (!existingDraftId) {
+        const priorSnap = await tx.get(voucherRef);
+        if (priorSnap.exists()) {
+          alreadyPosted = priorSnap.data() as Voucher;
+          return;
+        }
+      }
+
+      // Every ledger account referenced must exist in THIS business and be active right now.
+      if (!isDraft) {
+        const ids = Array.from(accountIdsToVerify);
+        const accSnaps = await Promise.all(ids.map((id) => tx.get(doc(db, 'businesses', uid, 'accounts', id))));
+        accSnaps.forEach((s, i) => {
+          if (!s.exists()) {
+            throw new Error(`Ledger account "${ids[i]}" no longer exists in this business. Refresh and try again.`);
+          }
+          const acc = s.data() as Account;
+          if (acc.businessId && acc.businessId !== uid) {
+            throw new Error(`Ledger account "${acc.name}" belongs to a different business.`);
+          }
+          if (!isActiveAccount(acc)) {
+            throw new Error(`Ledger account "${acc.name}" is inactive and cannot receive postings.`);
+          }
+        });
+      }
 
       let existingDraftSnapExists = false;
       if (existingDraftId) {
@@ -1883,16 +2253,39 @@ export async function postVoucher(
         }
       }
 
+      if (!isDraft && shouldMoveStock) {
+        const missingProduct = (items || []).find((it) => it.productId && !liveProductsMap.has(it.productId));
+        if (missingProduct) {
+          throw new Error(`Product "${missingProduct.name}" no longer exists. Remove it from the invoice and try again.`);
+        }
+      }
+
+      // Perpetual inventory: Cost of Goods Sold at live product cost, in the same atomic posting.
+      if (mayPostCogs) {
+        const cogsLines = buildCogsJournalLines({
+          voucherType,
+          items: items || [],
+          productsById: liveProductsMap,
+          accounts,
+          returnStock,
+        });
+        if (cogsLines.length > 0) {
+          finalJournalLines = assertBalancedLines([...journalLines, ...cogsLines]);
+        }
+      }
+
       // PHASE 2: ATOMIC WRITES
       if (existingDraftSnapExists) {
         const { userId: _omitCreatorUid, ...draftUpdates } = baseVoucherFields;
         tx.update(voucherRef, {
           ...draftUpdates,
+          journalLines: finalJournalLines.slice(0, 50),
           updatedAt: serverTimestamp(),
         });
       } else {
         tx.set(voucherRef, {
           ...baseVoucherFields,
+          journalLines: finalJournalLines.slice(0, 50),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -1991,7 +2384,7 @@ export async function postVoucher(
           });
         }
 
-        for (const jl of journalLines) {
+        for (const jl of finalJournalLines) {
           const jId = generateSafeId('jr');
           const isChequeLine =
             Boolean(chequeNumber || resolvedPaymentMethod === 'Cheque') &&
@@ -2149,11 +2542,20 @@ export async function postVoucher(
         createdAt: serverTimestamp(),
       });
     });
-
-    return baseVoucherFields as unknown as Voucher;
   } catch (error) {
+    // Business-rule errors thrown inside the transaction carry a readable message; keep it.
+    if (error instanceof Error && !/permission|PERMISSION_DENIED|unavailable|offline/i.test(error.message)) {
+      const code = (error as { code?: string }).code;
+      if (!code) throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${voucherId}`);
   }
+
+  const priorPosting = alreadyPosted as Voucher | null;
+  if (priorPosting) {
+    return priorPosting;
+  }
+  return { ...baseVoucherFields, journalLines: finalJournalLines.slice(0, 50) } as unknown as Voucher;
 }
 
 export async function updateVoucherWorkflowStatus(

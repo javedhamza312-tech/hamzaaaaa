@@ -1,0 +1,13 @@
+{
+  "name": "hisabpro-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security-rules tests against the local emulator. Kept separate so the app's dependencies are unaffected. Requires Java. Run: npm install && npm test",
+  "scripts": {
+    "test": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-hisabpro \"node accounts.rules.test.mjs && node vouchers.rules.test.mjs && node posting.rules.test.mjs && node coa-repair.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0"
+  }
+}
