@@ -61,6 +61,7 @@ import {
   isActiveAccount,
   isCashOrBankAccount,
   planChartOfAccountsRepair,
+  SYSTEM_ACCOUNT_DEFINITIONS,
 } from '../lib/chartOfAccounts';
 
 function getActorUid(fallback?: string): string {
@@ -281,6 +282,10 @@ export interface ChartOfAccountsReport {
   linked: string[];
   /** Legacy accounts that were stamped with their missing businessId. */
   backfilled: string[];
+  /** System accounts that existed at their canonical id but were not returned by tenant queries. */
+  hiddenFound: string[];
+  /** Planned for creation but the document already existed at commit time (left untouched). */
+  existedUnexpectedly: string[];
   conflicts: string[];
   missingAfterRepair: string[];
 }
@@ -304,6 +309,8 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
     created: [],
     linked: [],
     backfilled: [],
+    hiddenFound: [],
+    existedUnexpectedly: [],
     conflicts: [],
     missingAfterRepair: [],
   };
@@ -317,29 +324,53 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
     handleFirestoreError(error, OperationType.LIST, `businesses/${businessId}/accounts`);
   }
 
-  // Data repair: legacy account docs without `businessId` are invisible to the businessId-scoped
-  // listeners. Stamp them (only that field + updatedAt; ids, names and balances are untouched).
+  // System accounts can exist at their canonical ids yet be invisible to every tenant query
+  // (no/foreign businessId AND a userId other than the business/actor). Read them directly by id
+  // (single-document reads only need membership) so they are re-linked instead of skipped.
+  const knownIds = new Set(existing.map((a) => a.id));
+  for (const def of SYSTEM_ACCOUNT_DEFINITIONS) {
+    if (knownIds.has(def.id)) continue;
+    try {
+      const snap = await getDoc(doc(db, 'businesses', businessId, 'accounts', def.id));
+      if (snap.exists()) {
+        existing.push({ ...(snap.data() as Account), id: snap.id });
+        report.hiddenFound.push(def.code);
+      }
+    } catch (err) {
+      console.warn('[ChartOfAccounts] direct read failed for', def.id, err);
+    }
+  }
+
+  // Data repair: account docs without this business's `businessId` are invisible to the
+  // businessId-scoped listeners. Stamp them (only that field + updatedAt; ids, names and
+  // balances are untouched).
   const unstamped = existing.filter((a) => a.id && a.businessId !== businessId);
+  const failedStamps: string[] = [];
   for (let i = 0; i < unstamped.length; i += 20) {
     const chunk = unstamped.slice(i, i + 20);
-    try {
-      const batch = writeBatch(db);
-      chunk.forEach((a) =>
-        batch.update(doc(db, 'businesses', businessId, 'accounts', a.id), {
+    const results = await Promise.allSettled(
+      chunk.map((a) =>
+        updateDoc(doc(db, 'businesses', businessId, 'accounts', a.id), {
           businessId,
           updatedAt: serverTimestamp(),
         })
-      );
-      await batch.commit();
-      report.backfilled.push(...chunk.map((a) => a.name || a.id));
-    } catch (err) {
-      console.warn('[ChartOfAccounts] could not stamp businessId on legacy accounts', err);
-      report.conflicts.push(
-        `${chunk.length} older account(s) are missing their business link and could not be updated automatically (${chunk
-          .map((a) => `"${a.name}"`)
-          .join(', ')}).`
-      );
-    }
+      )
+    );
+    results.forEach((r, idx) => {
+      const a = chunk[idx];
+      if (r.status === 'fulfilled') {
+        report.backfilled.push(a.name || a.id);
+        a.businessId = businessId;
+      } else {
+        console.warn('[ChartOfAccounts] could not link account', a.id, r.reason);
+        failedStamps.push(`"${a.name || a.id}" (${a.id}${a.systemCode ? `, ${a.systemCode}` : ''})`);
+      }
+    });
+  }
+  if (failedStamps.length > 0) {
+    report.conflicts.push(
+      `These account documents exist but could not be linked to this business (they may have an outdated format or were created by another user): ${failedStamps.join(', ')}. Sign in as the business owner and press Repair again; if it persists, these documents need a manual fix in the Firebase console.`
+    );
   }
 
   const plan = planChartOfAccountsRepair(existing);
@@ -350,6 +381,10 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
 
   try {
     await runTransaction(db, async (tx) => {
+      // Transactions may retry — start each attempt with a clean report.
+      report.created = [];
+      report.linked = [];
+      report.existedUnexpectedly = [];
       const createRefs = plan.toCreate.map((def) => ({
         def,
         ref: doc(db, 'businesses', businessId, 'accounts', def.id),
@@ -363,7 +398,11 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
       const adoptSnaps = await Promise.all(adoptRefs.map((a) => tx.get(a.ref)));
 
       createRefs.forEach(({ def, ref }, i) => {
-        if (createSnaps[i].exists()) return; // created concurrently — keep it, never overwrite
+        if (createSnaps[i].exists()) {
+          // Already there (concurrent tab, or a doc we could not read earlier) — never overwrite.
+          report.existedUnexpectedly.push(def.code);
+          return;
+        }
         tx.set(ref, {
           id: def.id,
           userId: actorUid,
