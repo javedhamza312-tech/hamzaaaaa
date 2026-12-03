@@ -1,7 +1,17 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, db, googleAuthProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { USE_REDIRECT_SIGN_IN } from '../lib/authConfig';
+import {
+  authErrorMessage,
+  completePendingLink,
+  needsEmailVerification,
+  OAuthMethod,
+  PendingLink,
+  pendingLinkFromError,
+  startOAuthSignIn,
+} from '../lib/authCore';
 import {
   Account,
   AccountWithBalance,
@@ -70,6 +80,11 @@ interface BookContextValue {
   errorMsg: string | null;
   clearError: () => void;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
+  signingIn: boolean;
+  /** Signed in with an email that is not verified yet — no business data is opened. */
+  emailPending: boolean;
+  refreshVerification: () => Promise<boolean>;
   logout: () => Promise<void>;
   userProfile: UserProfile | null;
   memberships: UserBusinessMembership[];
@@ -126,6 +141,28 @@ interface BookContextValue {
 
 const BookContext = createContext<BookContextValue | null>(null);
 
+const PENDING_LINK_KEY = 'hisabpro_pending_provider_link';
+function savePendingLink(error: unknown): void {
+  const pending = pendingLinkFromError(error);
+  if (!pending) return;
+  try {
+    sessionStorage.setItem(PENDING_LINK_KEY, JSON.stringify(pending));
+  } catch {
+    // storage unavailable: the user can add the method later under More
+  }
+}
+/** Finishes linking a second provider after the user signed in the way they did before. */
+async function applyPendingLink(user: User): Promise<void> {
+  let pending: PendingLink | null = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(PENDING_LINK_KEY) || 'null');
+  } catch {
+    return;
+  }
+  if (!pending) return;
+  if (await completePendingLink(user, pending)) sessionStorage.removeItem(PENDING_LINK_KEY);
+}
+
 function activeBizStorageKey(uid: string): string {
   return `hisabpro_active_biz_${uid}`;
 }
@@ -136,6 +173,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [dataLoading, setDataLoading] = useState(false);
   const [readyForListeners, setReadyForListeners] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const signInInFlightRef = useRef(false);
+  const [emailPending, setEmailPending] = useState(false);
+  const [verificationTick, setVerificationTick] = useState(0);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<UserBusinessMembership[]>([]);
@@ -232,10 +273,16 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    // Completes a redirect sign-in and surfaces its errors.
+    getRedirectResult(auth).catch((err) => {
+      savePendingLink(err);
+      setErrorMsg(authErrorMessage(err));
+    });
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAuthLoading(false);
       if (!u) {
+        setEmailPending(false);
         setReadyForListeners(false);
         setUserProfile(null);
         setMemberships([]);
@@ -248,6 +295,13 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setDataLoading(true);
       try {
+        const pendingVerification = await needsEmailVerification(u);
+        setEmailPending(pendingVerification);
+        if (pendingVerification) {
+          setReadyForListeners(false);
+          return;
+        }
+        void applyPendingLink(u).catch((err) => setErrorMsg(authErrorMessage(err)));
         await initializeBusinessIfNeeded(u);
         let initialBiz = u.uid;
         try {
@@ -265,7 +319,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
     return () => unsub();
-  }, []);
+  }, [verificationTick]);
 
   // User profile, memberships index & invitations listeners
   useEffect(() => {
@@ -730,13 +784,32 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const lang = business?.language === 'ur' ? 'ur' : 'en';
   const t = TRANSLATIONS[lang];
 
-  const signInWithGoogle = async () => {
+  const signInWithOAuth = async (method: OAuthMethod) => {
+    if (signInInFlightRef.current) return; // ignore double taps
+    signInInFlightRef.current = true;
+    setSigningIn(true);
     setErrorMsg(null);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      await startOAuthSignIn(auth, method, USE_REDIRECT_SIGN_IN);
     } catch (err) {
-      setErrorMsg(getFriendlyErrorMessage(err, 'Google Sign-In failed. Please try again.'));
+      savePendingLink(err);
+      setErrorMsg(authErrorMessage(err));
+    } finally {
+      signInInFlightRef.current = false;
+      setSigningIn(false);
     }
+  };
+  const signInWithGoogle = () => signInWithOAuth('google.com');
+  const signInWithApple = () => signInWithOAuth('apple.com');
+
+  const refreshVerification = async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    if (!current.emailVerified) return false;
+    await current.getIdToken(true); // the security rules read email_verified from the token
+    setVerificationTick((n) => n + 1);
+    return true;
   };
 
   const logout = async () => {
@@ -756,6 +829,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errorMsg,
         clearError: () => setErrorMsg(null),
         signInWithGoogle,
+        signInWithApple,
+        signingIn,
+        emailPending,
+        refreshVerification,
         logout,
         userProfile,
         memberships,

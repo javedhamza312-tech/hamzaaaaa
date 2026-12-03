@@ -14,6 +14,7 @@ import {
   Stamp,
   Trash2,
 } from 'lucide-react';
+import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import {
@@ -1104,10 +1105,12 @@ export const MoreTab: React.FC = () => {
         </div>
       )}
 
+      <SignInMethodsPanel />
+
       {/* SIGN OUT */}
       <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between">
         <div className="text-xs text-slate-600">
-          Account: <span className="font-semibold text-slate-900">{user?.email}</span>
+          Account: <span className="font-semibold text-slate-900">{user?.email || user?.phoneNumber}</span>
         </div>
         <button
           onClick={logout}

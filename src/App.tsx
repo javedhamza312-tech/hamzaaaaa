@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
+import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { DashboardTab } from './components/DashboardTab';
 import { AccountsTab } from './components/AccountsTab';
 import { TransactionsTab } from './components/TransactionsTab';
@@ -29,6 +30,7 @@ const BookWorkspace: React.FC = () => {
   const {
     user,
     authLoading,
+    emailPending,
     dataLoading,
     errorMsg,
     clearError,
@@ -62,6 +64,10 @@ const BookWorkspace: React.FC = () => {
 
   if (!user) {
     return <AuthScreen />;
+  }
+
+  if (emailPending) {
+    return <VerifyEmailScreen />;
   }
 
   const isUrdu = business?.language === 'ur';

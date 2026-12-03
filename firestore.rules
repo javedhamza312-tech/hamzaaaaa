@@ -12,11 +12,14 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (request.auth.token.get('email_verified', false) == true
+        || request.auth.token.firebase.sign_in_provider == 'phone');
     }
 
+    // Invitations are matched by email, so a phone sign-in is not enough here.
     function hasVerifiedEmail() {
-      return isVerified()
+      return isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
         && ('email' in request.auth.token)
         && request.auth.token.email is string;
     }

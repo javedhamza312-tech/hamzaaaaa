@@ -10,7 +10,7 @@ const env = await initializeTestEnvironment({
   projectId: 'demo-posting-' + Math.random().toString(36).slice(2, 8),
   firestore: { rules: fs.readFileSync(rulesFile, 'utf8'), host: '127.0.0.1', port: 8089 },
 });
-const A = 'owner_a', M = 'cashier_a';
+const A = 'owner_a', M = 'cashier_a', PH = 'phone_cashier_a';
 const BIZ = 'biz_a';
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
@@ -21,6 +21,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   });
   await setDoc(doc(db, 'businesses', BIZ, 'members', M), {
     uid: M, userId: M, businessId: BIZ, role: 'Cashier', status: 'active',
+    permissions: { createInvoices: true, recordPayments: true, viewInventory: true },
+  });
+  await setDoc(doc(db, 'businesses', BIZ, 'members', PH), {
+    uid: PH, userId: PH, businessId: BIZ, role: 'Cashier', status: 'active',
     permissions: { createInvoices: true, recordPayments: true, viewInventory: true },
   });
   await setDoc(doc(db, 'businesses', BIZ, 'products', 'p1'), {
@@ -77,8 +81,12 @@ async function attempt(label, fn) {
   catch (e) { results.push(`DENIED ${label} ${/1000 expressions/.test(e.message) ? '[EXPRESSION LIMIT]' : '[' + String(e.message).replace(/\s+/g, ' ').slice(0, 140) + ']'}`); }
 }
 
-for (const [uid, who] of [[A, 'owner'], [M, 'cashier']]) {
-  const db = env.authenticatedContext(uid, { email: `${uid}@t.dev`, email_verified: true }).firestore();
+for (const [uid, who] of [[A, 'owner'], [M, 'cashier'], [PH, 'phone cashier']]) {
+  // Phone sign-in tokens carry no email; they take the longer branch of isVerified().
+  const claims = uid === PH
+    ? { phone_number: '+923001234567', firebase: { sign_in_provider: 'phone' } }
+    : { email: `${uid}@t.dev`, email_verified: true };
+  const db = env.authenticatedContext(uid, claims).firestore();
   // Each document on its own (voucher pre-created with rules disabled where a sibling needs it)
   const solo = `vsolo_${uid}`;
   const p = payloads(uid, solo, 'purchase');
@@ -117,4 +125,4 @@ if (results.some((r) => r.startsWith('DENIED'))) {
   console.error('FAIL: a valid posting write was DENIED by the rules');
   process.exit(1);
 }
-console.log('All posting writes accepted (owner + team member).');
+console.log('All posting writes accepted (owner, team member, phone-sign-in member).');

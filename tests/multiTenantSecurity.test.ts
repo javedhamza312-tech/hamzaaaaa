@@ -131,7 +131,11 @@ runTest('Custom Role permission overrides normalize safely', () => {
 // 2. Firestore Security Rules Hardening Checks
 runTest('Firestore rules enforce default-deny, email verification, and self-escalation guard', () => {
   assert.match(firestoreRules, /match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
-  assert.match(firestoreRules, /request\.auth\.token\.email_verified == true/);
+  // Writes need a verified email, or a phone sign-in (verified by OTP).
+  assert.match(firestoreRules, /sign_in_provider == 'phone'/);
+  assert.match(firestoreRules, /token\.get\('email_verified', false\) == true/);
+  // Invitations are matched by email, so they require a verified EMAIL (phone is not enough).
+  assert.match(firestoreRules, /function hasVerifiedEmail\(\) \{\s*return isSignedIn\(\)\s*&& request\.auth\.token\.get\('email_verified', false\) == true/);
   assert.match(firestoreRules, /request\.auth\.uid != memberUid/);
   assert.match(firestoreRules, /existing\(\)\.role != 'Owner'/);
   assert.match(firestoreRules, /incoming\(\)\.role != 'Owner'/);

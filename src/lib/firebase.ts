@@ -13,8 +13,12 @@ import {
 import { Functions, getFunctions } from 'firebase/functions';
 import { FirebaseStorage, getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { AUTH_DOMAIN_OVERRIDE, USE_REDIRECT_SIGN_IN } from './authConfig';
 
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(
+  // Only override on the matching host, so previews and localhost keep the default handler.
+  USE_REDIRECT_SIGN_IN ? { ...firebaseConfig, authDomain: AUTH_DOMAIN_OVERRIDE } : firebaseConfig
+);
 
 function createFirestore(): Firestore {
   if (typeof window !== 'undefined') {
