@@ -72,17 +72,17 @@ const REPORT_MENU: Array<{
   { key: 'cash_flow', title: '4. Cash Flow Statement', desc: 'Operating, Investing & Financing Cash Flows', icon: <Activity className="w-4 h-4" />, color: 'bg-teal-50 text-teal-700' },
   { key: 'expense_report', title: '5. Expense Analytics', desc: 'Breakdown by Category, Department & Month', icon: <PieChart className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
   { key: 'aging_report', title: '6. AR / AP Aging Report', desc: '0-30, 31-60, 61-90 & 90+ Days Overdue', icon: <Clock className="w-4 h-4" />, color: 'bg-red-50 text-red-700' },
-  { key: 'product_profitability', title: '7. Product Profitability', desc: 'Best sellers, revenue, COGS & margin %', icon: <BarChart3 className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
+  { key: 'product_profitability', title: '7. Product Profitability', desc: 'Best sellers, revenue, COGS & margin %', icon: <BarChart3 className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'party_analytics', title: '8. Top Customers & Suppliers', desc: 'Customer profitability, volume & payables', icon: <Users className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
-  { key: 'inventory_valuation', title: '9. Inventory Valuation (FIFO / Avg)', desc: 'Weighted Avg vs FIFO cost comparison', icon: <Layers className="w-4 h-4" />, color: 'bg-teal-50 text-[#2878C0]' },
+  { key: 'inventory_valuation', title: '9. Inventory Valuation (FIFO / Avg)', desc: 'Weighted Avg vs FIFO cost comparison', icon: <Layers className="w-4 h-4" />, color: 'bg-teal-50 text-[#087C46]' },
   { key: 'tax_report', title: '10. Tax Return Prep Summary', desc: 'Output Tax vs Input Tax & Exempt breakdown', icon: <Receipt className="w-4 h-4" />, color: 'bg-red-50 text-red-600' },
-  { key: 'sales_tax_register', title: 'Sales Tax Register', desc: 'Invoice-wise output & input tax with NTN (for your return)', icon: <Receipt className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
+  { key: 'sales_tax_register', title: 'Sales Tax Register', desc: 'Invoice-wise output & input tax with NTN (for your return)', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'trading_account', title: 'Trading Account', desc: 'Opening/Closing stock & Gross Profit', icon: <Boxes className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
-  { key: 'day_book', title: 'Day Book', desc: 'All daily vouchers & postings', icon: <Calendar className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
+  { key: 'day_book', title: 'Day Book', desc: 'All daily vouchers & postings', icon: <Calendar className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'cash_book', title: 'Cash Book', desc: 'Cash-in-hand receipts & payments', icon: <Wallet className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
   { key: 'bank_book', title: 'Bank Book', desc: 'Bank account deposits & withdrawals', icon: <Landmark className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
-  { key: 'account_ledger', title: 'Account Ledger', desc: 'Detailed running balance per account', icon: <BookOpen className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
-  { key: 'sales_report', title: 'Sales Register', desc: 'Sales invoices & returns summary', icon: <Receipt className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
+  { key: 'account_ledger', title: 'Account Ledger', desc: 'Detailed running balance per account', icon: <BookOpen className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'sales_report', title: 'Sales Register', desc: 'Sales invoices & returns summary', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'purchase_report', title: 'Purchase Register', desc: 'Purchase bills & supplier summary', icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
 ];
 
@@ -682,7 +682,7 @@ export const ReportsTab: React.FC = () => {
                   summaryLines: reportData.summary,
                 })
               }
-              className="px-3 py-1.5 bg-[#2878C0] text-white text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> {t.common.exportPdf}
             </button>
@@ -741,7 +741,7 @@ export const ReportsTab: React.FC = () => {
                   }}
                   className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer min-h-[30px] ${
                     active
-                      ? 'bg-[#2878C0] text-white border-[#2878C0]'
+                      ? 'bg-[#087C46] text-white border-[#087C46]'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
                   }`}
                 >
@@ -783,7 +783,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setAgingSide('receivable')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  agingSide === 'receivable' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  agingSide === 'receivable' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Receivable (AR)
@@ -792,7 +792,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setAgingSide('payable')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  agingSide === 'payable' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  agingSide === 'payable' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Payable (AP)
@@ -805,7 +805,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setPartySide('customers')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  partySide === 'customers' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  partySide === 'customers' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Top Customers
@@ -814,7 +814,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setPartySide('suppliers')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  partySide === 'suppliers' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  partySide === 'suppliers' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Top Suppliers
@@ -827,7 +827,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setExpenseGroupBy('category')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  expenseGroupBy === 'category' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  expenseGroupBy === 'category' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 By Category
@@ -836,7 +836,7 @@ export const ReportsTab: React.FC = () => {
                 type="button"
                 onClick={() => setExpenseGroupBy('department')}
                 className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  expenseGroupBy === 'department' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  expenseGroupBy === 'department' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 By Department
@@ -848,7 +848,7 @@ export const ReportsTab: React.FC = () => {
               type="checkbox"
               checked={comparePrev}
               onChange={(e) => setComparePrev(e.target.checked)}
-              className="accent-[#2878C0]"
+              className="accent-[#087C46]"
             />
             Compare Previous Period
           </label>
@@ -858,7 +858,7 @@ export const ReportsTab: React.FC = () => {
                 setDateFrom('');
                 setDateTo('');
               }}
-              className="text-[#2878C0] font-semibold hover:underline cursor-pointer"
+              className="text-[#087C46] font-semibold hover:underline cursor-pointer"
             >
               Clear Dates
             </button>
@@ -888,7 +888,7 @@ export const ReportsTab: React.FC = () => {
               <div className="text-slate-600">Period Change</div>
               <div
                 className={`text-sm font-bold font-mono-num mt-0.5 ${
-                  periodComparison.pct >= 0 ? 'text-[#2878C0]' : 'text-red-600'
+                  periodComparison.pct >= 0 ? 'text-[#087C46]' : 'text-red-600'
                 }`}
               >
                 {periodComparison.pct >= 0 ? `+${periodComparison.pct}%` : `${periodComparison.pct}%`}
@@ -974,7 +974,7 @@ export const ReportsTab: React.FC = () => {
                   onClick={() => setActiveReport(rm.key)}
                   className="bg-white rounded-sm shadow-sm border border-slate-200 border-l-[5px] border-l-[#8BC34A] px-2.5 py-2 text-left cursor-pointer hover:shadow min-w-0"
                 >
-                  <span className="block text-sm font-semibold text-[#2878C0]">{rm.title.replace(/^\d+\. /, '')}</span>
+                  <span className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
                   <span className="block text-[12px] leading-snug text-slate-700 mt-0.5">{rm.desc}</span>
                 </button>
               ))}

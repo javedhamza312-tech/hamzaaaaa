@@ -33,9 +33,9 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#EEF1F5] flex items-center justify-center p-4">
+        <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="bg-[#2878C0] text-white px-5 py-4 flex items-center gap-2.5">
+            <div className="bg-[#087C46] text-white px-5 py-4 flex items-center gap-2.5">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h1 className="font-bold text-base">Something went wrong</h1>
             </div>
@@ -44,7 +44,7 @@ export class ErrorBoundary extends React.Component<
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="w-full min-h-[44px] bg-[#3F8FD4] hover:bg-[#2878C0] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
+                className="w-full min-h-[44px] bg-[#00A86B] hover:bg-[#087C46] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Reload HISABPRO GLOBAL

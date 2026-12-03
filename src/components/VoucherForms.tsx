@@ -644,7 +644,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
       <div className="bg-white border border-slate-200 rounded-md w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden shadow-xl">
         {/* Green Book Keeper Form Header */}
-        <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-sm font-bold">
               {isExpenseMode
@@ -734,7 +734,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                 <div className="bg-emerald-50/60 border border-emerald-200 rounded p-3 space-y-2">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                     <div>
-                      <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                      <label className="block text-xs font-semibold text-[#087C46] mb-1">
                         Link Original {isSalesSide ? 'Sales Invoice' : 'Purchase Bill'} (Optional)
                       </label>
                       <select
@@ -755,7 +755,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                         type="checkbox"
                         checked={returnStock}
                         onChange={(e) => setReturnStock(e.target.checked)}
-                        className="accent-[#2878C0] w-4 h-4"
+                        className="accent-[#087C46] w-4 h-4"
                       />
                       {isSalesSide
                         ? 'Return Goods to Inventory Stock (+Stock)'
@@ -774,7 +774,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     <button
                       type="button"
                       onClick={() => setQuickPartyOpen((v) => !v)}
-                      className="text-[11px] font-semibold text-[#2878C0] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#087C46] hover:underline cursor-pointer"
                     >
                       + Quick Add {isSalesSide ? 'Customer' : 'Supplier'}
                     </button>
@@ -889,7 +889,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   <button
                     type="button"
                     onClick={handleQuickAddParty}
-                    className="px-3 py-1.5 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
+                    className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
                   >
                     Save Party
                   </button>
@@ -903,7 +903,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   <button
                     type="button"
                     onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                    className="text-xs font-semibold text-[#2878C0] flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Item/Service
                   </button>
@@ -1153,7 +1153,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   </div>
                   <div className="border-t border-slate-300 pt-2 flex justify-between text-sm font-bold text-slate-900">
                     <span>{t.common.grandTotal}</span>
-                    <span className="font-mono-num text-[#2878C0]">
+                    <span className="font-mono-num text-[#087C46]">
                       {formatCurrency(invoiceTotals.grandTotal, currency)}
                     </span>
                   </div>
@@ -1245,7 +1245,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                         <button
                           type="button"
                           onClick={() => setQuickPartyOpen((v) => !v)}
-                          className="text-[11px] font-semibold text-[#2878C0] hover:underline cursor-pointer"
+                          className="text-[11px] font-semibold text-[#087C46] hover:underline cursor-pointer"
                         >
                           + {isExpenseMode ? 'New Expense' : isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
                         </button>
@@ -1368,7 +1368,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleQuickAddParty()}
-                            className="px-2.5 py-1 bg-[#2878C0] text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap"
+                            className="px-2.5 py-1 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap"
                           >
                             Add
                           </button>
@@ -1448,7 +1448,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                         },
                       ])
                     }
-                    className="text-xs font-semibold text-[#2878C0] flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Line
                   </button>
@@ -1537,7 +1537,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   <span>
                     Total Cr: <span className="font-mono-num">{formatCurrency(journalTotals.cr, currency)}</span>
                   </span>
-                  <span className={journalTotals.balanced ? 'text-[#2878C0]' : 'text-red-600'}>
+                  <span className={journalTotals.balanced ? 'text-[#087C46]' : 'text-red-600'}>
                     {journalTotals.balanced ? 'Balanced' : 'Unbalanced'}
                   </span>
                 </div>
@@ -1610,7 +1610,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
             type="button"
             disabled={saving}
             onClick={() => submitVoucher('close')}
-            className="px-4 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
+            className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
           >
             {saving ? 'Saving...' : t.common.save}
           </button>

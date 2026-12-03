@@ -345,7 +345,7 @@ export const MoreTab: React.FC = () => {
         <button
           onClick={() => setSection('business')}
           className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-            section === 'business' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+            section === 'business' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
           <Building2 className="w-3.5 h-3.5" /> Business Settings
@@ -353,7 +353,7 @@ export const MoreTab: React.FC = () => {
         <button
           onClick={() => setSection('workspace')}
           className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-            section === 'workspace' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+            section === 'workspace' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" /> Multi-Business, Team &amp; Security
@@ -366,7 +366,7 @@ export const MoreTab: React.FC = () => {
         <button
           onClick={() => setSection('taxes')}
           className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-            section === 'taxes' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+            section === 'taxes' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
           <Percent className="w-3.5 h-3.5" /> GST &amp; Tax Rates ({taxRates.length})
@@ -374,7 +374,7 @@ export const MoreTab: React.FC = () => {
         <button
           onClick={() => setSection('numbering')}
           className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-            section === 'numbering' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+            section === 'numbering' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
           <Hash className="w-3.5 h-3.5" /> Invoice Numbering
@@ -383,7 +383,7 @@ export const MoreTab: React.FC = () => {
           <button
             onClick={() => setSection('audit')}
             className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              section === 'audit' ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+              section === 'audit' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
             <History className="w-3.5 h-3.5" /> Audit History
@@ -394,7 +394,7 @@ export const MoreTab: React.FC = () => {
       {section === 'workspace' && <BusinessSecurityPanel />}
 
       {savedNotice && (
-        <div className="bg-sky-50 border border-sky-200 text-[#2878C0] text-xs font-semibold px-4 py-2 rounded">
+        <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded">
           {savedNotice}
         </div>
       )}
@@ -654,7 +654,7 @@ export const MoreTab: React.FC = () => {
                       { currency: code, rateToBase: r, updatedDate: todayISO() },
                     ]);
                   }}
-                  className="px-2.5 py-1.5 bg-sky-50 border border-emerald-300 text-[#2878C0] rounded text-xs font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 bg-emerald-50 border border-emerald-300 text-[#087C46] rounded text-xs font-semibold cursor-pointer"
                 >
                   + Add FX Rate
                 </button>
@@ -704,7 +704,7 @@ export const MoreTab: React.FC = () => {
                   </div>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                  <label className="px-2.5 py-1.5 bg-sky-50 text-[#2878C0] border border-sky-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <ImagePlus className="w-3.5 h-3.5" /> Upload
                     <input
                       type="file"
@@ -758,7 +758,7 @@ export const MoreTab: React.FC = () => {
                   </div>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                  <label className="px-2.5 py-1.5 bg-sky-50 text-[#2878C0] border border-sky-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <Stamp className="w-3.5 h-3.5" /> Upload
                     <input
                       type="file"
@@ -814,7 +814,7 @@ export const MoreTab: React.FC = () => {
             <button
               type="submit"
               disabled={savingBiz}
-              className="px-4 py-2 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
             >
               {savingBiz ? 'Saving...' : 'Save Business Settings'}
             </button>
@@ -828,7 +828,7 @@ export const MoreTab: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Lock className="w-4 h-4 text-[#2878C0]" /> Financial Year Closing &amp; Period Lock
+                <Lock className="w-4 h-4 text-[#087C46]" /> Financial Year Closing &amp; Period Lock
               </h3>
               <p className="text-slate-500">
                 Closes Income &amp; Expense accounts into Retained Earnings / Owner Equity and locks entries on or before the closing date.
@@ -870,7 +870,7 @@ export const MoreTab: React.FC = () => {
               <div className="text-[10px] text-slate-500">Estimated Net Profit / (Loss)</div>
               <div
                 className={`font-mono-num font-bold ${
-                  estimatedClosingNetProfit >= 0 ? 'text-[#2878C0]' : 'text-red-600'
+                  estimatedClosingNetProfit >= 0 ? 'text-[#087C46]' : 'text-red-600'
                 }`}
               >
                 {formatCurrency(estimatedClosingNetProfit, currency)}
@@ -880,7 +880,7 @@ export const MoreTab: React.FC = () => {
               type="button"
               disabled={closingBusy}
               onClick={handleCloseFinancialYear}
-              className="px-3.5 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded font-bold cursor-pointer"
+              className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded font-bold cursor-pointer"
             >
               {closingBusy ? 'Closing...' : 'Close Year & Lock Period'}
             </button>
@@ -934,7 +934,7 @@ export const MoreTab: React.FC = () => {
             </select>
             <button
               type="submit"
-              className="sm:col-span-2 bg-[#2878C0] text-white text-xs font-semibold rounded px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
+              className="sm:col-span-2 bg-[#087C46] text-white text-xs font-semibold rounded px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Add
             </button>
@@ -953,7 +953,7 @@ export const MoreTab: React.FC = () => {
                     type="button"
                     disabled={taxBusy}
                     onClick={() => void handleInstallTaxPreset(preset.items, preset.region)}
-                    className="px-2.5 py-1.5 bg-white border border-emerald-300 text-[#2878C0] hover:bg-sky-50 rounded text-[11px] font-semibold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-white border border-emerald-300 text-[#087C46] hover:bg-emerald-50 rounded text-[11px] font-semibold cursor-pointer"
                   >
                     + {preset.region}
                   </button>
@@ -994,7 +994,7 @@ export const MoreTab: React.FC = () => {
                       }
                       className={`text-xs font-semibold px-2 py-1 rounded cursor-pointer ${
                         tr.isActive
-                          ? 'bg-sky-50 text-[#2878C0]'
+                          ? 'bg-emerald-50 text-[#087C46]'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
@@ -1029,7 +1029,7 @@ export const MoreTab: React.FC = () => {
                 type="checkbox"
                 checked={enableYearPrefix}
                 onChange={(e) => setEnableYearPrefix(e.target.checked)}
-                className="accent-[#2878C0]"
+                className="accent-[#087C46]"
               />
               Include Financial Year Tag (e.g. INV-2026-0001)
             </label>
@@ -1077,7 +1077,7 @@ export const MoreTab: React.FC = () => {
           <div className="flex justify-end">
             <button
               type="submit"
-              className="px-4 py-2 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
             >
               Save Numbering
             </button>

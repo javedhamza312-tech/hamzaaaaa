@@ -444,12 +444,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
     <div className="fixed inset-0 z-[70] bg-black/55 flex items-end sm:items-center justify-center sm:p-4 overflow-hidden">
       <div className="bg-white w-full sm:max-w-lg max-h-[92dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Grab handle on mobile */}
-        <div className="sm:hidden pt-2 pb-1 bg-[#3F8FD4] flex justify-center">
+        <div className="sm:hidden pt-2 pb-1 bg-[#00A86B] flex justify-center">
           <div className="w-10 h-1 rounded-full bg-white/40" />
         </div>
 
         {/* Green Book Keeper Header */}
-        <header className="bg-[#3F8FD4] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+        <header className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             {step !== 'choose' && (
               <button
@@ -477,7 +477,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       ? 'Confirm Contact Details'
                       : 'Add Customer Manually'}
               </h3>
-              <p className="text-[11px] text-sky-100 truncate">
+              <p className="text-[11px] text-emerald-100 truncate">
                 {step === 'contacts'
                   ? 'Select only the contacts you want to add'
                   : 'Saves directly to your business customer list'}
@@ -507,9 +507,9 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               <button
                 type="button"
                 onClick={resetManualForm}
-                className="w-full min-h-[72px] p-4 rounded-xl border border-slate-200 hover:border-[#3F8FD4] hover:bg-sky-50/40 text-left flex items-center gap-3.5 transition cursor-pointer"
+                className="w-full min-h-[72px] p-4 rounded-xl border border-slate-200 hover:border-[#00A86B] hover:bg-emerald-50/40 text-left flex items-center gap-3.5 transition cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-lg bg-sky-50 text-[#2878C0] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-lg bg-emerald-50 text-[#087C46] flex items-center justify-center shrink-0">
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -527,13 +527,13 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   setPickerNotice(null);
                   setStep('contacts');
                 }}
-                className="w-full min-h-[72px] p-4 rounded-xl border-2 border-[#3F8FD4]/40 bg-sky-50/40 hover:border-[#3F8FD4] hover:bg-sky-50 text-left flex items-center gap-3.5 transition cursor-pointer"
+                className="w-full min-h-[72px] p-4 rounded-xl border-2 border-[#00A86B]/40 bg-emerald-50/40 hover:border-[#00A86B] hover:bg-emerald-50 text-left flex items-center gap-3.5 transition cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-lg bg-[#3F8FD4] text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-lg bg-[#00A86B] text-white flex items-center justify-center shrink-0">
                   <BookUser className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold text-[#2878C0]">Import from Phone Contacts</div>
+                  <div className="text-sm font-bold text-[#087C46]">Import from Phone Contacts</div>
                   <div className="text-xs text-slate-600 mt-0.5">
                     Pick individual contacts safely — never uploads your full address book
                   </div>
@@ -541,7 +541,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               </button>
 
               <div className="flex items-start gap-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <ShieldCheck className="w-4 h-4 text-[#2878C0] shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>
                   Privacy first: HISABPRO requests contact permission only when you tap Import from
                   Phone Contacts, and saves only the contacts you confirm.
@@ -554,10 +554,10 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
           {step === 'contacts' && (
             <div className="space-y-3.5">
               {/* Primary Native/Browser Contact Picker Trigger */}
-              <div className="bg-sky-50/60 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-bold text-[#2878C0]">{capability.label}</div>
+                    <div className="text-xs font-bold text-[#087C46]">{capability.label}</div>
                     <p className="text-[11px] text-slate-600 mt-0.5">{capability.description}</p>
                   </div>
                 </div>
@@ -566,7 +566,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   type="button"
                   disabled={pickingLoading}
                   onClick={handleImportFromPhoneContacts}
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#3F8FD4] hover:bg-[#2878C0] text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#00A86B] hover:bg-[#087C46] text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60 cursor-pointer"
                 >
                   <BookUser className="w-4 h-4" />
                   {pickingLoading ? 'Opening Phone Contacts...' : 'Import from Phone Contacts'}
@@ -580,7 +580,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       ? 'bg-red-50 border-red-200 text-red-700'
                       : pickerNotice.type === 'warning'
                         ? 'bg-amber-50 border-amber-200 text-amber-800'
-                        : 'bg-sky-50 border-sky-200 text-[#2878C0]'
+                        : 'bg-emerald-50 border-emerald-200 text-[#087C46]'
                   }`}
                 >
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -599,7 +599,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         value={contactSearch}
                         onChange={(e) => setContactSearch(e.target.value)}
                         placeholder="Search picked contacts..."
-                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md outline-none focus:border-[#2878C0]"
+                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md outline-none focus:border-[#087C46]"
                       />
                     </div>
                     <span className="text-[11px] font-semibold text-slate-600 whitespace-nowrap">
@@ -623,14 +623,14 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         return (
                           <div
                             key={contact.tempId}
-                            className="p-3 bg-white hover:bg-sky-50/30 space-y-2"
+                            className="p-3 bg-white hover:bg-emerald-50/30 space-y-2"
                           >
                             <div className="flex items-start gap-2.5">
                               <button
                                 type="button"
                                 onClick={() => toggleContactSelection(contact.tempId)}
                                 aria-label={`Select ${contact.name}`}
-                                className="mt-0.5 text-[#3F8FD4] cursor-pointer shrink-0"
+                                className="mt-0.5 text-[#00A86B] cursor-pointer shrink-0"
                               >
                                 {isChecked ? (
                                   <CheckSquare className="w-5 h-5" />
@@ -675,7 +675,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onSelectExistingCustomer(dups[0].customer)}
-                                      className="font-bold text-[#2878C0] hover:underline shrink-0 cursor-pointer"
+                                      className="font-bold text-[#087C46] hover:underline shrink-0 cursor-pointer"
                                     >
                                       Open Existing
                                     </button>
@@ -686,7 +686,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                               <button
                                 type="button"
                                 onClick={() => populateFormFromContact(contact)}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-[#2878C0] border border-emerald-300 bg-sky-50 rounded-md hover:bg-sky-100 shrink-0 cursor-pointer"
+                                className="px-2.5 py-1.5 text-xs font-semibold text-[#087C46] border border-emerald-300 bg-emerald-50 rounded-md hover:bg-emerald-100 shrink-0 cursor-pointer"
                               >
                                 Edit &amp; Save
                               </button>
@@ -706,7 +706,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         type="button"
                         disabled={saving}
                         onClick={handleBatchImportSelected}
-                        className="px-3.5 py-2 text-xs font-bold bg-[#3F8FD4] hover:bg-[#2878C0] text-white rounded-lg disabled:opacity-50 shrink-0 cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-bold bg-[#00A86B] hover:bg-[#087C46] text-white rounded-lg disabled:opacity-50 shrink-0 cursor-pointer"
                       >
                         {saving
                           ? 'Importing...'
@@ -723,7 +723,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => setPasteBoxOpen((v) => !v)}
-                    className="text-xs font-bold text-[#2878C0] flex items-center gap-1.5 cursor-pointer"
+                    className="text-xs font-bold text-[#087C46] flex items-center gap-1.5 cursor-pointer"
                   >
                     <ClipboardPaste className="w-4 h-4" />
                     {pasteBoxOpen
@@ -743,7 +743,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     onClick={() => vcfInputRef.current?.click()}
                     className="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
                   >
-                    <FileUp className="w-3.5 h-3.5 text-[#2878C0]" />
+                    <FileUp className="w-3.5 h-3.5 text-[#087C46]" />
                     Import .vcf
                   </button>
                 </div>
@@ -757,13 +757,13 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       placeholder={
                         'Paste contact name, phone, email, or address (or vCard text), e.g.\nBilal Traders\n+92 300 1234567\nbilal@example.com'
                       }
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-[#2878C0]"
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-[#087C46]"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={resetManualForm}
-                        className="text-xs font-semibold text-slate-600 hover:text-[#2878C0] underline cursor-pointer"
+                        className="text-xs font-semibold text-slate-600 hover:text-[#087C46] underline cursor-pointer"
                       >
                         Switch to Add Manually
                       </button>
@@ -771,7 +771,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         type="button"
                         disabled={!pastedText.trim()}
                         onClick={handleParsePastedContacts}
-                        className="px-3 py-1.5 text-xs font-bold bg-[#2878C0] text-white rounded-md disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-bold bg-[#087C46] text-white rounded-md disabled:opacity-50 cursor-pointer"
                       >
                         Extract Contact
                       </button>
@@ -786,7 +786,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
           {(step === 'manual' || step === 'review_contact') && (
             <form id="hisabpro-add-customer-form" onSubmit={handleSaveSingleCustomer} className="space-y-3">
               {source === 'phone_contact' && (
-                <div className="bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#2878C0]">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#087C46]">
                   <span className="font-medium">
                     Pre-filled from Phone Contact — review and edit details before saving.
                   </span>
@@ -835,7 +835,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectExistingCustomer(customer)}
-                          className="px-3 py-1.5 text-xs font-bold bg-[#3F8FD4] text-white rounded-lg hover:bg-[#2878C0] flex items-center gap-1 shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold bg-[#00A86B] text-white rounded-lg hover:bg-[#087C46] flex items-center gap-1 shrink-0 cursor-pointer"
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           Open Existing
@@ -857,7 +857,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Customer Name *
                   </label>
                   <input
@@ -866,12 +866,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Full name or contact person"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Mobile Number *
                   </label>
                   <input
@@ -884,13 +884,13 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="+92 300 1234567"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-[#2878C0]">WhatsApp Number</label>
+                    <label className="text-xs font-semibold text-[#087C46]">WhatsApp Number</label>
                     <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer">
                       <input
                         type="checkbox"
@@ -910,12 +910,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="WhatsApp number"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0] disabled:bg-slate-50 disabled:text-slate-500"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46] disabled:bg-slate-50 disabled:text-slate-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">Email</label>
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">Email</label>
                   <input
                     type="email"
                     inputMode="email"
@@ -925,12 +925,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="customer@company.com"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Business Name
                   </label>
                   <input
@@ -938,45 +938,45 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     placeholder="Company / Shop name"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">Address</label>
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">Address</label>
                   <input
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Street / Shop / Office address"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">City</label>
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">City</label>
                   <input
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="e.g. Lahore / Dubai"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">Country</label>
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">Country</label>
                   <input
                     type="text"
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
                     placeholder="Country"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Tax Registration No.
                   </label>
                   <input
@@ -984,18 +984,18 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={taxNumber}
                     onChange={(e) => setTaxNumber(e.target.value)}
                     placeholder="NTN / VAT / TRN / GST"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Payment Terms
                   </label>
                   <select
                     value={paymentTerms}
                     onChange={(e) => setPaymentTerms(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:border-[#087C46]"
                   >
                     {PAYMENT_TERMS_OPTIONS.map((term) => (
                       <option key={term} value={term}>
@@ -1006,7 +1006,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Opening Balance ({currency})
                   </label>
                   <NumericInput
@@ -1014,12 +1014,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={openingBalance}
                     onValueChange={(raw) => setOpeningBalance(raw)}
                     placeholder="0"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Credit Limit ({currency})
                   </label>
                   <NumericInput
@@ -1027,12 +1027,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={creditLimit}
                     onValueChange={(raw) => setCreditLimit(raw)}
                     placeholder="0"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#087C46]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">
                     Customer Group / Category
                   </label>
                   <input
@@ -1041,7 +1041,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={groupName}
                     onChange={(e) => setGroupName(e.target.value)}
                     placeholder="e.g., Retail, Wholesale, VIP, Corporate"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                   <datalist id="hisabpro-customer-groups">
                     <option value="Retail" />
@@ -1053,13 +1053,13 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">Notes</label>
+                  <label className="block text-xs font-semibold text-[#087C46] mb-1">Notes</label>
                   <textarea
                     rows={2}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Internal customer notes..."
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#087C46]"
                   />
                 </div>
               </div>
@@ -1082,7 +1082,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               <button
                 type="button"
                 onClick={resetManualForm}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#3F8FD4] text-[#2878C0] bg-white text-xs font-bold hover:bg-sky-50 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#00A86B] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
               >
                 Add Manually
               </button>
@@ -1092,7 +1092,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   setSource('phone_contact');
                   setStep('contacts');
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#3F8FD4] text-white text-xs font-bold hover:bg-[#2878C0] cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#00A86B] text-white text-xs font-bold hover:bg-[#087C46] cursor-pointer"
               >
                 Import from Contacts
               </button>
@@ -1103,7 +1103,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
             <button
               type="button"
               onClick={resetManualForm}
-              className="min-h-[44px] px-4 py-2 rounded-lg border border-[#3F8FD4] text-[#2878C0] bg-white text-xs font-bold hover:bg-sky-50 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-lg border border-[#00A86B] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
             >
               Add Manually Instead
             </button>
@@ -1114,7 +1114,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               type="submit"
               form="hisabpro-add-customer-form"
               disabled={saving}
-              className="min-h-[44px] px-5 py-2 rounded-lg bg-[#3F8FD4] hover:bg-[#2878C0] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="min-h-[44px] px-5 py-2 rounded-lg bg-[#00A86B] hover:bg-[#087C46] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               {saving ? 'Saving...' : 'Save & Select Customer'}

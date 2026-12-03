@@ -62,7 +62,7 @@ const BookWorkspace: React.FC = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#EEF1F5] flex items-center justify-center text-sm text-[#17251D]">
+      <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
         Loading HISABPRO GLOBAL...
       </div>
     );
@@ -118,9 +118,9 @@ const BookWorkspace: React.FC = () => {
   const activeRoleLabel = currentMember?.customRoleName || currentMember?.role || 'Owner';
 
   return (
-    <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#EEF1F5] text-[#17251D] flex flex-col">
+    <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
-      <header className="sticky top-0 z-30 h-14 lg:h-12 bg-[#2878C0] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-sm no-print">
+      <header className="sticky top-0 z-30 h-14 lg:h-12 bg-[#087C46] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-sm no-print">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setActiveTab('more')}
@@ -129,7 +129,7 @@ const BookWorkspace: React.FC = () => {
           >
             <Menu className="w-6 h-6" />
           </button>
-          <BookOpen className="hidden lg:block w-5 h-5 shrink-0 text-sky-100" />
+          <BookOpen className="hidden lg:block w-5 h-5 shrink-0 text-emerald-100" />
           {memberships.length > 1 ? (
             <select
               aria-label="Switch Active Business"
@@ -148,12 +148,12 @@ const BookWorkspace: React.FC = () => {
               {business?.businessName || t.appName}
             </span>
           )}
-          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-semibold text-sky-50 shrink-0">
+          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-semibold text-emerald-50 shrink-0">
             {activeRoleLabel}
           </span>
         </div>
 
-        <div className="hidden md:flex items-center gap-2 text-xs text-sky-100 font-medium whitespace-nowrap">
+        <div className="hidden md:flex items-center gap-2 text-xs text-emerald-100 font-medium whitespace-nowrap">
           <span>{activeTitle}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono-num">{business?.currency || 'PKR'}</span>
@@ -190,7 +190,7 @@ const BookWorkspace: React.FC = () => {
           {can('createInvoices') && (
             <button
               onClick={() => openVoucherModal('sales')}
-              className="min-h-[34px] px-3 py-1 bg-white text-[#2878C0] hover:bg-sky-50 rounded text-xs font-bold hidden sm:flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+              className="min-h-[34px] px-3 py-1 bg-white text-[#087C46] hover:bg-emerald-50 rounded text-xs font-bold hidden sm:flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t.vouchers.sales.split(' ')[0]}</span>
@@ -212,8 +212,8 @@ const BookWorkspace: React.FC = () => {
                   onClick={() => setActiveTab(item.key)}
                   className={`w-full min-h-[42px] px-3 py-2 rounded text-left text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#2878C0] text-white shadow-xs'
-                      : 'text-[#17251D] hover:bg-[#EEF1F5]'
+                      ? 'bg-[#087C46] text-white shadow-xs'
+                      : 'text-[#17251D] hover:bg-[#F5F8F6]'
                   }`}
                 >
                   {item.icon}
@@ -226,14 +226,14 @@ const BookWorkspace: React.FC = () => {
           {business && (
             <button
               onClick={() => setActiveTab('more')}
-              className="mt-4 p-2.5 rounded border border-slate-200 bg-[#EEF1F5] hover:bg-sky-50/60 text-left transition-colors cursor-pointer"
+              className="mt-4 p-2.5 rounded border border-slate-200 bg-[#F5F8F6] hover:bg-emerald-50/60 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2 text-xs font-bold text-[#17251D] truncate">
-                <Building2 className="w-3.5 h-3.5 text-[#2878C0] shrink-0" />
+                <Building2 className="w-3.5 h-3.5 text-[#087C46] shrink-0" />
                 <span className="truncate">{business.businessName}</span>
               </div>
               <div className="text-[11px] text-slate-600 mt-1 flex items-center gap-1.5">
-                <span className="font-mono-num font-semibold text-[#2878C0]">{business.currency}</span>
+                <span className="font-mono-num font-semibold text-[#087C46]">{business.currency}</span>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">{activeRoleLabel}</span>
               </div>
@@ -309,7 +309,7 @@ const BookWorkspace: React.FC = () => {
             onClick={item.onClick}
             aria-current={item.active ? 'page' : undefined}
             className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 cursor-pointer ${
-              item.active ? 'text-[#2878C0] font-bold' : 'text-slate-500'
+              item.active ? 'text-[#087C46] font-bold' : 'text-slate-500'
             }`}
           >
             {item.icon}

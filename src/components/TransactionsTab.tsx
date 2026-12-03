@@ -498,7 +498,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const statusBadgeClass = (st: string) => {
     if (st === 'paid' || st === 'delivered' || st === 'accepted') {
-      return 'bg-sky-100 text-[#2878C0]';
+      return 'bg-emerald-100 text-[#087C46]';
     }
     if (st === 'partial' || st === 'partial_delivered' || st === 'sent') {
       return 'bg-blue-100 text-blue-700';
@@ -533,8 +533,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             onClick={() => setSubTab(id)}
             className={`px-3 py-2 rounded text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
               subTab === id
-                ? 'bg-[#2878C0] text-white'
-                : 'text-slate-700 hover:bg-[#EEF1F5]'
+                ? 'bg-[#087C46] text-white'
+                : 'text-slate-700 hover:bg-[#F5F8F6]'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
@@ -556,7 +556,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         <div
           className={`px-3.5 py-2.5 rounded border text-xs flex items-center justify-between ${
             feedback.type === 'ok'
-              ? 'bg-sky-50 border-sky-200 text-[#2878C0]'
+              ? 'bg-emerald-50 border-emerald-200 text-[#087C46]'
               : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
@@ -578,7 +578,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               key={vt}
               type="button"
               onClick={() => openVoucherModal(vt)}
-              className="px-2.5 py-1.5 bg-sky-50/70 hover:bg-[#2878C0] text-[#2878C0] hover:text-white border border-sky-200 rounded text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="px-2.5 py-1.5 bg-emerald-50/70 hover:bg-[#087C46] text-[#087C46] hover:text-white border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3 shrink-0" />
               <span>{t.vouchers[vt].replace(' Voucher', '')}</span>
@@ -589,7 +589,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               key={ct}
               type="button"
               onClick={() => openCommercialModal(ct)}
-              className="px-2.5 py-1.5 bg-slate-50 hover:bg-[#2878C0] text-slate-700 hover:text-white border border-slate-300 rounded text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="px-2.5 py-1.5 bg-slate-50 hover:bg-[#087C46] text-slate-700 hover:text-white border border-slate-300 rounded text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3 shrink-0" />
               <span>{COMMERCIAL_LABELS[ct]}</span>
@@ -605,8 +605,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
             {[
               { label: 'Total Invoices', value: String(kpi.totalInvoices), color: 'text-slate-900', filter: 'all' },
-              { label: 'Total Sales', value: formatCurrency(kpi.totalSalesAmt, currency), color: 'text-[#2878C0]', filter: 'all' },
-              { label: 'Paid', value: String(kpi.paidCount), color: 'text-[#2878C0]', filter: 'paid' },
+              { label: 'Total Sales', value: formatCurrency(kpi.totalSalesAmt, currency), color: 'text-[#087C46]', filter: 'all' },
+              { label: 'Paid', value: String(kpi.paidCount), color: 'text-[#087C46]', filter: 'paid' },
               { label: 'Unpaid', value: String(kpi.unpaidCount), color: 'text-orange-600', filter: 'unpaid' },
               { label: 'Partial Paid', value: String(kpi.partialCount), color: 'text-blue-600', filter: 'partial' },
               { label: 'Overdue', value: String(kpi.overdueCount), color: 'text-red-600', filter: 'overdue' },
@@ -617,7 +617,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 key={card.label}
                 type="button"
                 onClick={() => setStatusFilter(card.filter)}
-                className="bg-white border border-slate-200 hover:border-[#2878C0] rounded-md p-2.5 text-left transition-colors cursor-pointer"
+                className="bg-white border border-slate-200 hover:border-[#087C46] rounded-md p-2.5 text-left transition-colors cursor-pointer"
               >
                 <div className="text-[10px] font-bold uppercase text-slate-500 truncate">
                   {card.label}
@@ -638,7 +638,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 onClick={() => setStatusFilter(st.key)}
                 className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                   statusFilter === st.key
-                    ? 'bg-[#2878C0] text-white'
+                    ? 'bg-[#087C46] text-white'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
                 }`}
               >
@@ -709,7 +709,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               onClick={handleExportRegisterExcel}
               className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#2878C0]" /> Excel
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#087C46]" /> Excel
             </button>
             <button
               type="button"
@@ -756,7 +756,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                             <button
                               type="button"
                               onClick={() => setSelectedVoucher(v)}
-                              className="font-mono-num font-bold text-[#2878C0] hover:underline cursor-pointer text-left"
+                              className="font-mono-num font-bold text-[#087C46] hover:underline cursor-pointer text-left"
                             >
                               #{v.voucherNumber}
                             </button>
@@ -774,7 +774,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           <td className="px-3 py-2.5 text-right font-mono-num font-bold text-slate-900">
                             {formatCurrency(v.grandTotal, currency)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono-num text-[#2878C0]">
+                          <td className="px-3 py-2.5 text-right font-mono-num text-[#087C46]">
                             {isTradeInvoice ? formatNumber(v.paidAmount) : '-'}
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-orange-700">
@@ -814,7 +814,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                     disabled={busyId === v.id}
                                     onClick={() => handleApproveAndIssueDraft(v)}
                                     title="Approve & Issue to Ledger"
-                                    className="p-1 border border-emerald-300 rounded text-[#2878C0] hover:bg-sky-50 cursor-pointer"
+                                    className="p-1 border border-emerald-300 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                   </button>
@@ -837,7 +837,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                 type="button"
                                 onClick={() => setPreviewVoucher(v)}
                                 title="Preview / WhatsApp / Email"
-                                className="p-1 border border-sky-200 rounded text-[#2878C0] hover:bg-sky-50 cursor-pointer"
+                                className="p-1 border border-emerald-200 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                               </button>
@@ -940,7 +940,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   <tbody className="divide-y divide-slate-100">
                     {filteredCommercialDocs.map((cdoc) => (
                       <tr key={cdoc.id} className="hover:bg-slate-50">
-                        <td className="px-3 py-2.5 font-mono-num font-bold text-[#2878C0]">
+                        <td className="px-3 py-2.5 font-mono-num font-bold text-[#087C46]">
                           #{cdoc.docNumber}
                           {cdoc.convertedVoucherNumber && (
                             <div className="text-[10px] text-slate-500">
@@ -1004,7 +1004,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                     ? handleConvertPOToPurchase(cdoc)
                                     : handleConvertCommercialToSales(cdoc)
                                 }
-                                className="px-2 py-1 bg-[#2878C0] text-white rounded text-[11px] font-semibold cursor-pointer"
+                                className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold cursor-pointer"
                               >
                                 {cdoc.docType === 'purchase_order' ? '→ Purchase Bill' : '→ Sales Inv'}
                               </button>
@@ -1063,7 +1063,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {selectedVoucher && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold">
                   {t.vouchers[selectedVoucher.voucherType]} #{selectedVoucher.voucherNumber}
@@ -1096,7 +1096,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 </div>
                 <div className="text-right">
                   <span className="text-slate-500">Total Amount:</span>
-                  <div className="font-bold text-sm font-mono-num text-[#2878C0]">
+                  <div className="font-bold text-sm font-mono-num text-[#087C46]">
                     {formatCurrency(selectedVoucher.grandTotal, selectedVoucher.currencyCode || currency)}
                   </div>
                   {selectedVoucher.currencyCode &&
@@ -1124,7 +1124,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     </span>
                   )}
                   {selectedVoucher.chequeStatus && (
-                    <span className="uppercase font-bold text-[#2878C0]">
+                    <span className="uppercase font-bold text-[#087C46]">
                       Status: {selectedVoucher.chequeStatus}
                     </span>
                   )}
@@ -1138,7 +1138,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     type="button"
                     disabled={busyId === selectedVoucher.id}
                     onClick={() => handleApproveAndIssueDraft(selectedVoucher)}
-                    className="px-2.5 py-1 bg-[#2878C0] text-white rounded font-bold cursor-pointer"
+                    className="px-2.5 py-1 bg-[#087C46] text-white rounded font-bold cursor-pointer"
                   >
                     Approve &amp; Issue
                   </button>
@@ -1309,7 +1309,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     setSelectedVoucher(null);
                     setPreviewVoucher(target);
                   }}
-                  className="px-2.5 py-1.5 border border-[#3F8FD4] text-[#3F8FD4] bg-sky-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 border border-[#00A86B] text-[#00A86B] bg-emerald-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" /> Preview / Share
                 </button>
@@ -1342,7 +1342,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     exportInvoicePDF(selectedVoucher, business, relPmts, tpl);
                     window.print();
                   }}
-                  className="px-2.5 py-1.5 bg-[#2878C0] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </button>

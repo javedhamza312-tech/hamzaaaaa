@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --hp-primary: #2878C0;
-  --hp-primary-dark: #1F66A8;
-  --hp-secondary: #3F8FD4;
-  --hp-bg: #EEF1F5;
+  --hp-primary: #087C46;
+  --hp-primary-dark: #066237;
+  --hp-secondary: #00A86B;
+  --hp-bg: #F5F8F6;
   --hp-card: #FFFFFF;
   --hp-text: #17251D;
 }

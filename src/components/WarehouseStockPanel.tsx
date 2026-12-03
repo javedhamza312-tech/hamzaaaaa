@@ -81,7 +81,7 @@ export const WarehouseStockPanel: React.FC<{ onTransfer: (product: Product) => v
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="min-h-[40px] px-3 bg-[#2878C0] text-white text-xs font-semibold rounded flex items-center gap-1 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Add Warehouse
             </button>
@@ -136,7 +136,7 @@ export const WarehouseStockPanel: React.FC<{ onTransfer: (product: Product) => v
                     <button
                       type="button"
                       onClick={() => onTransfer(product)}
-                      className="min-h-[36px] px-2.5 border border-[#2878C0] text-[#2878C0] rounded font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[36px] px-2.5 border border-[#087C46] text-[#087C46] rounded font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <ArrowLeftRight className="w-3.5 h-3.5" /> Transfer
                     </button>
