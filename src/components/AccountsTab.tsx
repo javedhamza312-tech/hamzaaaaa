@@ -125,6 +125,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  // Accounts being deleted right now: taken off the screen at once, before the server answers.
+  const [removing, setRemoving] = useState<string[]>([]);
 
   const currency = business?.currency || 'PKR';
 
@@ -272,6 +274,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return accountsWithBalances.filter((a) => {
+      if (removing.includes(a.id)) return false;
       if ((a.isActive === false) !== showDeleted) return false;
       if (selectedCategory !== 'All' && a.category !== selectedCategory) return false;
       if (groupFilter !== 'All' && (a.groupName || '').trim() !== groupFilter) return false;
@@ -285,7 +288,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       }
       return true;
     });
-  }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted]);
+  }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted, removing]);
 
   const selectedAccount = useMemo(
     () => accountsWithBalances.find((a) => a.id === selectedAccountId) || null,
@@ -469,6 +472,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     }
     if (!(await confirmDelete(`Are you sure you want to delete "${acc.name}"?`))) return;
     setBannerNotice(null);
+    setRemoving((ids) => [...ids, acc.id]);
+    setSelectedAccountId(null);
     try {
       // An account with entries cannot be erased without breaking the books, so it is only
       // taken off the lists. An unused one is removed completely.
@@ -485,9 +490,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         await setAccountActive(activeBusinessId, acc, false);
         setBannerNotice(`"${acc.name}" deleted. Its old entries stay in reports.`);
       }
-      if (selectedAccountId === acc.id) setSelectedAccountId(null);
     } catch (err) {
       refuse(getFriendlyErrorMessage(err, 'Failed to delete account.'));
+    } finally {
+      setRemoving((ids) => ids.filter((id) => id !== acc.id));
     }
   };
 
