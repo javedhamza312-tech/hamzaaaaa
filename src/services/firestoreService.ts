@@ -1211,6 +1211,13 @@ async function isAccountReferenced(businessId: string, accountId: string): Promi
     ['payments', 'paymentAccountId'],
     ['expenses', 'expenseAccountId'],
     ['expenses', 'paymentAccountId'],
+    ['proformaInvoices', 'partyAccountId'],
+    ['quotations', 'partyAccountId'],
+    ['estimates', 'partyAccountId'],
+    ['deliveryChallans', 'partyAccountId'],
+    ['salesOrders', 'partyAccountId'],
+    ['purchaseOrders', 'partyAccountId'],
+    ['recurringInvoices', 'partyAccountId'],
   ];
   for (const [col, field] of checks) {
     const snap = await getDocs(
@@ -1220,7 +1227,9 @@ async function isAccountReferenced(businessId: string, accountId: string): Promi
         where(field, '==', accountId)
       )
     );
-    if (!snap.empty) return true;
+    // A customer / supplier profile created together with this account is part of it, not a use of it.
+    const ownProfile = col === 'customers' || col === 'suppliers';
+    if (snap.docs.some((d) => !ownProfile || d.id !== accountId)) return true;
   }
   // Legacy personal workspace documents may lack businessId — fall back to a userId-scoped check.
   const actorUid = getActorUid(businessId);
@@ -1324,7 +1333,19 @@ export async function deleteAccount(uid: string, accountId: string): Promise<voi
     handleFirestoreError(error, OperationType.GET, `businesses/${uid}/accounts/${accountId}`);
   }
   try {
-    await deleteDoc(ref);
+    const batch = writeBatch(db);
+    for (const col of ['customers', 'suppliers']) {
+      const profile = await getDocs(
+        query(
+          collection(db, 'businesses', uid, col),
+          where('businessId', '==', uid),
+          where('accountId', '==', accountId)
+        )
+      );
+      profile.docs.forEach((d) => batch.delete(d.ref));
+    }
+    batch.delete(ref);
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/accounts/${accountId}`);
   }
@@ -2973,11 +2994,13 @@ export async function deleteVoucherAndReverse(
     smDocs.forEach((d) => {
       const mv = d.data() as StockMovement;
       if (mv.voucherId !== voucher.id) return;
+      batch.delete(d.ref);
+      // Cancelling already put the stock back; reversing again would count it twice.
+      if (voucher.status === 'cancelled') return;
       let rev = 0;
       if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') rev = Math.abs(mv.quantity);
       else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') rev = -Math.abs(mv.quantity);
       reverseDeltas.set(mv.productId, round2((reverseDeltas.get(mv.productId) || 0) + rev));
-      batch.delete(d.ref);
     });
 
     for (const [prodId, rev] of reverseDeltas.entries()) {

@@ -327,10 +327,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       );
       setFeedback({
         type: 'ok',
-        msg: `Cancelled & reversed #${cancelTarget.voucherNumber}.`,
+        msg: `Cancelled & reversed #${cancelTarget.voucherNumber}. To remove it permanently, press Delete.`,
       });
+      // Keep it open as cancelled so the Delete button is there.
+      setSelectedVoucher({ ...cancelTarget, status: 'cancelled', workflowStatus: 'cancelled', remainingAmount: 0 });
       setCancelTarget(null);
-      setSelectedVoucher(null);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -347,12 +348,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       setFeedback({ type: 'err', msg: 'You do not have permission to delete invoices.' });
       return;
     }
+    if (!window.confirm(`Delete #${v.voucherNumber} permanently?`)) return;
     setBusyId(v.id);
     setFeedback(null);
     try {
       await deleteVoucherAndReverse(activeBusinessId, v, products, vouchers);
       setSelectedVoucher(null);
-      setFeedback({ type: 'ok', msg: `Deleted draft #${v.voucherNumber}.` });
+      setFeedback({ type: 'ok', msg: `Deleted #${v.voucherNumber}.` });
     } catch (err) {
       setFeedback({
         type: 'err',
