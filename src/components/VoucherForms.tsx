@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
+import { defaultWarehouseName } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -135,7 +136,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
 
-  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can } = useBook();
+  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can, warehouses } = useBook();
   const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
   const activeAccounts = useMemo(() => accounts.filter(isActiveAccount), [accounts]);
   const cashBankAccounts = useMemo(
@@ -324,6 +325,9 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         : ''
   );
   const [narration, setNarration] = useState(seedVoucher?.narration || '');
+  const [warehouseName, setWarehouseName] = useState(
+    seedVoucher?.warehouseName || prefill?.linkedVoucher?.warehouseName || ''
+  );
 
   // Journal Voucher manual lines
   const [journalLines, setJournalLines] = useState<JournalLineInput[]>([
@@ -611,6 +615,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         business,
         isDraft: saveAsDraft,
         existingDraftId: prefill?.editDraft?.id,
+        warehouseName: isInvoiceForm ? warehouseName || defaultWarehouseName(warehouses) : undefined,
         returnStock: isReturnOrNote ? returnStock : true,
         // One key per opened form: a double-click or retry can never post the voucher twice.
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
@@ -836,6 +841,24 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       {chartRepairing ? 'Repairing…' : 'Repair Chart of Accounts'}
                     </button>
                   )}
+                </div>
+              )}
+
+              {warehouses.length > 1 && (
+                <div className="sm:w-1/2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Warehouse</label>
+                  <select
+                    value={warehouseName || defaultWarehouseName(warehouses)}
+                    onChange={(e) => setWarehouseName(e.target.value)}
+                    aria-label="Warehouse"
+                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                  >
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.name}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

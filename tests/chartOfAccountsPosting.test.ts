@@ -10,6 +10,8 @@ import {
   buildCogsJournalLines,
   buildStockAdjustmentJournalLines,
   computeAvailablePartyCredit,
+  computeWarehouseStock,
+  defaultWarehouseName,
   addDaysToIsoDate,
   dueRecurringDates,
   recurringOccurrenceDate,
@@ -582,3 +584,26 @@ test('Date display formats (default DD-MM-YYYY)', () => {
   assert.equal(formatDateDisplay(''), '');
 });
 console.log(`All ${passed} checks passed (incl. date formats).`);
+
+test('Warehouse stock: split from movements, transfers, and totals always match current stock', () => {
+  const mv = (movementType: string, quantity: number, fromLocation: string, toLocation: string, voucherNumber: string) =>
+    ({ id: `${movementType}-${quantity}-${toLocation}`, userId: 'u', productId: 'p1', productName: 'W', movementType, quantity, rate: 1, date: '2026-12-01', fromLocation, toLocation, voucherNumber }) as never;
+  const movements = [
+    mv('in', 100, '', 'Main Warehouse', 'OPENING'),
+    mv('transfer', 30, 'Main Warehouse', 'Shop', 'TRANSFER'),
+    mv('purchase', 20, '', 'Shop', 'PUR-1'),
+    mv('sale', 5, '', 'Shop', 'INV-1'),
+    mv('damaged', 2, 'Shop', 'Shop', 'STK-ABC'),
+    mv('count', -3, 'Shop', 'Shop', 'COUNT'),
+    mv('out', 10, 'Main Warehouse', 'Branch', 'OUT'), // old records kept another name in toLocation
+  ];
+  const split = computeWarehouseStock({ product: { id: 'p1', currentStock: 100 }, movements, defaultWarehouse: 'Main Warehouse' });
+  assert.equal(split.get('Shop'), 40); // 30 + 20 - 5 - 2 - 3
+  assert.equal(split.get('Main Warehouse'), 60);
+  assert.equal([...split.values()].reduce((a, b) => a + b, 0), 100);
+  const legacy = computeWarehouseStock({ product: { id: 'p1', currentStock: 7.5 }, movements: [], defaultWarehouse: 'Main Warehouse' });
+  assert.equal(legacy.get('Main Warehouse'), 7.5);
+  assert.equal(defaultWarehouseName([{ name: 'A' }, { name: 'B', isDefault: true }]), 'B');
+  assert.equal(defaultWarehouseName([]), 'Main Warehouse');
+});
+console.log(`All ${passed} checks passed (incl. warehouses).`);
