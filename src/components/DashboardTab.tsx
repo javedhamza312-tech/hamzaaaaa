@@ -3,9 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   BarChart3,
+  BookOpen,
   Boxes,
   Building2,
   Calendar,
@@ -14,8 +16,10 @@ import {
   FileSpreadsheet,
   FileText,
   Landmark,
+  Package,
   Plus,
   Receipt,
+  ShoppingBag,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
@@ -353,6 +357,37 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     { label: t.vouchers.journal, short: 'Journal', type: 'journal', color: 'text-slate-700' },
   ];
 
+  const todayPurchases = round2(
+    vouchers
+      .filter((v) => v.date === today && v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft)
+      .reduce(
+        (sum, v) =>
+          sum +
+          (v.voucherType === 'purchase'
+            ? v.grandTotal
+            : v.voucherType === 'purchase_return' || v.voucherType === 'debit_note'
+              ? -v.grandTotal
+              : 0),
+        0
+      )
+  );
+
+  const short = (label: string) => label.replace(/ Voucher$/, '');
+  const menuItems = [
+    { key: 'sales', label: short(t.vouchers.sales), icon: <ShoppingCart className="w-5 h-5" />, tone: 'bg-[#087C46]', allowed: can('createInvoices'), onClick: () => openVoucherModal('sales') },
+    { key: 'purchase', label: short(t.vouchers.purchase), icon: <ShoppingBag className="w-5 h-5" />, tone: 'bg-orange-500', allowed: can('createInvoices') || can('manageSuppliers'), onClick: () => openVoucherModal('purchase') },
+    { key: 'receipt', label: short(t.vouchers.receipt), icon: <CircleDollarSign className="w-5 h-5" />, tone: 'bg-blue-500', allowed: can('recordPayments'), onClick: () => openVoucherModal('receipt') },
+    { key: 'payment', label: short(t.vouchers.payment), icon: <Wallet className="w-5 h-5" />, tone: 'bg-red-500', allowed: can('recordPayments'), onClick: () => openVoucherModal('payment') },
+    { key: 'expense', label: isUrdu ? 'اخراجات' : 'Expense', icon: <Banknote className="w-5 h-5" />, tone: 'bg-rose-500', allowed: can('recordPayments') || can('manageExpenses'), onClick: () => openVoucherModal('payment', { mode: 'expense' }) },
+    { key: 'journal', label: short(t.vouchers.journal), icon: <FileSpreadsheet className="w-5 h-5" />, tone: 'bg-slate-600', allowed: can('postJournals'), onClick: () => openVoucherModal('journal') },
+    { key: 'contra', label: short(t.vouchers.contra), icon: <ArrowLeftRight className="w-5 h-5" />, tone: 'bg-teal-600', allowed: can('postJournals'), onClick: () => openVoucherModal('contra') },
+    { key: 'accounts', label: t.tabs.accounts, icon: <BookOpen className="w-5 h-5" />, tone: 'bg-indigo-500', allowed: true, onClick: () => navigateAccounts('All') },
+    { key: 'add', label: t.dashboard.fabAddAccount, icon: <UserPlus className="w-5 h-5" />, tone: 'bg-purple-500', allowed: can('manageAccounts'), onClick: () => onOpenAddAccount() },
+    { key: 'items', label: t.tabs.inventory, icon: <Package className="w-5 h-5" />, tone: 'bg-amber-500', allowed: true, onClick: () => setActiveTab('inventory') },
+    { key: 'transactions', label: t.tabs.transactions, icon: <Receipt className="w-5 h-5" />, tone: 'bg-cyan-600', allowed: true, onClick: () => navigateTransactions({}) },
+    { key: 'reports', label: t.tabs.reports, icon: <BarChart3 className="w-5 h-5" />, tone: 'bg-emerald-600', allowed: true, onClick: () => setActiveTab('reports') },
+  ].filter((item) => item.allowed);
+
   const fabActions: Array<{
     key: string;
     label: string;
@@ -415,10 +450,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     <div className="space-y-4 pb-16">
       {/* Business Selector & Date Range Filter Strip */}
       <div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap min-w-0 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('more')}
-            className="min-h-[34px] px-2.5 py-1 bg-[#F5F8F6] hover:bg-emerald-50 border border-slate-200 rounded flex items-center gap-2 text-xs cursor-pointer transition-colors"
+            className="min-h-[34px] px-2.5 py-1 bg-[#F5F8F6] hover:bg-emerald-50 border border-slate-200 rounded hidden sm:flex items-center gap-2 text-xs cursor-pointer transition-colors"
             title="Manage Business Profile & Settings"
           >
             <Building2 className="w-3.5 h-3.5 text-[#087C46] shrink-0" />
@@ -429,7 +464,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <span className="font-mono-num font-semibold text-[#087C46]">{currency}</span>
           </button>
 
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1 overflow-x-auto sm:flex-wrap w-full sm:w-auto">
             <Calendar className="w-3.5 h-3.5 text-[#087C46] mx-1 shrink-0 hidden sm:inline" />
             {(
               [
@@ -444,7 +479,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 key={key}
                 onClick={() => setPreset(key)}
-                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   dateFilter.preset === key
                     ? 'bg-[#087C46] text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -474,7 +509,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
         )}
 
-        <div className="relative ml-auto">
+        <div className="relative ml-auto hidden sm:block">
           <button
             onClick={() => setQuickMenuOpen((v) => !v)}
             className="min-h-[36px] px-3 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
@@ -506,223 +541,108 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         </div>
       </div>
 
-      {/* 1. FINANCIAL OVERVIEW SECTION (Live Cash-in-hand, Bank A/C's, Customers, Suppliers) */}
-      <section className="bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
-        <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
-          <h3 className="text-xs font-bold tracking-wide text-slate-700">
-            {t.dashboard.accounts}
-          </h3>
-          <button
-            onClick={() => navigateAccounts('All')}
-            className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
-          >
-            Manage
-          </button>
-        </div>
-        <div className="divide-y divide-slate-100">
-          <button
-            onClick={() => navigateAccounts('Cash-in-hand')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Banknote className="w-[18px] h-[18px]" />
+      {/* MONEY SUMMARY: what is available and what happened today */}
+      <section className="rounded-2xl bg-gradient-to-br from-[#087C46] to-[#055c34] text-white p-4 sm:p-5 shadow-sm">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs text-emerald-100">{isUrdu ? 'دستیاب رقم (نقد + بینک)' : 'Available money (cash + bank)'}</p>
+            <p className="text-3xl sm:text-4xl font-extrabold font-mono-num tabular-nums mt-1 break-words">
+              {formatCurrency(round2(metrics.cashTotal + metrics.bankTotal), currency)}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+            <button
+              onClick={() => navigateTransactions({ type: 'sales' })}
+              className="bg-white/10 hover:bg-white/20 rounded-xl px-3 py-2 text-left cursor-pointer sm:min-w-[170px]"
+            >
+              <span className="block text-[11px] text-emerald-100">{isUrdu ? 'آج کی فروخت' : "Today's sales"}</span>
+              <span className="block text-base font-bold font-mono-num tabular-nums">
+                {formatCurrency(periodPerformance.daily.sales, currency)}
               </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.cashInHand}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.cashTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Bank Accounts')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Landmark className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.bankAccounts}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.bankTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Customers')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Users className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.customers}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.customerTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Suppliers')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Truck className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.suppliers}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.supplierTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
+            </button>
+            <button
+              onClick={() => navigateTransactions({ type: 'purchase' })}
+              className="bg-white/10 hover:bg-white/20 rounded-xl px-3 py-2 text-left cursor-pointer sm:min-w-[170px]"
+            >
+              <span className="block text-[11px] text-emerald-100">{isUrdu ? 'آج کی خریداری' : "Today's purchases"}</span>
+              <span className="block text-base font-bold font-mono-num tabular-nums">{formatCurrency(todayPurchases, currency)}</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* 2. INVOICE STATUS OVERVIEW (Overdue Invoices & Unpaid Invoices) */}
-      <section className="bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
-        <div className="divide-y divide-slate-100">
+      {/* BALANCES */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        {[
+          { category: 'Cash-in-hand', label: t.dashboard.cashInHand, value: metrics.cashTotal, icon: <Banknote className="w-5 h-5" />, tone: 'bg-rose-50 text-rose-600' },
+          { category: 'Bank Accounts', label: t.dashboard.bankAccounts, value: metrics.bankTotal, icon: <Landmark className="w-5 h-5" />, tone: 'bg-blue-50 text-blue-600' },
+          { category: 'Customers', label: t.dashboard.customers, value: metrics.customerTotal, icon: <Users className="w-5 h-5" />, tone: 'bg-purple-50 text-purple-600' },
+          { category: 'Suppliers', label: t.dashboard.suppliers, value: metrics.supplierTotal, icon: <Truck className="w-5 h-5" />, tone: 'bg-amber-50 text-amber-600' },
+        ].map((card) => (
           <button
-            onClick={() => navigateTransactions({ status: 'overdue', type: 'sales' })}
-            className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-red-50/40 transition-colors cursor-pointer"
+            key={card.category}
+            onClick={() => navigateAccounts(card.category)}
+            className="bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-2xl p-3 sm:p-4 text-left transition-all cursor-pointer min-w-0"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <FileText className="w-[18px] h-[18px]" />
-              </span>
-              <div className="text-left min-w-0">
-                <div className="text-sm font-semibold text-[#17251D] truncate">
-                  <span className="font-mono-num font-bold text-red-600 mr-1">
-                    {metrics.overdueCount}
-                  </span>
-                  {t.dashboard.overdueInvoices}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {metrics.overdueCount > 0 ? 'Past due date · Tap to review' : 'No overdue invoices'}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`text-sm sm:text-[15px] font-bold font-mono-num tabular-nums ${
-                  metrics.overdueAmount > 0 ? 'text-red-600' : 'text-slate-700'
-                }`}
-              >
-                {formatCurrency(metrics.overdueAmount, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateTransactions({ status: 'unpaid', type: 'sales' })}
-            className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-amber-50/50 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <FileText className="w-[18px] h-[18px]" />
-              </span>
-              <div className="text-left min-w-0">
-                <div className="text-sm font-semibold text-[#17251D] truncate">
-                  <span className="font-mono-num font-bold text-amber-600 mr-1">
-                    {metrics.unpaidCount}
-                  </span>
-                  {t.dashboard.unpaidInvoices}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {metrics.unpaidCount > 0 ? 'Remaining balance · Tap to view' : 'All invoices paid'}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`text-sm sm:text-[15px] font-bold font-mono-num tabular-nums ${
-                  metrics.unpaidAmount > 0 ? 'text-amber-600' : 'text-slate-700'
-                }`}
-              >
-                {formatCurrency(metrics.unpaidAmount, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 3. DASHBOARD SHORTCUT CARDS (Business Summary, View All Transactions, Inventory Items) */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <button
-          onClick={() => setActiveTab('reports')}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-teal-50 text-teal-700 group-hover:bg-teal-600 group-hover:text-white flex items-center justify-center transition-colors">
-            <BarChart3 className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.businessSummary}
-          </span>
-        </button>
-
-        <button
-          onClick={() => navigateTransactions({})}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors">
-            <Receipt className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.viewAllTransactions}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('inventory')}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-emerald-50 text-[#087C46] group-hover:bg-[#087C46] group-hover:text-white flex items-center justify-center transition-colors">
-            <ShoppingCart className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.inventoryItems}
-          </span>
-        </button>
-      </div>
-
-      {/* Quick Actions Strip (compact one-tap Book Keeper voucher shortcuts) */}
-      <div className="bg-white border border-slate-200 rounded-md p-2 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-        {quickActions.map((qa) => (
-          <button
-            key={qa.type}
-            onClick={() => openVoucherModal(qa.type)}
-            className="min-h-[38px] px-2 py-1.5 bg-[#F5F8F6] hover:bg-[#087C46] text-[#17251D] hover:text-white border border-slate-200 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus className={`w-3.5 h-3.5 shrink-0 ${qa.color} group-hover:text-white`} />
-            <span className="truncate">{qa.short}</span>
+            <span className="flex items-center justify-between">
+              <span className={`w-10 h-10 rounded-xl flex items-center justify-center ${card.tone}`}>{card.icon}</span>
+              <ChevronRight className="w-4 h-4 text-slate-300" />
+            </span>
+            <span className="block text-xs text-slate-500 mt-2.5 truncate">{card.label}</span>
+            <span className="block text-[15px] sm:text-lg font-extrabold font-mono-num tabular-nums text-[#17251D] truncate">
+              {formatCurrency(card.value, currency)}
+            </span>
           </button>
         ))}
-      </div>
+      </section>
+
+      {/* APP MENU: one tap to every common task */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-3">
+        <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
+          {menuItems.map((item) => (
+            <button
+              key={item.key}
+              onClick={item.onClick}
+              className="min-h-[84px] rounded-xl flex flex-col items-center justify-center gap-1.5 px-1 py-2 hover:bg-[#F5F8F6] active:scale-95 transition cursor-pointer min-w-0"
+            >
+              <span className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-sm ${item.tone}`}>{item.icon}</span>
+              <span className="text-[11px] sm:text-xs font-semibold text-[#17251D] text-center leading-tight w-full truncate">
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* MONEY TO CHASE */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+        {[
+          { status: 'overdue', count: metrics.overdueCount, amount: metrics.overdueAmount, label: t.dashboard.overdueInvoices, empty: 'No overdue invoices', hint: 'Past due date · Tap to review', color: 'text-red-600', tone: 'bg-red-50 text-red-600' },
+          { status: 'unpaid', count: metrics.unpaidCount, amount: metrics.unpaidAmount, label: t.dashboard.unpaidInvoices, empty: 'All invoices paid', hint: 'Remaining balance · Tap to view', color: 'text-amber-600', tone: 'bg-amber-50 text-amber-600' },
+        ].map((row) => (
+          <button
+            key={row.status}
+            onClick={() => navigateTransactions({ status: row.status, type: 'sales' })}
+            className="bg-white border border-slate-200 hover:border-[#087C46]/60 rounded-2xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer min-w-0"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${row.tone}`}>
+                <FileText className="w-5 h-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[#17251D] truncate">
+                  <span className={`font-mono-num font-bold mr-1 ${row.color}`}>{row.count}</span>
+                  {row.label}
+                </span>
+                <span className="block text-[11px] text-slate-500 truncate">{row.count > 0 ? row.hint : row.empty}</span>
+              </span>
+            </span>
+            <span className={`text-sm font-bold font-mono-num tabular-nums shrink-0 ${row.amount > 0 ? row.color : 'text-slate-700'}`}>
+              {formatCurrency(row.amount, currency)}
+            </span>
+          </button>
+        ))}
+      </section>
 
       {/* Empty Business Onboarding Prompt */}
       {vouchers.length === 0 && (
