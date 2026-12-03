@@ -200,19 +200,24 @@ export async function exportFullBusinessBackupJson(
   const counts: Record<string, number> = {};
   const collectionsObj = snapshot.collections as Record<string, unknown[]>;
 
-  for (const subCol of SUBCOLLECTIONS_TO_BACKUP) {
-    try {
-      const docs = await fetchTenantDocs(businessId, subCol, user.uid, getDocsFromServer);
-      collectionsObj[subCol] = docs.map((d) => d.data);
-      counts[subCol] = docs.length;
-    } catch (error) {
-      // Team logs and member lists may be hidden from some roles; anything else must not be skipped.
-      const hidden = (error as { code?: string }).code === 'permission-denied' && (subCol === 'auditLogs' || subCol === 'members');
-      if (!hidden) throw new Error(`Backup stopped: could not read "${subCol}". Check your internet and try again.`);
-      collectionsObj[subCol] = [];
-      counts[subCol] = 0;
-    }
-  }
+  // All collections are requested together; one slow request after another made this take very long.
+  const results = await Promise.all(
+    SUBCOLLECTIONS_TO_BACKUP.map(async (subCol) => {
+      try {
+        const docs = await fetchTenantDocs(businessId, subCol, user.uid, getDocsFromServer);
+        return docs.map((d) => d.data);
+      } catch (error) {
+        // Team logs and member lists may be hidden from some roles; anything else must not be skipped.
+        const hidden = (error as { code?: string }).code === 'permission-denied' && (subCol === 'auditLogs' || subCol === 'members');
+        if (!hidden) throw new Error(`Backup stopped: could not read "${subCol}". Check your internet and try again.`);
+        return [];
+      }
+    })
+  );
+  SUBCOLLECTIONS_TO_BACKUP.forEach((subCol, index) => {
+    collectionsObj[subCol] = results[index];
+    counts[subCol] = results[index].length;
+  });
 
   const backupId = generateSafeId('bkp');
   const backupPayload = {
