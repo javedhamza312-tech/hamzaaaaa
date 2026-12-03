@@ -6,6 +6,7 @@ import {
   getDocs,
   query,
   serverTimestamp,
+  updateDoc,
   where,
   writeBatch,
   DocumentReference,
@@ -77,7 +78,7 @@ const SUBCOLLECTIONS_TO_BACKFILL = [
   'auditLogs',
 ] as const;
 
-async function fetchTenantDocs(businessId: string, subCol: string, ownerUid: string, read = getDocs) {
+export async function fetchTenantDocs(businessId: string, subCol: string, ownerUid: string, read = getDocs) {
   const colRef = collection(db, 'businesses', businessId, subCol);
   // Query with businessId first if already backfilled, or fallback to legacy userId == ownerUid
   const snapByBiz = await read(query(colRef, where('businessId', '==', businessId)));
@@ -478,6 +479,50 @@ const RESTORE_STAGES: ReadonlyArray<ReadonlyArray<{ name: string; idField: strin
 ];
 
 /**
+ * After entries return to empty books: put product stock and cleared opening balances back as they were
+ * when the backup was made, and move document numbers past the restored ones.
+ */
+async function restoreBalances(
+  actorUid: string,
+  businessId: string,
+  savedBusiness: unknown,
+  collections: Record<string, unknown>
+): Promise<void> {
+  const saved = (name: string, idField: string) =>
+    new Map(
+      ((collections[name] as Record<string, unknown>[] | undefined) || []).map((r) => [String(r[idField]), r])
+    );
+
+  for (const [name, idField, field] of [
+    ['products', 'id', 'currentStock'],
+    ['accounts', 'id', 'openingBalance'],
+    ['customers', 'customerId', 'openingBalance'],
+    ['suppliers', 'supplierId', 'openingBalance'],
+  ]) {
+    const records = saved(name, idField);
+    for (const current of await fetchTenantDocs(businessId, name, actorUid)) {
+      const value = Number(records.get(current.ref.id)?.[field]);
+      const now = Number(current.data[field]) || 0;
+      if (!Number.isFinite(value) || value === now) continue;
+      // A balance entered since the backup is kept.
+      if (field === 'openingBalance' && now !== 0) continue;
+      await updateDoc(current.ref, { [field]: value, updatedAt: serverTimestamp() });
+    }
+  }
+
+  const sequences = (savedBusiness as { sequences?: Record<string, number> } | undefined)?.sequences;
+  if (!sequences) return;
+  const bizRef = doc(db, 'businesses', businessId);
+  const merged: Record<string, number> = {
+    ...((await getDoc(bizRef)).data()?.sequences as Record<string, number> | undefined),
+  };
+  for (const [type, next] of Object.entries(sequences)) {
+    merged[type] = Math.max(Number(merged[type]) || 1, Number(next) || 1);
+  }
+  await updateDoc(bizRef, { sequences: merged, updatedAt: serverTimestamp() });
+}
+
+/**
  * Restores records from an exported HISABPRO JSON backup non-destructively:
  * - Never overwrites or deletes existing documents (skips matching IDs).
  * - Commits collections in strict topological stage order to satisfy Firestore rules `existsAfter` dependencies.
@@ -502,17 +547,22 @@ export async function restoreBusinessFromBackupJson(
   let restoredCount = 0;
   let skippedCount = 0;
   const countsByCollection: Record<string, number> = {};
+  // Right after a reset the books are empty; only then may stock and balances be taken from the backup.
+  const booksWereEmpty = (await fetchTenantDocs(targetBusinessId, 'vouchers', user.uid)).length === 0;
 
   for (const stage of RESTORE_STAGES) {
     let activeBatch = writeBatch(db);
     let opsInBatch = 0;
+    // The rules look up each referenced parent, and one batch may only look up a limited number.
+    const parents = new Set<string>();
 
     for (const meta of stage) {
       const rawList = collections[meta.name];
       if (!Array.isArray(rawList) || rawList.length === 0) continue;
 
-      const existingSnap = await getDocs(collection(db, 'businesses', targetBusinessId, meta.name));
-      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      // The rules only allow lists filtered to this business.
+      const existing = await fetchTenantDocs(targetBusinessId, meta.name, user.uid);
+      const existingIds = new Set(existing.map((d) => d.ref.id));
 
       for (const entry of rawList) {
         if (!entry || typeof entry !== 'object') continue;
@@ -547,6 +597,15 @@ export async function restoreBusinessFromBackupJson(
         if (meta.name === 'vouchers' && !rec.chequeStatus) delete rec.chequeStatus;
         if (meta.name === 'journalEntries' && !rec.chequeStatus) delete rec.chequeStatus;
 
+        const parent = String(rec.voucherId || rec.productId || rec.accountId || '');
+        if (opsInBatch > 0 && parent && !parents.has(parent) && parents.size >= 8) {
+          await activeBatch.commit();
+          activeBatch = writeBatch(db);
+          opsInBatch = 0;
+          parents.clear();
+        }
+        if (parent) parents.add(parent);
+
         activeBatch.set(doc(db, 'businesses', targetBusinessId, meta.name, docId), rec);
         opsInBatch++;
         restoredCount++;
@@ -556,6 +615,7 @@ export async function restoreBusinessFromBackupJson(
           await activeBatch.commit();
           activeBatch = writeBatch(db);
           opsInBatch = 0;
+          parents.clear();
         }
       }
     }
@@ -563,6 +623,10 @@ export async function restoreBusinessFromBackupJson(
     if (opsInBatch > 0) {
       await activeBatch.commit();
     }
+  }
+
+  if (booksWereEmpty && countsByCollection.vouchers) {
+    await restoreBalances(user.uid, targetBusinessId, parsed.business, collections);
   }
 
   if (restoredCount > 0) {

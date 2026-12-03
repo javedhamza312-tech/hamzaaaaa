@@ -452,20 +452,28 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
   const handleDelete = async (acc: AccountWithBalance) => {
     if (!activeBusinessId || acc.isSystem) return;
+    // Also shown as an alert: the banner is off screen when scrolled down to the delete button.
+    const refuse = (text: string) => {
+      setBannerNotice(text);
+      window.alert(text);
+    };
     if (!can('manageAccounts')) {
-      setBannerNotice('Only users with Manage Accounts permission can delete accounts.');
+      refuse('Only users with Manage Accounts permission can delete accounts.');
       return;
     }
     if (acc.transactionCount > 0) {
-      setBannerNotice('Cannot delete an account with posted transactions. Use Deactivate instead — the history stays intact and the account is hidden from new entries.');
+      refuse('Cannot delete an account with posted transactions. Use Deactivate instead — the history stays intact and the account is hidden from new entries.');
       return;
     }
+    const balance = acc.openingBalance ? ' Its opening balance will be removed too.' : '';
+    if (!window.confirm(`Delete "${acc.name}" permanently?${balance}`)) return;
     setBannerNotice(null);
     try {
       await deleteAccount(activeBusinessId, acc.id);
       if (selectedAccountId === acc.id) setSelectedAccountId(null);
     } catch (err) {
-      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to delete account.'));
+      const text = err instanceof Error && /cannot be deleted/.test(err.message) ? err.message : '';
+      refuse(text || getFriendlyErrorMessage(err, 'Failed to delete account.'));
     }
   };
 

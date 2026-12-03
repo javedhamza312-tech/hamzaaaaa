@@ -17,6 +17,7 @@ import {
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
+import { ResetEntriesPanel } from './ResetEntriesPanel';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import {
@@ -1112,6 +1113,8 @@ export const MoreTab: React.FC = () => {
       <ImportDataPanel />
 
       <SignInMethodsPanel />
+
+      <ResetEntriesPanel />
 
       {/* SIGN OUT */}
       <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between">
