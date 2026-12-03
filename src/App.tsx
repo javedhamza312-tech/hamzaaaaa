@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -18,17 +18,34 @@ import {
 import { AuthScreen } from './components/AuthScreen';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { DashboardTab } from './components/DashboardTab';
-import { AccountsTab } from './components/AccountsTab';
-import { TransactionsTab } from './components/TransactionsTab';
-import { InventoryTab } from './components/InventoryTab';
-import { ReportsTab } from './components/ReportsTab';
-import { MoreTab } from './components/MoreTab';
-import { VoucherFormModal } from './components/VoucherForms';
-import { CommercialDocModal } from './components/CommercialDocModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
 import { MainTab } from './types/accounting';
+
+// Screens other than the dashboard are downloaded separately, so the app opens sooner.
+// The PDF and Excel libraries travel with them instead of blocking the first screen.
+const screenFiles = {
+  accounts: () => import('./components/AccountsTab'),
+  transactions: () => import('./components/TransactionsTab'),
+  inventory: () => import('./components/InventoryTab'),
+  reports: () => import('./components/ReportsTab'),
+  more: () => import('./components/MoreTab'),
+  voucher: () => import('./components/VoucherForms'),
+  commercial: () => import('./components/CommercialDocModal'),
+};
+const AccountsTab = React.lazy(() => screenFiles.accounts().then((m) => ({ default: m.AccountsTab })));
+const TransactionsTab = React.lazy(() => screenFiles.transactions().then((m) => ({ default: m.TransactionsTab })));
+const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ default: m.InventoryTab })));
+const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
+const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
+const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
+const CommercialDocModal = React.lazy(() => screenFiles.commercial().then((m) => ({ default: m.CommercialDocModal })));
+
+const screenLoading = <div className="p-8 text-center text-sm text-slate-500">Loading...</div>;
+const modalLoading = (
+  <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center text-sm text-white">Loading...</div>
+);
 
 const BookWorkspace: React.FC = () => {
   const {
@@ -48,6 +65,8 @@ const BookWorkspace: React.FC = () => {
     activeTab,
     setActiveTab,
     openVoucherModal,
+    activeVoucherModal,
+    activeCommercialModal,
     t,
   } = useBook();
 
@@ -59,6 +78,16 @@ const BookWorkspace: React.FC = () => {
   }>({});
   // Remounts a list when its shortcut is tapped again after the user changed filters inside it.
   const [navNonce, setNavNonce] = useState(0);
+
+  // Once the dashboard is up, fetch the other screens quietly so tapping them is instant (and works offline).
+  const ready = Boolean(user) && !emailPending && !dataLoading;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      Object.values(screenFiles).forEach((load) => void load().catch(() => undefined));
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   if (authLoading) {
     return (
@@ -257,7 +286,7 @@ const BookWorkspace: React.FC = () => {
               Setting up your private HISABPRO GLOBAL ledger...
             </div>
           ) : (
-            <>
+            <Suspense fallback={screenLoading}>
               {activeTab === 'dashboard' && (
                 <DashboardTab
                   onSelectAccountCategory={(cat) => setAccountCategoryPreset(cat)}
@@ -286,7 +315,7 @@ const BookWorkspace: React.FC = () => {
               {activeTab === 'inventory' && <InventoryTab />}
               {activeTab === 'reports' && <ReportsTab />}
               {activeTab === 'more' && <MoreTab />}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
@@ -319,8 +348,10 @@ const BookWorkspace: React.FC = () => {
       </nav>
 
       {/* Global Voucher / Invoice Creation Modal */}
-      <VoucherFormModal />
-      <CommercialDocModal />
+      <Suspense fallback={modalLoading}>
+        {activeVoucherModal && <VoucherFormModal />}
+        {activeCommercialModal && <CommercialDocModal />}
+      </Suspense>
     </div>
   );
 };
