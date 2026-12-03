@@ -294,7 +294,25 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      setDataLoading(true);
+      // Once this device has opened the account successfully, show saved data straight away and
+      // run the setup checks in the background instead of making every refresh wait for them.
+      const setUpKey = `hisabpro_setup_done_${u.uid}`;
+      let setUpBefore = false;
+      try {
+        setUpBefore = localStorage.getItem(setUpKey) === '1';
+      } catch {
+        // ignore localStorage restrictions
+      }
+      const runSetup = async () => {
+        await initializeBusinessIfNeeded(u);
+        try {
+          localStorage.setItem(setUpKey, '1');
+        } catch {
+          // ignore localStorage restrictions
+        }
+      };
+
+      setDataLoading(!setUpBefore);
       try {
         const pendingVerification = await needsEmailVerification(u);
         setEmailPending(pendingVerification);
@@ -303,7 +321,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         void applyPendingLink(u).catch((err) => setErrorMsg(authErrorMessage(err)));
-        await initializeBusinessIfNeeded(u);
+        if (!setUpBefore) await runSetup();
         let initialBiz = u.uid;
         try {
           const saved = localStorage.getItem(activeBizStorageKey(u.uid));
@@ -313,6 +331,12 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setActiveBusinessId(initialBiz);
         setReadyForListeners(true);
+        if (setUpBefore) {
+          void runSetup().catch((err) => {
+            // Offline is fine here: the saved data is already on screen.
+            if (navigator.onLine) setErrorMsg(getFriendlyErrorMessage(err, 'Unable to check your business account.'));
+          });
+        }
       } catch (err) {
         setErrorMsg(getFriendlyErrorMessage(err, 'Unable to load your business account.'));
       } finally {
@@ -477,22 +501,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [currentMember, isLegacyOrDirectOwner]
   );
 
-  // Use legacy userId filter only on un-migrated personal workspace so 100% existing records appear seamlessly,
-  // and switch to shared businessId filter once migrated or on any multi-business workspace.
-  const useLegacyUserFilter = useMemo(() => {
-    if (!user || !activeBusinessId) return false;
-    if (activeBusinessId !== user.uid) return false;
-    const isMigrated = Boolean(
-      business?.businessId === activeBusinessId && Number(business?.migrationVersion || 0) >= 2
-    );
-    return !isMigrated;
-  }, [user, activeBusinessId, business]);
-
   // Active business subcollections listeners
   useEffect(() => {
     if (!user || !readyForListeners || !activeBusinessId) return;
     const bizId = activeBusinessId;
-    const uid = user.uid;
     const unsubs: Array<() => void> = [];
 
     const bindCollection = <T,>(
@@ -509,8 +521,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // merge both result sets instead of choosing one.
       const isPersonalWorkspace = !bizId.startsWith('biz_');
       const queries = [query(colRef, where('businessId', '==', bizId))];
-      if (isPersonalWorkspace || useLegacyUserFilter) {
-        queries.push(query(colRef, where('userId', '==', isPersonalWorkspace ? bizId : uid)));
+      if (isPersonalWorkspace) {
+        queries.push(query(colRef, where('userId', '==', bizId)));
       }
       const partials: Array<Map<string, T> | null> = queries.map(() => null);
       const emit = () => {
@@ -618,7 +630,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, readyForListeners, activeBusinessId, useLegacyUserFilter, canViewAuditLogs]);
+  }, [user, readyForListeners, activeBusinessId, canViewAuditLogs]);
 
   // Idempotent due recurring invoice check when active workspace loads
   useEffect(() => {
