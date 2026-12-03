@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { WarehouseStockPanel } from './WarehouseStockPanel';
+import { BarcodeLabelsPanel } from './BarcodeLabelsPanel';
 import { computeWarehouseStock, defaultWarehouseName } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
@@ -34,7 +35,7 @@ import { Product, round2, todayISO } from '../types/accounting';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 
-type InvSubTab = 'products' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
+type InvSubTab = 'products' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
 type StockStatusFilter = 'all' | 'in_stock' | 'low' | 'out' | 'over' | 'expiring';
 
 function daysUntilExpiry(expiryDate?: string): number | null {
@@ -486,6 +487,7 @@ export const InventoryTab: React.FC = () => {
             ['products', `Products (${products.length})`],
             ['categories', `Categories (${categories.length})`],
             ['warehouses', 'Warehouse Stock'],
+            ['labels', 'Barcode Labels'],
             ['movements', 'Stock Ops & Audit'],
             ['alerts', `Alerts (${stockAlerts.totalAlerts})`],
             ['valuation', 'Valuation (FIFO/Avg)'],
@@ -507,6 +509,8 @@ export const InventoryTab: React.FC = () => {
       </div>
 
       {subTab === 'warehouses' && <WarehouseStockPanel onTransfer={(p) => openStockMove('transfer', p)} />}
+
+      {subTab === 'labels' && <BarcodeLabelsPanel />}
 
       {/* PRODUCTS LIST */}
       {subTab === 'products' && (
