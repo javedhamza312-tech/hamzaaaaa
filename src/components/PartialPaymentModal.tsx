@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { isActiveAccount } from '../lib/chartOfAccounts';
 import {
   Banknote,
   CheckCircle2,
@@ -48,7 +49,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
   const isSalesSide = invoice.voucherType === 'sales';
 
   const cashBankAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Cash-in-hand' || a.category === 'Bank Accounts'),
+    () => accounts.filter((a) => isActiveAccount(a) && (a.category === 'Cash-in-hand' || a.category === 'Bank Accounts')),
     [accounts]
   );
 

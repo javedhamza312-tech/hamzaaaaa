@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowRightCircle,
   Ban,
@@ -348,7 +349,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       setFeedback({ type: 'err', msg: 'You do not have permission to delete invoices.' });
       return;
     }
-    if (!window.confirm(`Delete #${v.voucherNumber} permanently?`)) return;
+    if (!(await confirmDelete(`Are you sure you want to delete #${v.voucherNumber}?`))) return;
     setBusyId(v.id);
     setFeedback(null);
     try {
@@ -1035,7 +1036,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               <button
                                 type="button"
                                 onClick={() =>
-                                  activeBusinessId && deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id)
+                                  activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id); })
                                 }
                                 title="Delete"
                                 className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"

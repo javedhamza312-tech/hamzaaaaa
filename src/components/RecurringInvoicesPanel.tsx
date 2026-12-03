@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { isActiveAccount } from '../lib/chartOfAccounts';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   AlertCircle,
   Bell,
@@ -60,7 +62,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
 
   const currency = business?.currency || 'PKR';
   const today = todayISO();
-  const customers = useMemo(() => accounts.filter((a) => a.category === 'Customers'), [accounts]);
+  const customers = useMemo(() => accounts.filter((a) => isActiveAccount(a) && a.category === 'Customers'), [accounts]);
   const activeTaxes = useMemo(() => taxRates.filter((t) => t.isActive), [taxRates]);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -441,7 +443,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                         )}
                         <button
                           type="button"
-                          onClick={() => activeBusinessId && deleteRecurringRule(activeBusinessId, rule.id)}
+                          onClick={() => activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteRecurringRule(activeBusinessId, rule.id); })}
                           title="Delete Rule"
                           className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
                         >

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
   FileText,
@@ -1004,7 +1005,7 @@ export const MoreTab: React.FC = () => {
                     </button>
                     {can('manageBusiness') && (
                       <button
-                        onClick={() => activeBusinessId && deleteTaxRate(activeBusinessId, tr.id)}
+                        onClick={() => activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteTaxRate(activeBusinessId, tr.id); })}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
