@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
+import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import {
@@ -1105,6 +1106,8 @@ export const MoreTab: React.FC = () => {
           )}
         </div>
       )}
+
+      <DropboxBackupPanel />
 
       <ImportDataPanel />
 
