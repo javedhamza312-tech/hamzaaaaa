@@ -19,9 +19,7 @@ import {
   ShoppingCart,
   TrendingDown,
   TrendingUp,
-  Truck,
   UserPlus,
-  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -81,6 +79,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [chartWindow, setChartWindow] = useState<'weekly' | 'monthly'>('weekly');
+  // Laptops have room for the summary straight away; phones open it with the button.
+  const [showSummary, setShowSummary] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   const currency = business?.currency || 'PKR';
   const isUrdu = business?.language === 'ur';
   const today = todayISO();
@@ -345,7 +345,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   };
 
   const quickActions: Array<{ label: string; short: string; type: VoucherType; color: string }> = [
-    { label: t.vouchers.sales, short: 'Sales', type: 'sales', color: 'text-[#087C46]' },
+    { label: t.vouchers.sales, short: 'Sales', type: 'sales', color: 'text-[#2878C0]' },
     { label: t.vouchers.purchase, short: 'Purchase', type: 'purchase', color: 'text-orange-600' },
     { label: t.vouchers.receipt, short: 'Receipt', type: 'receipt', color: 'text-blue-600' },
     { label: t.vouchers.payment, short: 'Payment', type: 'payment', color: 'text-red-600' },
@@ -413,24 +413,117 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-16">
+      {/* BALANCES: swipe sideways on phones */}
+      <section className="flex lg:grid lg:grid-cols-4 gap-2 overflow-x-auto snap-x -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+        {[
+          { category: 'Cash-in-hand', label: t.dashboard.cashInHand, value: metrics.cashTotal, icon: <Banknote className="w-6 h-6" />, tone: 'text-amber-500' },
+          { category: 'Bank Accounts', label: t.dashboard.bankAccounts, value: metrics.bankTotal, icon: <Landmark className="w-6 h-6" />, tone: 'text-violet-600' },
+          { category: 'Customers', label: t.dashboard.customers, value: metrics.customerTotal, icon: <ArrowDownLeft className="w-6 h-6" />, tone: 'text-green-600' },
+          { category: 'Suppliers', label: t.dashboard.suppliers, value: metrics.supplierTotal, icon: <ArrowUpRight className="w-6 h-6" />, tone: 'text-red-600' },
+        ].map((card) => (
+          <button
+            key={card.category}
+            onClick={() => navigateAccounts(card.category)}
+            className="snap-start shrink-0 min-w-[158px] lg:min-w-0 bg-white rounded-sm shadow-sm border border-slate-200 px-3 py-3 flex items-center gap-2.5 text-left cursor-pointer hover:shadow"
+          >
+            <span className={`shrink-0 ${card.tone}`}>{card.icon}</span>
+            <span className="min-w-0">
+              <span className="block text-sm text-slate-800 truncate">{card.label}</span>
+              <span className="block text-sm font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                {formatCurrency(card.value, currency)}
+              </span>
+            </span>
+          </button>
+        ))}
+      </section>
+
+      {/* INVOICES */}
+      <section className="bg-white rounded-sm shadow-sm border border-slate-200 px-3 pt-2 pb-3">
+        <h2 className="text-base text-slate-900">{isUrdu ? 'انوائس' : 'Invoices'}</h2>
+        <div className="h-1 bg-red-500 rounded-full my-2" />
+        <div className="grid grid-cols-2 text-center">
+          {[
+            { status: 'overdue', count: metrics.overdueCount, amount: metrics.overdueAmount, label: t.dashboard.overdueInvoices, color: 'text-red-600' },
+            { status: 'unpaid', count: metrics.unpaidCount, amount: metrics.unpaidAmount, label: t.dashboard.unpaidInvoices, color: 'text-amber-600' },
+          ].map((item) => (
+            <button
+              key={item.status}
+              onClick={() => navigateTransactions({ status: item.status, type: 'sales' })}
+              className="min-w-0 py-1 cursor-pointer hover:bg-slate-50"
+            >
+              <span className={`block text-base font-bold tabular-nums truncate ${item.color}`}>
+                {formatCurrency(item.amount, currency)}
+              </span>
+              <span className="block text-sm text-slate-800 truncate">
+                {item.count} {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <button
+        onClick={() => setShowSummary((open) => !open)}
+        aria-expanded={showSummary}
+        className="w-full min-h-[44px] bg-[#2878C0] hover:bg-[#1F66A8] text-white text-base rounded-sm shadow-sm cursor-pointer"
+      >
+        {isUrdu ? 'کاروبار کا خلاصہ' : 'Business Summary'}
+      </button>
+
+      {/* SHORTCUT TILES */}
+      <section className="grid grid-cols-3 gap-2">
+        {[
+          { key: 'transactions', label: t.dashboard.viewAllTransactions, icon: <Receipt className="w-7 h-7 text-indigo-500" />, onClick: () => navigateTransactions({}) },
+          { key: 'reports', label: isUrdu ? 'تمام رپورٹس' : 'All Reports', icon: <BarChart3 className="w-7 h-7 text-cyan-500" />, onClick: () => setActiveTab('reports') },
+          { key: 'inventory', label: isUrdu ? 'اسٹاک آئٹمز' : 'Inventory Items', icon: <ShoppingCart className="w-7 h-7 text-orange-500" />, onClick: () => setActiveTab('inventory') },
+        ].map((tile) => (
+          <button
+            key={tile.key}
+            onClick={tile.onClick}
+            className="min-h-[88px] bg-white rounded-sm shadow-sm border border-slate-200 px-1.5 py-2 flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:shadow min-w-0"
+          >
+            {tile.icon}
+            <span className="text-[13px] leading-tight text-slate-800 text-center">{tile.label}</span>
+          </button>
+        ))}
+      </section>
+
+      {/* Empty Business Onboarding Prompt */}
+      {vouchers.length === 0 && (
+        <div className="bg-white border border-slate-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-[#17251D]">{t.dashboard.emptyStateTitle}</h2>
+            <p className="text-xs text-slate-600 mt-0.5">{t.dashboard.emptyStateDesc}</p>
+          </div>
+          <button
+            onClick={() => openVoucherModal('sales')}
+            className="min-h-[40px] px-4 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white text-xs font-semibold rounded whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            + {t.dashboard.createFirstSale}
+          </button>
+        </div>
+      )}
+
+      {showSummary && (
+      <>
       {/* Business Selector & Date Range Filter Strip */}
       <div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap min-w-0 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('more')}
-            className="min-h-[34px] px-2.5 py-1 bg-[#F5F8F6] hover:bg-emerald-50 border border-slate-200 rounded flex items-center gap-2 text-xs cursor-pointer transition-colors"
+            className="min-h-[34px] px-2.5 py-1 bg-[#EEF1F5] hover:bg-sky-50 border border-slate-200 rounded hidden sm:flex items-center gap-2 text-xs cursor-pointer transition-colors"
             title="Manage Business Profile & Settings"
           >
-            <Building2 className="w-3.5 h-3.5 text-[#087C46] shrink-0" />
+            <Building2 className="w-3.5 h-3.5 text-[#2878C0] shrink-0" />
             <span className="font-bold text-[#17251D] truncate max-w-[160px]">
               {business?.businessName || 'My Business'}
             </span>
             <span className="text-slate-400">·</span>
-            <span className="font-mono-num font-semibold text-[#087C46]">{currency}</span>
+            <span className="font-mono-num font-semibold text-[#2878C0]">{currency}</span>
           </button>
 
-          <div className="flex items-center gap-1 flex-wrap">
-            <Calendar className="w-3.5 h-3.5 text-[#087C46] mx-1 shrink-0 hidden sm:inline" />
+          <div className="flex items-center gap-1 overflow-x-auto sm:flex-wrap w-full sm:w-auto">
+            <Calendar className="w-3.5 h-3.5 text-[#2878C0] mx-1 shrink-0 hidden sm:inline" />
             {(
               [
                 ['all', t.dashboard.allDates],
@@ -444,9 +537,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 key={key}
                 onClick={() => setPreset(key)}
-                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   dateFilter.preset === key
-                    ? 'bg-[#087C46] text-white'
+                    ? 'bg-[#2878C0] text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -474,10 +567,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
         )}
 
-        <div className="relative ml-auto">
+        <div className="relative ml-auto hidden sm:block">
           <button
             onClick={() => setQuickMenuOpen((v) => !v)}
-            className="min-h-[36px] px-3 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+            className="min-h-[36px] px-3 py-1.5 bg-[#2878C0] hover:bg-[#1F66A8] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
           >
             <Plus className="w-4 h-4" />
             {t.dashboard.quickAdd}
@@ -494,7 +587,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       setQuickMenuOpen(false);
                       openVoucherModal(qa.type);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#17251D] hover:bg-[#F5F8F6] flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#17251D] hover:bg-[#EEF1F5] flex items-center justify-between cursor-pointer"
                   >
                     <span>{qa.label}</span>
                     <Plus className={`w-3.5 h-3.5 ${qa.color}`} />
@@ -505,240 +598,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           )}
         </div>
       </div>
-
-      {/* 1. FINANCIAL OVERVIEW SECTION (Live Cash-in-hand, Bank A/C's, Customers, Suppliers) */}
-      <section className="bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
-        <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
-          <h3 className="text-xs font-bold tracking-wide text-slate-700">
-            {t.dashboard.accounts}
-          </h3>
-          <button
-            onClick={() => navigateAccounts('All')}
-            className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
-          >
-            Manage
-          </button>
-        </div>
-        <div className="divide-y divide-slate-100">
-          <button
-            onClick={() => navigateAccounts('Cash-in-hand')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Banknote className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.cashInHand}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.cashTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Bank Accounts')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Landmark className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.bankAccounts}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.bankTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Customers')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Users className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.customers}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.customerTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateAccounts('Suppliers')}
-            className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8F6] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Truck className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-sm font-semibold text-[#17251D] truncate">
-                {t.dashboard.suppliers}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-sm sm:text-[15px] font-bold font-mono-num tabular-nums text-[#17251D]">
-                {formatCurrency(metrics.supplierTotal, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 2. INVOICE STATUS OVERVIEW (Overdue Invoices & Unpaid Invoices) */}
-      <section className="bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
-        <div className="divide-y divide-slate-100">
-          <button
-            onClick={() => navigateTransactions({ status: 'overdue', type: 'sales' })}
-            className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-red-50/40 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <FileText className="w-[18px] h-[18px]" />
-              </span>
-              <div className="text-left min-w-0">
-                <div className="text-sm font-semibold text-[#17251D] truncate">
-                  <span className="font-mono-num font-bold text-red-600 mr-1">
-                    {metrics.overdueCount}
-                  </span>
-                  {t.dashboard.overdueInvoices}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {metrics.overdueCount > 0 ? 'Past due date · Tap to review' : 'No overdue invoices'}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`text-sm sm:text-[15px] font-bold font-mono-num tabular-nums ${
-                  metrics.overdueAmount > 0 ? 'text-red-600' : 'text-slate-700'
-                }`}
-              >
-                {formatCurrency(metrics.overdueAmount, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-
-          <button
-            onClick={() => navigateTransactions({ status: 'unpaid', type: 'sales' })}
-            className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-amber-50/50 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <FileText className="w-[18px] h-[18px]" />
-              </span>
-              <div className="text-left min-w-0">
-                <div className="text-sm font-semibold text-[#17251D] truncate">
-                  <span className="font-mono-num font-bold text-amber-600 mr-1">
-                    {metrics.unpaidCount}
-                  </span>
-                  {t.dashboard.unpaidInvoices}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {metrics.unpaidCount > 0 ? 'Remaining balance · Tap to view' : 'All invoices paid'}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`text-sm sm:text-[15px] font-bold font-mono-num tabular-nums ${
-                  metrics.unpaidAmount > 0 ? 'text-amber-600' : 'text-slate-700'
-                }`}
-              >
-                {formatCurrency(metrics.unpaidAmount, currency)}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 3. DASHBOARD SHORTCUT CARDS (Business Summary, View All Transactions, Inventory Items) */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <button
-          onClick={() => setActiveTab('reports')}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-teal-50 text-teal-700 group-hover:bg-teal-600 group-hover:text-white flex items-center justify-center transition-colors">
-            <BarChart3 className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.businessSummary}
-          </span>
-        </button>
-
-        <button
-          onClick={() => navigateTransactions({})}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors">
-            <Receipt className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.viewAllTransactions}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('inventory')}
-          className="group bg-white border border-slate-200 hover:border-[#087C46]/60 hover:shadow-sm rounded-lg p-3 sm:p-4 min-h-[104px] flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-lg bg-emerald-50 text-[#087C46] group-hover:bg-[#087C46] group-hover:text-white flex items-center justify-center transition-colors">
-            <ShoppingCart className="w-5 h-5" />
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-[#17251D] leading-snug">
-            {t.dashboard.inventoryItems}
-          </span>
-        </button>
-      </div>
-
-      {/* Quick Actions Strip (compact one-tap Book Keeper voucher shortcuts) */}
-      <div className="bg-white border border-slate-200 rounded-md p-2 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-        {quickActions.map((qa) => (
-          <button
-            key={qa.type}
-            onClick={() => openVoucherModal(qa.type)}
-            className="min-h-[38px] px-2 py-1.5 bg-[#F5F8F6] hover:bg-[#087C46] text-[#17251D] hover:text-white border border-slate-200 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus className={`w-3.5 h-3.5 shrink-0 ${qa.color} group-hover:text-white`} />
-            <span className="truncate">{qa.short}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Empty Business Onboarding Prompt */}
-      {vouchers.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#17251D]">{t.dashboard.emptyStateTitle}</h2>
-            <p className="text-xs text-slate-600 mt-0.5">{t.dashboard.emptyStateDesc}</p>
-          </div>
-          <button
-            onClick={() => openVoucherModal('sales')}
-            className="min-h-[40px] px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            + {t.dashboard.createFirstSale}
-          </button>
-        </div>
-      )}
 
       {/* Daily / Weekly / Monthly Performance Strip (100% real Firestore voucher aggregates) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -757,7 +616,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="mt-1.5 flex items-baseline justify-between gap-2">
               <div>
                 <div className="text-[10px] text-slate-500">Sales</div>
-                <div className="text-sm font-bold font-mono-num text-[#087C46]">
+                <div className="text-sm font-bold font-mono-num text-[#2878C0]">
                   {formatCurrency(stat.sales, currency)}
                 </div>
               </div>
@@ -777,13 +636,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         {/* LEFT COLUMN: INVENTORY VALUE & LOW STOCK ALERTS */}
         <div className="space-y-4">
           <section className="bg-white border border-slate-200 rounded-md overflow-hidden">
-            <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
+            <div className="bg-[#EEF1F5] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
               <h3 className="text-xs font-bold tracking-wide text-slate-700">
                 {t.dashboard.inventory}
               </h3>
               <button
                 onClick={() => setActiveTab('inventory')}
-                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer"
               >
                 Open Inventory
               </button>
@@ -791,7 +650,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="divide-y divide-slate-100">
               <button
                 onClick={() => setActiveTab('inventory')}
-                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F5F8F6] transition-colors cursor-pointer"
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#EEF1F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <span className="w-8 h-8 rounded bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -812,7 +671,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
               <button
                 onClick={() => setActiveTab('inventory')}
-                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F5F8F6] transition-colors cursor-pointer"
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#EEF1F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <span className="w-8 h-8 rounded bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
@@ -826,7 +685,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 <div className="flex items-center gap-1.5">
                   <span
                     className={`text-sm font-semibold font-mono-num ${
-                      metrics.lowStockCount > 0 ? 'text-red-600' : 'text-[#087C46]'
+                      metrics.lowStockCount > 0 ? 'text-red-600' : 'text-[#2878C0]'
                     }`}
                   >
                     {metrics.lowStockCount} alerts
@@ -841,13 +700,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         {/* RIGHT COLUMN: BUSINESS SUMMARY */}
         <div className="space-y-4">
           <section className="bg-white border border-slate-200 rounded-md overflow-hidden">
-            <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
+            <div className="bg-[#EEF1F5] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
               <h3 className="text-xs font-bold tracking-wide text-slate-700">
                 {t.dashboard.additional}
               </h3>
               <button
                 onClick={() => setActiveTab('reports')}
-                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer"
               >
                 Financial Reports
               </button>
@@ -855,7 +714,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="divide-y divide-slate-100">
               <div className="px-3.5 py-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-700 flex items-center gap-2">
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#087C46]" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#2878C0]" />
                   {t.dashboard.totalSales}
                 </span>
                 <span className="text-xs font-semibold font-mono-num text-[#17251D]">
@@ -891,12 +750,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </div>
               <div className="px-3.5 py-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-700 flex items-center gap-2">
-                  <Receipt className="w-3.5 h-3.5 text-[#00A86B]" />
+                  <Receipt className="w-3.5 h-3.5 text-[#3F8FD4]" />
                   {t.dashboard.grossProfit}
                 </span>
                 <span
                   className={`text-xs font-bold font-mono-num ${
-                    metrics.grossProfit >= 0 ? 'text-[#087C46]' : 'text-red-600'
+                    metrics.grossProfit >= 0 ? 'text-[#2878C0]' : 'text-red-600'
                   }`}
                 >
                   {formatCurrency(metrics.grossProfit, currency)}
@@ -906,7 +765,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 <span className="text-xs font-bold text-[#17251D]">{t.dashboard.profit}</span>
                 <span
                   className={`text-sm font-bold font-mono-num ${
-                    metrics.profit >= 0 ? 'text-[#087C46]' : 'text-red-600'
+                    metrics.profit >= 0 ? 'text-[#2878C0]' : 'text-red-600'
                   }`}
                 >
                   {formatCurrency(metrics.profit, currency)}
@@ -919,9 +778,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
       {/* SALES & EXPENSES CHART (100% Real Data Bar Comparison) */}
       <section className="bg-white border border-slate-200 rounded-md overflow-hidden">
-        <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-[#EEF1F5] border-b border-slate-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-[#087C46]" />
+            <BarChart3 className="w-4 h-4 text-[#2878C0]" />
             <h3 className="text-xs font-bold tracking-wide text-slate-700">
               SALES VS. EXPENSES
             </h3>
@@ -929,7 +788,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-3 text-[11px] text-slate-600 mr-2">
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#087C46] inline-block" /> Sales
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#2878C0] inline-block" /> Sales
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-xs bg-orange-500 inline-block" /> Expenses
@@ -939,7 +798,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 onClick={() => setChartWindow('weekly')}
                 className={`px-2 py-0.5 rounded cursor-pointer ${
-                  chartWindow === 'weekly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
+                  chartWindow === 'weekly' ? 'bg-white text-[#2878C0] shadow-xs' : 'text-slate-600'
                 }`}
               >
                 7 Days
@@ -947,7 +806,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 onClick={() => setChartWindow('monthly')}
                 className={`px-2 py-0.5 rounded cursor-pointer ${
-                  chartWindow === 'monthly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
+                  chartWindow === 'monthly' ? 'bg-white text-[#2878C0] shadow-xs' : 'text-slate-600'
                 }`}
               >
                 6 Months
@@ -971,7 +830,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <div className="w-full flex items-end justify-center gap-1 flex-1">
                       <div
                         title={`Sales: ${formatNumber(pt.sales)}`}
-                        className="w-3 sm:w-4 bg-[#087C46] rounded-t transition-all"
+                        className="w-3 sm:w-4 bg-[#2878C0] rounded-t transition-all"
                         style={{ height: `${salesH}%` }}
                       />
                       <div
@@ -993,13 +852,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
       {/* RECENT TRANSACTIONS */}
       <section className="bg-white border border-slate-200 rounded-md overflow-hidden">
-        <div className="bg-[#F5F8F6] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
+        <div className="bg-[#EEF1F5] border-b border-slate-200 px-3.5 py-2 flex items-center justify-between">
           <h3 className="text-xs font-bold tracking-wide text-slate-700">
             {t.dashboard.recentTransactions}
           </h3>
           <button
             onClick={() => navigateTransactions({})}
-            className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+            className="text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer"
           >
             {t.dashboard.viewAllTransactions}
           </button>
@@ -1014,7 +873,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 key={v.id}
                 onClick={() => navigateTransactions({})}
-                className="w-full min-h-[52px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F5F8F6] text-left cursor-pointer transition-colors"
+                className="w-full min-h-[52px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#EEF1F5] text-left cursor-pointer transition-colors"
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-[#17251D] truncate">
@@ -1032,7 +891,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <div
                       className={`text-[10px] font-semibold uppercase ${
                         v.status === 'paid'
-                          ? 'text-[#087C46]'
+                          ? 'text-[#2878C0]'
                           : v.status === 'partial'
                           ? 'text-orange-600'
                           : 'text-red-600'
@@ -1047,6 +906,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
         )}
       </section>
+
+      </>
+      )}
 
       {/* 4. EXPANDABLE FLOATING ACTION BUTTON (FAB) */}
       {fabActions.length > 0 && (
@@ -1104,7 +966,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         isUrdu ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
-                      <span className="bg-white text-[#17251D] text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-md shadow-md border border-slate-200/90 whitespace-nowrap group-hover:bg-[#F5F8F6] transition-colors">
+                      <span className="bg-white text-[#17251D] text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-md shadow-md border border-slate-200/90 whitespace-nowrap group-hover:bg-[#EEF1F5] transition-colors">
                         {action.label}
                       </span>
                       <span
@@ -1123,10 +985,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               onClick={() => setFabOpen((prev) => !prev)}
               aria-expanded={fabOpen}
               aria-label={fabOpen ? 'Close quick actions menu' : 'Open quick actions menu'}
-              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087C46] ${
+              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2878C0] ${
                 fabOpen
                   ? 'bg-rose-500 hover:bg-rose-600 text-white'
-                  : 'bg-[#087C46] hover:bg-[#066237] text-white'
+                  : 'bg-[#D9433B] hover:bg-[#c0372f] text-white'
               }`}
             >
               <motion.span

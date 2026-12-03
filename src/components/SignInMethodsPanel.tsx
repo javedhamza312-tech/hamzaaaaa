@@ -13,7 +13,7 @@ import { auth } from '../lib/firebase';
 
 const inputClass = 'min-h-[40px] border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white flex-1 min-w-[160px]';
 const buttonClass =
-  'min-h-[40px] px-3 rounded border border-[#087C46] text-[#087C46] text-xs font-semibold disabled:opacity-60 cursor-pointer';
+  'min-h-[40px] px-3 rounded border border-[#2878C0] text-[#2878C0] text-xs font-semibold disabled:opacity-60 cursor-pointer';
 
 /** Adds more sign-in methods to the SAME account, so the same books open whichever one is used. */
 export const SignInMethodsPanel: React.FC = () => {
@@ -69,7 +69,7 @@ export const SignInMethodsPanel: React.FC = () => {
   const row = (label: string, id: string, action: React.ReactNode) => (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-t border-slate-100">
       <span className="text-sm text-slate-800">{label}</span>
-      {linked.has(id) ? <span className="text-xs font-semibold text-[#087C46]">Added ✓</span> : action}
+      {linked.has(id) ? <span className="text-xs font-semibold text-[#2878C0]">Added ✓</span> : action}
     </div>
   );
 

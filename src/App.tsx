@@ -2,14 +2,18 @@ import React, { useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
+  Bell,
   BookOpen,
   Boxes,
   Building2,
+  FileText,
   Globe,
   LayoutDashboard,
+  Menu,
   MoreHorizontal,
   Plus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
@@ -53,10 +57,12 @@ const BookWorkspace: React.FC = () => {
     status?: string;
     type?: string;
   }>({});
+  // Remounts a list when its shortcut is tapped again after the user changed filters inside it.
+  const [navNonce, setNavNonce] = useState(0);
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
+      <div className="min-h-screen bg-[#EEF1F5] flex items-center justify-center text-sm text-[#17251D]">
         Loading HISABPRO GLOBAL...
       </div>
     );
@@ -88,15 +94,42 @@ const BookWorkspace: React.FC = () => {
     { key: 'more', label: t.tabs.more, icon: <MoreHorizontal className="w-[18px] h-[18px]" /> },
   ];
 
+  const openAccounts = (category: string) => {
+    setAccountCategoryPreset(category);
+    setNavNonce((n) => n + 1);
+    setActiveTab('accounts');
+  };
+  const openTransactions = (filter: { status?: string; type?: string }) => {
+    setTransactionFilterPreset(filter);
+    setNavNonce((n) => n + 1);
+    setActiveTab('transactions');
+  };
+
+  const onExpenses = activeTab === 'accounts' && accountCategoryPreset === 'Expense Accounts';
+  const phoneNav = [
+    { key: 'dashboard', label: t.tabs.dashboard, icon: <LayoutDashboard className="w-5 h-5" />, active: activeTab === 'dashboard', onClick: () => setActiveTab('dashboard') },
+    { key: 'customers', label: t.dashboard.customers, icon: <Users className="w-5 h-5" />, active: activeTab === 'accounts' && accountCategoryPreset === 'Customers', onClick: () => openAccounts('Customers') },
+    { key: 'invoices', label: isUrdu ? 'انوائس' : 'Invoices', icon: <FileText className="w-5 h-5" />, active: activeTab === 'transactions' && transactionFilterPreset.type === 'sales', onClick: () => openTransactions({ type: 'sales' }) },
+    { key: 'expense', label: isUrdu ? 'اخراجات' : 'Expense', icon: <Wallet className="w-5 h-5" />, active: onExpenses, onClick: () => openAccounts('Expense Accounts') },
+    { key: 'more', label: t.tabs.more, icon: <MoreHorizontal className="w-5 h-5" />, active: activeTab === 'more', onClick: () => setActiveTab('more') },
+  ];
+
   const activeTitle = navItems.find((n) => n.key === activeTab)?.label || t.appName;
   const activeRoleLabel = currentMember?.customRoleName || currentMember?.role || 'Owner';
 
   return (
-    <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
+    <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#EEF1F5] text-[#17251D] flex flex-col">
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
-      <header className="sticky top-0 z-30 h-12 bg-[#087C46] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-sm no-print">
+      <header className="sticky top-0 z-30 h-14 lg:h-12 bg-[#2878C0] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-sm no-print">
         <div className="flex items-center gap-2 min-w-0">
-          <BookOpen className="w-5 h-5 shrink-0 text-emerald-100" />
+          <button
+            onClick={() => setActiveTab('more')}
+            aria-label="Menu"
+            className="lg:hidden min-h-[40px] min-w-[36px] flex items-center justify-center cursor-pointer"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
+          <BookOpen className="hidden lg:block w-5 h-5 shrink-0 text-sky-100" />
           {memberships.length > 1 ? (
             <select
               aria-label="Switch Active Business"
@@ -115,12 +148,12 @@ const BookWorkspace: React.FC = () => {
               {business?.businessName || t.appName}
             </span>
           )}
-          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-semibold text-emerald-50 shrink-0">
+          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-semibold text-sky-50 shrink-0">
             {activeRoleLabel}
           </span>
         </div>
 
-        <div className="hidden md:flex items-center gap-2 text-xs text-emerald-100 font-medium whitespace-nowrap">
+        <div className="hidden md:flex items-center gap-2 text-xs text-sky-100 font-medium whitespace-nowrap">
           <span>{activeTitle}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono-num">{business?.currency || 'PKR'}</span>
@@ -136,6 +169,14 @@ const BookWorkspace: React.FC = () => {
               {pendingInvites.length} Invite
             </button>
           )}
+          <button
+            onClick={() => openTransactions({ status: 'overdue', type: 'sales' })}
+            aria-label="Overdue invoices"
+            title="Overdue invoices"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded hover:bg-white/10 cursor-pointer"
+          >
+            <Bell className="w-5 h-5 text-amber-300" />
+          </button>
           {can('manageBusiness') && (
             <button
               onClick={toggleLanguage}
@@ -149,7 +190,7 @@ const BookWorkspace: React.FC = () => {
           {can('createInvoices') && (
             <button
               onClick={() => openVoucherModal('sales')}
-              className="min-h-[34px] px-3 py-1 bg-white text-[#087C46] hover:bg-emerald-50 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+              className="min-h-[34px] px-3 py-1 bg-white text-[#2878C0] hover:bg-sky-50 rounded text-xs font-bold hidden sm:flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t.vouchers.sales.split(' ')[0]}</span>
@@ -171,8 +212,8 @@ const BookWorkspace: React.FC = () => {
                   onClick={() => setActiveTab(item.key)}
                   className={`w-full min-h-[42px] px-3 py-2 rounded text-left text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#087C46] text-white shadow-xs'
-                      : 'text-[#17251D] hover:bg-[#F5F8F6]'
+                      ? 'bg-[#2878C0] text-white shadow-xs'
+                      : 'text-[#17251D] hover:bg-[#EEF1F5]'
                   }`}
                 >
                   {item.icon}
@@ -185,14 +226,14 @@ const BookWorkspace: React.FC = () => {
           {business && (
             <button
               onClick={() => setActiveTab('more')}
-              className="mt-4 p-2.5 rounded border border-slate-200 bg-[#F5F8F6] hover:bg-emerald-50/60 text-left transition-colors cursor-pointer"
+              className="mt-4 p-2.5 rounded border border-slate-200 bg-[#EEF1F5] hover:bg-sky-50/60 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2 text-xs font-bold text-[#17251D] truncate">
-                <Building2 className="w-3.5 h-3.5 text-[#087C46] shrink-0" />
+                <Building2 className="w-3.5 h-3.5 text-[#2878C0] shrink-0" />
                 <span className="truncate">{business.businessName}</span>
               </div>
               <div className="text-[11px] text-slate-600 mt-1 flex items-center gap-1.5">
-                <span className="font-mono-num font-semibold text-[#087C46]">{business.currency}</span>
+                <span className="font-mono-num font-semibold text-[#2878C0]">{business.currency}</span>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">{activeRoleLabel}</span>
               </div>
@@ -230,7 +271,7 @@ const BookWorkspace: React.FC = () => {
               )}
               {activeTab === 'accounts' && (
                 <AccountsTab
-                  key={accountCategoryPreset}
+                  key={`${accountCategoryPreset}_${navNonce}`}
                   initialCategory={accountCategoryPreset}
                   autoOpenCreate={autoOpenAddAccount}
                   onAutoOpenConsumed={() => setAutoOpenAddAccount(false)}
@@ -238,7 +279,7 @@ const BookWorkspace: React.FC = () => {
               )}
               {activeTab === 'transactions' && (
                 <TransactionsTab
-                  key={`${transactionFilterPreset.status || ''}_${transactionFilterPreset.type || ''}`}
+                  key={`${transactionFilterPreset.status || ''}_${transactionFilterPreset.type || ''}_${navNonce}`}
                   initialFilter={transactionFilterPreset}
                 />
               )}
@@ -250,28 +291,31 @@ const BookWorkspace: React.FC = () => {
         </main>
       </div>
 
-      {/* Fixed 6-Tab Bottom Navigation (Mobile & Tablet, 56px height + safe area) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-6 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
-        {navItems.map((item) => {
-          const active = activeTab === item.key;
-          return (
-            <button
-              key={item.key}
-              onClick={() => setActiveTab(item.key)}
-              className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors cursor-pointer ${
-                active ? 'text-[#087C46] font-bold' : 'text-slate-500 hover:text-[#17251D]'
-              }`}
-            >
-              {active && (
-                <span className="absolute top-0 left-2 right-2 h-0.5 bg-[#00A86B] rounded-b" />
-              )}
-              {item.icon}
-              <span className="text-[9.5px] tracking-tight leading-tight truncate max-w-full whitespace-nowrap">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
+      {onExpenses && (can('recordPayments') || can('manageExpenses')) && (
+        <button
+          onClick={() => openVoucherModal('payment', { mode: 'expense' })}
+          className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-30 h-12 px-4 rounded-full bg-[#D9433B] text-white text-sm font-bold shadow-xl flex items-center gap-1.5 cursor-pointer no-print"
+        >
+          <Plus className="w-5 h-5" />
+          {isUrdu ? 'اخراجات' : 'Add Expense'}
+        </button>
+      )}
+
+      {/* Bottom navigation on phones and tablets */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-5 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
+        {phoneNav.map((item) => (
+          <button
+            key={item.key}
+            onClick={item.onClick}
+            aria-current={item.active ? 'page' : undefined}
+            className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 cursor-pointer ${
+              item.active ? 'text-[#2878C0] font-bold' : 'text-slate-500'
+            }`}
+          >
+            {item.icon}
+            <span className="text-[11px] leading-tight truncate max-w-full">{item.label}</span>
+          </button>
+        ))}
       </nav>
 
       {/* Global Voucher / Invoice Creation Modal */}

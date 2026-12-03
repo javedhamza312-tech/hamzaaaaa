@@ -13,8 +13,8 @@ import { auth } from '../lib/firebase';
 
 const inputClass = 'w-full min-h-[44px] border border-slate-300 rounded-md px-3 py-2 text-sm bg-white';
 const primaryClass =
-  'w-full min-h-[44px] bg-[#087C46] hover:bg-[#066237] disabled:opacity-60 text-white font-semibold text-sm rounded-md px-4 py-2.5 cursor-pointer';
-const linkClass = 'text-xs font-semibold text-[#087C46] hover:underline cursor-pointer';
+  'w-full min-h-[44px] bg-[#2878C0] hover:bg-[#1F66A8] disabled:opacity-60 text-white font-semibold text-sm rounded-md px-4 py-2.5 cursor-pointer';
+const linkClass = 'text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer';
 
 /** Email/password and phone OTP sign-in forms (shown only when enabled). */
 export const EmailPhoneSignIn: React.FC = () => {
@@ -119,7 +119,7 @@ export const EmailPhoneSignIn: React.FC = () => {
                 setMessage(null);
               }}
               className={`min-h-[40px] rounded-md text-sm font-semibold border cursor-pointer ${
-                tab === key ? 'bg-[#087C46] text-white border-[#087C46]' : 'bg-white text-slate-700 border-slate-300'
+                tab === key ? 'bg-[#2878C0] text-white border-[#2878C0]' : 'bg-white text-slate-700 border-slate-300'
               }`}
             >
               {key === 'email' ? 'Email' : 'Mobile number'}
