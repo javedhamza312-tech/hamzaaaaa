@@ -1,10 +1,12 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
+import { isChunkError, repairAndReload } from '../lib/chunkRecovery';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
+  chunkError?: unknown;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -17,6 +19,13 @@ export class ErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    if (isChunkError(error)) {
+      return {
+        hasError: true,
+        chunkError: error,
+        message: 'This screen could not be downloaded. Check your internet, then press reload.',
+      };
+    }
     return {
       hasError: true,
       message: getFriendlyErrorMessage(
@@ -43,7 +52,9 @@ export class ErrorBoundary extends React.Component<
               <p className="text-sm text-slate-700 leading-relaxed">{this.state.message}</p>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() =>
+                  this.state.chunkError ? void repairAndReload(this.state.chunkError) : window.location.reload()
+                }
                 className="w-full min-h-[44px] bg-[#00A86B] hover:bg-[#087C46] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
