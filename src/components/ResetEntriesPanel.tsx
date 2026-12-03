@@ -91,7 +91,7 @@ export const ResetEntriesPanel: React.FC = () => {
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={busy || confirmText.trim() !== 'RESET'}
+              disabled={busy || confirmText.trim().toUpperCase() !== 'RESET'}
               onClick={() => void reset()}
               className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
             >
