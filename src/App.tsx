@@ -251,7 +251,7 @@ const BookWorkspace: React.FC = () => {
       </div>
 
       {/* Fixed 6-Tab Bottom Navigation (Mobile & Tablet, 56px height + safe area) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-white border-t border-slate-200 grid grid-cols-6 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-6 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
         {navItems.map((item) => {
           const active = activeTab === item.key;
           return (
@@ -266,7 +266,7 @@ const BookWorkspace: React.FC = () => {
                 <span className="absolute top-0 left-2 right-2 h-0.5 bg-[#00A86B] rounded-b" />
               )}
               {item.icon}
-              <span className="text-[10px] leading-tight truncate max-w-full whitespace-nowrap">
+              <span className="text-[9.5px] tracking-tight leading-tight truncate max-w-full whitespace-nowrap">
                 {item.label}
               </span>
             </button>

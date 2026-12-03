@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { USE_REDIRECT_SIGN_IN } from '../lib/authConfig';
+import { AUTH_FEATURES, USE_REDIRECT_SIGN_IN } from '../lib/authConfig';
 import {
   authErrorMessage,
   completePendingLink,
@@ -11,6 +11,7 @@ import {
   PendingLink,
   pendingLinkFromError,
   startOAuthSignIn,
+  isProviderConfigured,
 } from '../lib/authCore';
 import {
   Account,
@@ -800,7 +801,20 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
   const signInWithGoogle = () => signInWithOAuth('google.com');
-  const signInWithApple = () => signInWithOAuth('apple.com');
+  const appleReadyRef = useRef(true);
+  useEffect(() => {
+    if (!AUTH_FEATURES.apple || auth.currentUser || import.meta.env?.DEV) return;
+    void isProviderConfigured(auth.app.options.apiKey || '', 'apple.com').then((ok) => {
+      appleReadyRef.current = ok;
+    });
+  }, []);
+  const signInWithApple = async () => {
+    if (!appleReadyRef.current) {
+      setErrorMsg('Sign in with Apple is not enabled yet. Please use another sign-in option.');
+      return;
+    }
+    await signInWithOAuth('apple.com');
+  };
 
   const refreshVerification = async (): Promise<boolean> => {
     const current = auth.currentUser;

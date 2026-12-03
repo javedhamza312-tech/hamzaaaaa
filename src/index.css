@@ -30,6 +30,24 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Phones: behave like an app. */
+@media (max-width: 767px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  /* iOS zooms the page when a focused field's text is under 16px. */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  button {
+    touch-action: manipulation;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

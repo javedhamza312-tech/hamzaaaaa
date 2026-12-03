@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import { AppCheck, initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
+  connectFirestoreEmulator,
   doc,
   Firestore,
   getDocFromServer,
@@ -15,9 +16,17 @@ import { FirebaseStorage, getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { AUTH_DOMAIN_OVERRIDE, USE_REDIRECT_SIGN_IN } from './authConfig';
 
+// Local testing against the Firebase emulators; compiled out of production builds.
+const USE_EMULATORS = Boolean(import.meta.env?.DEV) && import.meta.env?.VITE_USE_EMULATORS === 'true';
+const DATABASE_ID = USE_EMULATORS ? '(default)' : firebaseConfig.firestoreDatabaseId;
+
 const app = initializeApp(
-  // Only override on the matching host, so previews and localhost keep the default handler.
-  USE_REDIRECT_SIGN_IN ? { ...firebaseConfig, authDomain: AUTH_DOMAIN_OVERRIDE } : firebaseConfig
+  USE_EMULATORS
+    ? { ...firebaseConfig, projectId: 'demo-hisabui' }
+    : // Only override on the matching host, so previews and localhost keep the default handler.
+      USE_REDIRECT_SIGN_IN
+      ? { ...firebaseConfig, authDomain: AUTH_DOMAIN_OVERRIDE }
+      : firebaseConfig
 );
 
 function createFirestore(): Firestore {
@@ -30,17 +39,21 @@ function createFirestore(): Firestore {
             tabManager: persistentMultipleTabManager(),
           }),
         },
-        firebaseConfig.firestoreDatabaseId
+        DATABASE_ID
       );
     } catch {
-      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      return getFirestore(app, DATABASE_ID);
     }
   }
-  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  return getFirestore(app, DATABASE_ID);
 }
 
 export const db: Firestore = createFirestore();
 export const auth = getAuth(app);
+if (USE_EMULATORS) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8089);
+}
 export const googleAuthProvider = new GoogleAuthProvider();
 export const storage: FirebaseStorage = getStorage(app);
 
@@ -65,7 +78,11 @@ const recaptchaSiteKey =
     ? (firebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey!.trim()
     : '');
 
-if (typeof window !== 'undefined' && recaptchaSiteKey) {
+// A reCAPTCHA v3 site key is ~40 characters starting "6L". Anything else (e.g. a placeholder
+// value in the hosting settings) would only produce failing background requests.
+const hasValidSiteKey = /^6L[0-9A-Za-z_-]{30,}$/.test(recaptchaSiteKey);
+
+if (typeof window !== 'undefined' && hasValidSiteKey && !USE_EMULATORS) {
   try {
     if (metaEnv?.VITE_FIREBASE_APP_CHECK_DEBUG === 'true') {
       (window as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
