@@ -769,7 +769,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           </td>
                           <td className="px-3 py-2.5 font-mono-num text-slate-600">{formatDate(v.date)}</td>
                           <td className="px-3 py-2.5 font-mono-num text-slate-600">
-                            {v.dueDate || '-'}
+                            {v.dueDate ? formatDate(v.dueDate) : '-'}
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono-num font-bold text-slate-900">
                             {formatCurrency(v.grandTotal, currency)}

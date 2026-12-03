@@ -1,7 +1,7 @@
 # Sign-in setup (Google, Apple, Email, Phone)
 
 Firebase project `quantum-sublime-hflln`. Website `https://hamzaaaaa.vercel.app`.
-Apple, Email and Phone stay **hidden** until their Vercel variable is `true`.
+All four options are shown on the login page. A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
 
 ## Order of work
 1. Merge, then deploy rules (needed for phone users):
@@ -30,9 +30,7 @@ Apple, Email and Phone stay **hidden** until their Vercel variable is `true`.
 | Variable | Value | When |
 |---|---|---|
 | `VITE_FIREBASE_AUTH_DOMAIN` | `hamzaaaaa.vercel.app` | after step 2 |
-| `VITE_AUTH_APPLE` | `true` | Apple provider configured |
-| `VITE_AUTH_EMAIL` | `true` | Email/Password enabled |
-| `VITE_AUTH_PHONE` | `true` | Phone enabled |
+| `VITE_AUTH_APPLE` / `_EMAIL` / `_PHONE` | `false` (optional) | only to hide a method |
 
 Delete `VITE_FIREBASE_APP_CHECK_SITE_KEY` and `VITE_FIREBASE_APP_CHECK_DEBUG` (both are set to an invalid value).
 
@@ -46,3 +44,6 @@ Delete `VITE_FIREBASE_APP_CHECK_SITE_KEY` and `VITE_FIREBASE_APP_CHECK_DEBUG` (b
 Not covered: real Google/Apple redirect screens, reCAPTCHA, SMS and email delivery, real devices.
 Check by hand: iPhone Safari, WhatsApp link, Android Chrome, desktop Chrome, Firefox, Safari —
 sign in, reload (still signed in), sign out, sign in again and confirm your existing data.
+
+## Install as an app
+Android/desktop Chrome: "Install HisabPro app" button on the login page or the browser menu. iPhone: Safari → Share → Add to Home Screen. The installed iPhone app keeps its own sign-in (sign in once inside it). Google sign-in inside the installed iPhone app needs step 3 (redirect domain).

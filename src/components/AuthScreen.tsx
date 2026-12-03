@@ -3,6 +3,7 @@ import { BookOpen, CheckCircle2, Globe2, ShieldCheck, Smartphone } from 'lucide-
 import { useBook } from '../context/BookContext';
 import { AUTH_FEATURES, IS_EMBEDDED_ANDROID_BROWSER } from '../lib/authConfig';
 import { EmailPhoneSignIn } from './EmailPhoneSignIn';
+import { InstallAppButton } from './InstallAppButton';
 
 export const AuthScreen: React.FC = () => {
   const { signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError } = useBook();
@@ -30,7 +31,7 @@ export const AuthScreen: React.FC = () => {
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+        <div className="w-full max-w-md lg:max-w-4xl bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
           <div className="bg-[#087C46]/5 border-b border-slate-200 px-6 py-5">
             <h2 className="text-xl font-bold text-[#17251D]">Sign in to HISABPRO GLOBAL</h2>
             <p className="text-sm text-slate-600 mt-1">
@@ -38,17 +39,8 @@ export const AuthScreen: React.FC = () => {
             </p>
           </div>
 
-          <div className="p-6 space-y-5">
-            {errorMsg && (
-              <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-3 flex items-start justify-between gap-2">
-                <span>{errorMsg}</span>
-                <button onClick={clearError} className="font-semibold underline shrink-0 cursor-pointer">
-                  Dismiss
-                </button>
-              </div>
-            )}
-
-            <ul className="space-y-3 text-sm text-slate-700">
+          <div className="p-6 flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
+            <ul className="order-last lg:order-none space-y-3 text-sm text-slate-700 border-t border-slate-100 pt-4 lg:border-t-0 lg:pt-0">
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>Double-entry accounting with 8 voucher types &amp; live Trial Balance</span>
@@ -66,6 +58,16 @@ export const AuthScreen: React.FC = () => {
                 <span>Private per-user cloud books with English &amp; Urdu RTL support</span>
               </li>
             </ul>
+
+            <div className="space-y-4">
+            {errorMsg && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-3 flex items-start justify-between gap-2">
+                <span>{errorMsg}</span>
+                <button onClick={clearError} className="font-semibold underline shrink-0 cursor-pointer">
+                  Dismiss
+                </button>
+              </div>
+            )}
 
             {IS_EMBEDDED_ANDROID_BROWSER && (
               <div className="text-xs rounded p-3 bg-amber-50 border border-amber-200 text-amber-800">
@@ -115,6 +117,9 @@ export const AuthScreen: React.FC = () => {
             )}
 
             <EmailPhoneSignIn />
+
+            <InstallAppButton />
+            </div>
           </div>
         </div>
       </main>

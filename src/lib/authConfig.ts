@@ -1,13 +1,14 @@
 /**
- * Which sign-in options are shown, controlled by environment variables so that a method only
- * appears after it has been enabled in the Firebase console (see AUTH_SETUP.md).
+ * Sign-in options on the login page. All are shown; set VITE_AUTH_APPLE / _EMAIL / _PHONE to
+ * "false" to hide one. A method that is not yet enabled in the Firebase console tells the user
+ * so when used (see AUTH_SETUP.md).
  */
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
 
 export const AUTH_FEATURES = {
-  apple: env.VITE_AUTH_APPLE === 'true',
-  email: env.VITE_AUTH_EMAIL === 'true',
-  phone: env.VITE_AUTH_PHONE === 'true',
+  apple: env.VITE_AUTH_APPLE !== 'false',
+  email: env.VITE_AUTH_EMAIL !== 'false',
+  phone: env.VITE_AUTH_PHONE !== 'false',
 };
 
 /** Domain that serves the Firebase sign-in handler for this app (empty = Firebase default). */

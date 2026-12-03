@@ -56,6 +56,21 @@ export async function linkOAuth(user: User, method: OAuthMethod, useRedirect: bo
   else await linkWithPopup(user, oauthProvider(method));
 }
 
+/** false only when Firebase says the provider is not configured; unknown/offline counts as available. */
+export async function isProviderConfigured(apiKey: string, method: OAuthMethod): Promise<boolean> {
+  try {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ providerId: method, continueUri: window.location.origin }),
+    });
+    const body = (await res.json()) as { error?: { message?: string } };
+    return !String(body.error?.message || '').startsWith('OPERATION_NOT_ALLOWED');
+  } catch {
+    return true;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Email + password
 // ---------------------------------------------------------------------------
