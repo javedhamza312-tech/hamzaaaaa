@@ -197,7 +197,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
       <div className="bg-white border border-slate-200 rounded-md w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-1.5">
               <Wallet className="w-4 h-4" />
@@ -223,14 +223,14 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
             </div>
           )}
           {successMsg && (
-            <div className="bg-sky-50 border border-sky-200 text-[#2878C0] text-xs rounded p-2.5 flex items-center gap-1.5">
+            <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded p-2.5 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
 
           {/* Invoice Balance Summary */}
-          <div className="grid grid-cols-3 gap-2 bg-[#EEF1F5] border border-slate-200 rounded p-3 text-center">
+          <div className="grid grid-cols-3 gap-2 bg-[#F5F8F6] border border-slate-200 rounded p-3 text-center">
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-500">Invoice Total</div>
               <div className="text-sm font-bold font-mono-num text-slate-900">
@@ -239,7 +239,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
             </div>
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-500">Paid So Far</div>
-              <div className="text-sm font-bold font-mono-num text-[#2878C0]">
+              <div className="text-sm font-bold font-mono-num text-[#087C46]">
                 {formatCurrency(invoice.paidAmount, currency)}
               </div>
             </div>
@@ -247,7 +247,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               <div className="text-[10px] uppercase font-bold text-slate-500">Balance Due</div>
               <div
                 className={`text-sm font-bold font-mono-num ${
-                  invoice.remainingAmount > 0 ? 'text-red-600' : 'text-[#2878C0]'
+                  invoice.remainingAmount > 0 ? 'text-red-600' : 'text-[#087C46]'
                 }`}
               >
                 {formatCurrency(invoice.remainingAmount, currency)}
@@ -279,7 +279,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
           {/* New Payment Form */}
           <form onSubmit={handleRecordPayment} className="space-y-3 border border-slate-200 rounded p-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#2878C0]">Record Payment Allocation</span>
+              <span className="text-xs font-bold text-[#087C46]">Record Payment Allocation</span>
               {invoice.remainingAmount > 0 && (
                 <div className="flex items-center gap-1">
                   <button
@@ -299,7 +299,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setAmountInput(String(round2(invoice.remainingAmount)))}
-                    className="px-2 py-0.5 text-[10px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded hover:bg-sky-100 cursor-pointer"
+                    className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-[#087C46] border border-emerald-200 rounded hover:bg-emerald-100 cursor-pointer"
                   >
                     Full Due
                   </button>
@@ -345,7 +345,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                     onClick={() => handleSelectMethod(m)}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold border flex items-center gap-1 cursor-pointer ${
                       paymentMethod === m
-                        ? 'bg-[#2878C0] text-white border-[#2878C0]'
+                        ? 'bg-[#087C46] text-white border-[#087C46]'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
@@ -406,7 +406,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                   type="checkbox"
                   checked={allowAdvance}
                   onChange={(e) => setAllowAdvance(e.target.checked)}
-                  className="accent-[#2878C0]"
+                  className="accent-[#087C46]"
                 />
                 Allow Advance / Overpayment Credit
               </label>
@@ -416,7 +416,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
               >
                 {saving ? 'Posting Payment...' : 'Record & Post Payment'}
               </button>
@@ -470,7 +470,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`font-mono-num font-bold ${
-                            p.recordType === 'refund' ? 'text-red-600' : 'text-[#2878C0]'
+                            p.recordType === 'refund' ? 'text-red-600' : 'text-[#087C46]'
                           }`}
                         >
                           {p.recordType === 'refund' ? '-' : ''}

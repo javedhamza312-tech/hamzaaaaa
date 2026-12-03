@@ -9,9 +9,9 @@ export const AuthScreen: React.FC = () => {
   const { signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError } = useBook();
 
   return (
-    <div className="min-h-screen bg-[#EEF1F5] text-[#17251D] flex flex-col">
+    <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
       {/* Classic Book Keeper Green Top Header */}
-      <header className="bg-[#2878C0] text-white px-6 py-4 shadow-sm">
+      <header className="bg-[#087C46] text-white px-6 py-4 shadow-sm">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center border border-white/20">
@@ -32,7 +32,7 @@ export const AuthScreen: React.FC = () => {
 
       <main className="flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-md lg:max-w-4xl bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-          <div className="bg-[#2878C0]/5 border-b border-slate-200 px-6 py-5">
+          <div className="bg-[#087C46]/5 border-b border-slate-200 px-6 py-5">
             <h2 className="text-xl font-bold text-[#17251D]">Sign in to HISABPRO GLOBAL</h2>
             <p className="text-sm text-slate-600 mt-1">
               Every account starts with an isolated, real-time double-entry business ledger. Zero sample data.
@@ -42,19 +42,19 @@ export const AuthScreen: React.FC = () => {
           <div className="p-6 flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
             <ul className="order-last lg:order-none space-y-3 text-sm text-slate-700 border-t border-slate-100 pt-4 lg:border-t-0 lg:pt-0">
               <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#2878C0] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>Double-entry accounting with 8 voucher types &amp; live Trial Balance</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <Globe2 className="w-4 h-4 text-[#2878C0] shrink-0 mt-0.5" />
+                <Globe2 className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>International invoicing, configurable GST/VAT taxes, PDF &amp; Excel exports</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <Smartphone className="w-4 h-4 text-[#2878C0] shrink-0 mt-0.5" />
+                <Smartphone className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>Automatic inventory stock ledger, barcodes &amp; low-stock alerts</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#2878C0] shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>Private per-user cloud books with English &amp; Urdu RTL support</span>
               </li>
             </ul>
@@ -79,7 +79,7 @@ export const AuthScreen: React.FC = () => {
               type="button"
               onClick={() => void signInWithGoogle()}
               disabled={signingIn}
-              className="w-full min-h-[44px] disabled:opacity-70 bg-[#2878C0] hover:bg-[#1F66A8] text-white font-semibold text-sm rounded-md px-4 py-2.5 flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] disabled:opacity-70 bg-[#087C46] hover:bg-[#066237] text-white font-semibold text-sm rounded-md px-4 py-2.5 flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24">
                 <path

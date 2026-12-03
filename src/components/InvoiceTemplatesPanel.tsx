@@ -157,7 +157,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-md p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
-            <LayoutTemplate className="w-4 h-4 text-[#2878C0]" />
+            <LayoutTemplate className="w-4 h-4 text-[#087C46]" />
             Invoice Template Designer
           </h3>
           <p className="text-xs text-slate-500">
@@ -167,7 +167,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => openNewFromPreset()}
-          className="px-3.5 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" /> New Custom Template
         </button>
@@ -184,7 +184,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
               key={p.preset}
               type="button"
               onClick={() => openNewFromPreset(p)}
-              className="border border-slate-200 hover:border-[#2878C0] rounded p-3 text-left transition-colors bg-[#EEF1F5]/60 hover:bg-sky-50/40 cursor-pointer"
+              className="border border-slate-200 hover:border-[#087C46] rounded p-3 text-left transition-colors bg-[#F5F8F6]/60 hover:bg-emerald-50/40 cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-900">{p.label}</span>
@@ -196,7 +196,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
               <div className="text-[11px] text-slate-500 mt-1">
                 Paper: {p.paperSize === 'receipt_80mm' ? '80mm Thermal Receipt' : 'A4 Standard'}
               </div>
-              <div className="mt-2 text-[11px] font-semibold text-[#2878C0]">
+              <div className="mt-2 text-[11px] font-semibold text-[#087C46]">
                 + Customize &amp; Save
               </div>
             </button>
@@ -233,7 +233,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                           {tpl.name}
                         </span>
                         {isDef && (
-                          <span className="px-1.5 py-0.5 bg-sky-100 text-[#2878C0] rounded text-[10px] font-bold flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 bg-emerald-100 text-[#087C46] rounded text-[10px] font-bold flex items-center gap-0.5">
                             <Check className="w-3 h-3" /> Default
                           </span>
                         )}
@@ -256,7 +256,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openEdit(tpl)}
-                      className="px-2.5 py-1 border border-slate-300 rounded text-xs font-semibold text-[#2878C0] hover:bg-sky-50 flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 border border-slate-300 rounded text-xs font-semibold text-[#087C46] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
                     >
                       <Edit2 className="w-3 h-3" /> Edit
                     </button>
@@ -280,7 +280,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between shrink-0">
+            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
               <h3 className="text-sm font-bold">
                 {editing ? 'Edit Invoice Template' : 'Customize Invoice Template'}
               </h3>
@@ -449,27 +449,27 @@ export const InvoiceTemplatesPanel: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} className="accent-[#2878C0]" />
+                      <input type="checkbox" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} className="accent-[#087C46]" />
                       Show Business Logo
                     </label>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" checked={showSignature} onChange={(e) => setShowSignature(e.target.checked)} className="accent-[#2878C0]" />
+                      <input type="checkbox" checked={showSignature} onChange={(e) => setShowSignature(e.target.checked)} className="accent-[#087C46]" />
                       Show Signature
                     </label>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" checked={showTaxBreakdown} onChange={(e) => setShowTaxBreakdown(e.target.checked)} className="accent-[#2878C0]" />
+                      <input type="checkbox" checked={showTaxBreakdown} onChange={(e) => setShowTaxBreakdown(e.target.checked)} className="accent-[#087C46]" />
                       Show Tax Breakdown
                     </label>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" checked={showAmountInWords} onChange={(e) => setShowAmountInWords(e.target.checked)} className="accent-[#2878C0]" />
+                      <input type="checkbox" checked={showAmountInWords} onChange={(e) => setShowAmountInWords(e.target.checked)} className="accent-[#087C46]" />
                       Show Amount in Words
                     </label>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" checked={showPaymentHistory} onChange={(e) => setShowPaymentHistory(e.target.checked)} className="accent-[#2878C0]" />
+                      <input type="checkbox" checked={showPaymentHistory} onChange={(e) => setShowPaymentHistory(e.target.checked)} className="accent-[#087C46]" />
                       Show Payment History
                     </label>
-                    <label className="inline-flex items-center gap-1.5 font-bold text-[#2878C0] cursor-pointer">
-                      <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} className="accent-[#2878C0]" />
+                    <label className="inline-flex items-center gap-1.5 font-bold text-[#087C46] cursor-pointer">
+                      <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} className="accent-[#087C46]" />
                       Set as Default Template
                     </label>
                   </div>
@@ -564,7 +564,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? 'Saving...' : 'Save Template'}
                 </button>

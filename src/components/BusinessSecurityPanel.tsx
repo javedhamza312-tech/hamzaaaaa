@@ -629,7 +629,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             type="button"
             onClick={() => setTab(key)}
             className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-              tab === key ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              tab === key ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
@@ -642,7 +642,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
         <div
           className={`px-3.5 py-2.5 rounded border text-xs flex items-center justify-between gap-2 ${
             notice.type === 'ok'
-              ? 'bg-sky-50 border-sky-200 text-[#2878C0]'
+              ? 'bg-emerald-50 border-emerald-200 text-[#087C46]'
               : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
@@ -676,7 +676,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => handleAcceptInvite(inv)}
-                className="px-3 py-1.5 bg-[#2878C0] text-white rounded font-semibold cursor-pointer"
+                className="px-3 py-1.5 bg-[#087C46] text-white rounded font-semibold cursor-pointer"
               >
                 Accept &amp; Switch
               </button>
@@ -697,7 +697,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             </div>
             <div className="flex items-center gap-2">
               {can('manageBusiness') && (
-                <label className="px-3 py-1.5 border border-sky-200 bg-sky-50 text-[#2878C0] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                <label className="px-3 py-1.5 border border-emerald-200 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>Upload Cloud Logo</span>
                   <input
@@ -715,7 +715,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setCreateBizOpen(true)}
-                className="px-3.5 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Create New Business
               </button>
@@ -724,7 +724,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {memberships.length === 0 && business && (
-              <div className="bg-white border-2 border-[#2878C0] rounded-md p-4 flex items-center justify-between">
+              <div className="bg-white border-2 border-[#087C46] rounded-md p-4 flex items-center justify-between">
                 <div>
                   <div className="text-sm font-bold text-slate-900">{business.businessName}</div>
                   <div className="text-xs text-slate-500 mt-0.5">
@@ -732,7 +732,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     <span className="font-mono-num">{activeBusinessId.slice(0, 12)}</span>
                   </div>
                 </div>
-                <span className="px-2 py-1 rounded text-[11px] font-bold bg-[#2878C0] text-white">
+                <span className="px-2 py-1 rounded text-[11px] font-bold bg-[#087C46] text-white">
                   Active (Owner)
                 </span>
               </div>
@@ -743,7 +743,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 <div
                   key={m.businessId}
                   className={`bg-white rounded-md p-4 border flex items-center justify-between gap-3 ${
-                    isActive ? 'border-2 border-[#2878C0] bg-sky-50/20' : 'border-slate-200'
+                    isActive ? 'border-2 border-[#087C46] bg-emerald-50/20' : 'border-slate-200'
                   }`}
                 >
                   <div className="min-w-0">
@@ -760,20 +760,20 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 mt-1">
-                      <span className="font-mono-num font-semibold text-[#2878C0]">{m.currency}</span>
+                      <span className="font-mono-num font-semibold text-[#087C46]">{m.currency}</span>
                       {m.country ? ` · ${m.country}` : ''} · ID:{' '}
                       <span className="font-mono-num">{m.businessId.slice(0, 14)}</span>
                     </div>
                   </div>
                   {isActive ? (
-                    <span className="px-2.5 py-1 rounded bg-sky-100 text-[#2878C0] text-xs font-bold shrink-0">
+                    <span className="px-2.5 py-1 rounded bg-emerald-100 text-[#087C46] text-xs font-bold shrink-0">
                       Active
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void switchBusiness(m.businessId)}
-                      className="px-3 py-1.5 border border-[#2878C0] text-[#2878C0] hover:bg-[#2878C0] hover:text-white rounded text-xs font-semibold shrink-0 cursor-pointer"
+                      className="px-3 py-1.5 border border-[#087C46] text-[#087C46] hover:bg-[#087C46] hover:text-white rounded text-xs font-semibold shrink-0 cursor-pointer"
                     >
                       Switch
                     </button>
@@ -800,7 +800,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   className="w-12 h-12 rounded-full object-cover border border-slate-200"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-sky-100 text-[#2878C0] flex items-center justify-center font-bold text-base">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-[#087C46] flex items-center justify-center font-bold text-base">
                   {(profName || user?.email || 'U').slice(0, 1).toUpperCase()}
                 </div>
               )}
@@ -810,13 +810,13 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 </div>
                 <div className="text-xs text-slate-500">
                   UID: <span className="font-mono-num">{user?.uid}</span> · Status:{' '}
-                  <span className="text-[#2878C0] font-semibold">
+                  <span className="text-[#087C46] font-semibold">
                     {userProfile?.accountStatus || 'active'}
                   </span>
                 </div>
               </div>
             </div>
-            <label className="px-3 py-1.5 border border-sky-200 bg-sky-50 text-[#2878C0] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+            <label className="px-3 py-1.5 border border-emerald-200 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
               <ImagePlus className="w-3.5 h-3.5" />
               Upload Photo
               <input
@@ -863,7 +863,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Active Role in Workspace</label>
-              <div className="px-3 py-2 border border-slate-200 bg-slate-50 rounded text-xs font-bold text-[#2878C0]">
+              <div className="px-3 py-2 border border-slate-200 bg-slate-50 rounded text-xs font-bold text-[#087C46]">
                 {currentMember?.customRoleName || currentMember?.role || 'Owner'}
               </div>
             </div>
@@ -873,7 +873,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="px-4 py-2 bg-[#2878C0] text-white rounded text-xs font-bold cursor-pointer"
+              className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-bold cursor-pointer"
             >
               {busy ? 'Saving...' : 'Save User Profile'}
             </button>
@@ -891,7 +891,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <UserPlus className="w-4 h-4 text-[#2878C0]" /> Invite Team Member (RBAC)
+                  <UserPlus className="w-4 h-4 text-[#087C46]" /> Invite Team Member (RBAC)
                 </h3>
                 <span className="text-[11px] text-slate-500">
                   Enforced by Firestore Rules &amp; Cloud Functions
@@ -969,7 +969,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                         onChange={(e) =>
                           setInvitePerms((prev) => ({ ...prev, [key]: e.target.checked }))
                         }
-                        className="accent-[#2878C0]"
+                        className="accent-[#087C46]"
                       />
                       <span className="truncate">{PERMISSION_LABELS[key]}</span>
                     </label>
@@ -981,7 +981,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-[#2878C0] text-white rounded text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-bold cursor-pointer"
                 >
                   {busy ? 'Sending...' : 'Send Team Invitation'}
                 </button>
@@ -1102,7 +1102,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 type="button"
                 onClick={() => setOpsSubTab(k)}
                 className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                  opsSubTab === k ? 'bg-[#2878C0] text-white' : 'bg-slate-100 text-slate-700'
+                  opsSubTab === k ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" /> {label}
@@ -1146,7 +1146,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="bg-[#2878C0] text-white rounded px-3 py-2 font-bold cursor-pointer"
+                    className="bg-[#087C46] text-white rounded px-3 py-2 font-bold cursor-pointer"
                   >
                     + Add Supplier
                   </button>
@@ -1216,7 +1216,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="bg-[#2878C0] text-white rounded px-3 py-2 font-bold cursor-pointer"
+                    className="bg-[#087C46] text-white rounded px-3 py-2 font-bold cursor-pointer"
                   >
                     + Add Warehouse
                   </button>
@@ -1230,7 +1230,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                       {w.code && <span className="font-mono-num text-slate-500 ml-2">({w.code})</span>}
                       {w.city && <span className="text-slate-500 ml-2">· {w.city}</span>}
                       {w.isDefault && (
-                        <span className="ml-2 px-1.5 py-0.5 bg-sky-50 text-[#2878C0] rounded text-[10px] font-bold">
+                        <span className="ml-2 px-1.5 py-0.5 bg-emerald-50 text-[#087C46] rounded text-[10px] font-bold">
                           Default
                         </span>
                       )}
@@ -1339,7 +1339,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                         type="checkbox"
                         checked={expIsRecurring}
                         onChange={(e) => setExpIsRecurring(e.target.checked)}
-                        className="accent-[#2878C0]"
+                        className="accent-[#087C46]"
                       />
                       Recurring
                     </label>
@@ -1359,7 +1359,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="bg-[#2878C0] text-white rounded px-3 py-2 font-bold cursor-pointer"
+                    className="bg-[#087C46] text-white rounded px-3 py-2 font-bold cursor-pointer"
                   >
                     + Save Expense
                   </button>
@@ -1374,7 +1374,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     onClick={() => setExpStatusFilter(st)}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold capitalize cursor-pointer ${
                       expStatusFilter === st
-                        ? 'bg-[#2878C0] text-white'
+                        ? 'bg-[#087C46] text-white'
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
@@ -1399,7 +1399,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                                   st === 'paid'
-                                    ? 'bg-sky-100 text-[#2878C0]'
+                                    ? 'bg-emerald-100 text-[#087C46]'
                                     : st === 'approved'
                                       ? 'bg-blue-100 text-blue-700'
                                       : st === 'rejected'
@@ -1452,7 +1452,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleExpenseStatusChange(ex, 'paid')}
-                                  className="px-2 py-1 bg-[#2878C0] text-white rounded text-[11px] font-semibold cursor-pointer"
+                                  className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold cursor-pointer"
                                 >
                                   Pay &amp; Post
                                 </button>
@@ -1504,7 +1504,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="bg-[#2878C0] text-white rounded px-3 py-2 font-bold cursor-pointer"
+                    className="bg-[#087C46] text-white rounded px-3 py-2 font-bold cursor-pointer"
                   >
                     + Add Tax Profile
                   </button>
@@ -1544,7 +1544,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
-                  <Database className="w-4 h-4 text-[#2878C0]" /> Safe Data Backup &amp; Non-Destructive Migration
+                  <Database className="w-4 h-4 text-[#087C46]" /> Safe Data Backup &amp; Non-Destructive Migration
                 </h3>
                 <p className="text-xs text-slate-500">
                   All existing accounts, invoices, inventory, and ledgers are preserved untouched.
@@ -1570,7 +1570,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                   </button>
                 )}
                 {can('manageBusiness') && can('exportBackup') && (
-                  <label className="px-3 py-1.5 border border-emerald-300 bg-sky-50 text-[#2878C0] rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                  <label className="px-3 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" /> Restore from JSON Backup
                     <input
                       type="file"
@@ -1590,7 +1590,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     type="button"
                     disabled={migLoading}
                     onClick={() => void handleRunMigration()}
-                    className="px-3 py-1.5 bg-[#2878C0] text-white rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" /> Run Safe Upgrade Migration
                   </button>
@@ -1600,7 +1600,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
 
             {restoreSummary && (
               <div className="bg-emerald-50 border border-emerald-200 rounded p-3 text-xs space-y-1">
-                <div className="font-bold text-[#2878C0]">
+                <div className="font-bold text-[#087C46]">
                   Non-Destructive Restore Complete: {restoreSummary.restoredCount} restored,{' '}
                   {restoreSummary.skippedCount} existing skipped
                 </div>
@@ -1619,7 +1619,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 <div className="flex flex-wrap items-center gap-4">
                   <span>
                     Status:{' '}
-                    <strong className={migReport.alreadyMigrated ? 'text-[#2878C0]' : 'text-amber-700'}>
+                    <strong className={migReport.alreadyMigrated ? 'text-[#087C46]' : 'text-amber-700'}>
                       {migReport.alreadyMigrated
                         ? 'Schema v2 Multi-Business Ready'
                         : 'Pending Legacy Backfill'}
@@ -1647,7 +1647,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
           {/* Security & App Check Card */}
           <div className="bg-white border border-slate-200 rounded-md p-4 space-y-2 text-xs">
             <div className="font-bold text-slate-900 flex items-center gap-1.5">
-              <Shield className="w-4 h-4 text-[#2878C0]" /> Firebase Security &amp; App Check Posture
+              <Shield className="w-4 h-4 text-[#087C46]" /> Firebase Security &amp; App Check Posture
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600">
               <div className="p-2.5 bg-slate-50 rounded border border-slate-200">
@@ -1657,7 +1657,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
               <div className="p-2.5 bg-slate-50 rounded border border-slate-200">
                 <div>
                   App Check Status:{' '}
-                  <strong className={appCheck.enabled ? 'text-[#2878C0]' : 'text-amber-700'}>
+                  <strong className={appCheck.enabled ? 'text-[#087C46]' : 'text-amber-700'}>
                     {appCheck.enabled ? 'Active (reCAPTCHA v3)' : 'Optional Site Key Not Set'}
                   </strong>
                 </div>
@@ -1672,7 +1672,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {createBizOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">Create New Business</h3>
               <button type="button" onClick={() => setCreateBizOpen(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1769,7 +1769,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-[#2878C0] text-white rounded font-bold cursor-pointer"
+                  className="px-4 py-2 bg-[#087C46] text-white rounded font-bold cursor-pointer"
                 >
                   {busy ? 'Creating...' : 'Create Business'}
                 </button>
@@ -1783,7 +1783,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {editingMember && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
-            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">Edit Role — {editingMember.displayName}</h3>
               <button type="button" onClick={() => setEditingMember(null)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1841,7 +1841,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                       onChange={(e) =>
                         setEditPerms((prev) => ({ ...prev, [key]: e.target.checked }))
                       }
-                      className="accent-[#2878C0]"
+                      className="accent-[#087C46]"
                     />
                     <span>{PERMISSION_LABELS[key]}</span>
                   </label>
@@ -1858,7 +1858,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-[#2878C0] text-white rounded font-bold cursor-pointer"
+                  className="px-4 py-2 bg-[#087C46] text-white rounded font-bold cursor-pointer"
                 >
                   Save Role Changes
                 </button>

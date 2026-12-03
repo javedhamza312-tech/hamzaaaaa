@@ -156,7 +156,7 @@ export const ImportDataPanel: React.FC = () => {
         <button type="button" onClick={downloadTemplate} className="min-h-[40px] px-3 border border-slate-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
           <Download className="w-3.5 h-3.5" /> Template
         </button>
-        <label className="min-h-[40px] px-3 border border-[#2878C0] text-[#2878C0] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <label className="min-h-[40px] px-3 border border-[#087C46] text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
           <Upload className="w-3.5 h-3.5" /> Choose file
           <input
             type="file"
@@ -194,7 +194,7 @@ export const ImportDataPanel: React.FC = () => {
               type="button"
               disabled={busy || good.length === 0}
               onClick={() => void runImport()}
-              className="min-h-[40px] px-4 bg-[#2878C0] text-white text-xs font-semibold rounded disabled:opacity-50 cursor-pointer"
+              className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded disabled:opacity-50 cursor-pointer"
             >
               {busy ? `Importing ${progress}…` : `Import ${good.length} ${LABELS[kind].toLowerCase()}`}
             </button>

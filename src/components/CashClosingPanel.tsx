@@ -166,7 +166,7 @@ export const CashClosingPanel: React.FC = () => {
           type="button"
           disabled={!canPost || saving || countedNum === null}
           onClick={() => void handlePost()}
-          className="w-full sm:w-auto px-4 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white font-semibold rounded disabled:opacity-50 cursor-pointer min-h-[40px]"
+          className="w-full sm:w-auto px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white font-semibold rounded disabled:opacity-50 cursor-pointer min-h-[40px]"
           title={canPost ? '' : 'Requires the "Post Journals" permission'}
         >
           {saving ? 'Posting…' : difference === 0 ? 'Confirm Closing' : 'Post Cash Closing'}
