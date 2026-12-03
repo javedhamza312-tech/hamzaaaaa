@@ -55,7 +55,7 @@ interface AccountsTabProps {
 }
 
 const CATEGORY_ICON: Record<AccountCategory, { icon: React.ReactNode; color: string }> = {
-  'Cash-in-hand': { icon: <Wallet className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  'Cash-in-hand': { icon: <Wallet className="w-4 h-4" />, color: 'bg-sky-50 text-[#2878C0]' },
   'Bank Accounts': { icon: <Landmark className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
   Customers: { icon: <Users className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
   Suppliers: { icon: <Truck className="w-4 h-4" />, color: 'bg-red-50 text-red-600' },
@@ -675,7 +675,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             type="button"
             onClick={() => setViewMode(id)}
             className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-              viewMode === id ? 'bg-[#087C46] text-white' : 'text-slate-700 hover:bg-slate-100'
+              viewMode === id ? 'bg-[#2878C0] text-white' : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
@@ -696,7 +696,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-[#087C46]"
+              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-[#2878C0]"
             />
           </div>
           {availableGroups.length > 0 && (
@@ -715,7 +715,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           )}
           <button
             onClick={() => openCreateModal()}
-            className="min-h-[40px] px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="min-h-[40px] px-3.5 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Add Account
@@ -731,7 +731,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             }}
             className={`px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap cursor-pointer ${
               selectedCategory === 'All'
-                ? 'bg-[#087C46] text-white'
+                ? 'bg-[#2878C0] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -748,7 +748,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 }}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-[#087C46] text-white'
+                    ? 'bg-[#2878C0] text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -767,7 +767,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               <p className="text-sm text-slate-500">{t.common.noRecords}</p>
               <button
                 onClick={() => openCreateModal()}
-                className="px-3.5 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+                className="px-3.5 py-2 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
               >
                 + Add Account in {selectedCategory === 'All' ? 'Chart of Accounts' : selectedCategory}
               </button>
@@ -895,7 +895,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               </div>
               <div className="p-3 bg-emerald-50/40">
                 <div className="text-slate-600 font-semibold">{t.common.currentBalance}</div>
-                <div className="font-bold font-mono-num text-[#087C46] mt-0.5">
+                <div className="font-bold font-mono-num text-[#2878C0] mt-0.5">
                   {formatCurrency(selectedAccount.netBalance, currency)} {selectedAccount.balanceSide}
                 </div>
               </div>
@@ -907,7 +907,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 {selectedAccount.category === 'Customers' && (
                   <button
                     onClick={() => openVoucherModal('receipt', { partyId: selectedAccount.id })}
-                    className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+                    className="px-3 py-1.5 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
                   >
                     + Receive Payment
                   </button>
@@ -926,7 +926,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                       href={buildWhatsAppPartyReminderUrl(selectedAccount)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] text-xs font-semibold rounded flex items-center gap-1 hover:bg-emerald-100"
+                      className="px-2.5 py-1.5 border border-emerald-300 bg-sky-50 text-[#2878C0] text-xs font-semibold rounded flex items-center gap-1 hover:bg-sky-100"
                     >
                       <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Reminder
                     </a>
@@ -937,7 +937,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     >
                       {reminderCopied ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-[#087C46]" /> Copied
+                          <Check className="w-3.5 h-3.5 text-[#2878C0]" /> Copied
                         </>
                       ) : (
                         <>
@@ -953,7 +953,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   onClick={handlePrintPartyStatement}
                   className="px-2.5 py-1.5 border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded flex items-center gap-1 cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5 text-[#087C46]" /> Statement
+                  <FileText className="w-3.5 h-3.5 text-[#2878C0]" /> Statement
                 </button>
                 <button
                   onClick={handleExportLedgerPDF}
@@ -973,7 +973,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             {/* Account Ledger Table */}
             <div className="p-3">
               <div className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-[#087C46]" />
+                <BookOpen className="w-3.5 h-3.5 text-[#2878C0]" />
                 Account Ledger ({accountLedger.rows.length} entries)
               </div>
               <div className="overflow-x-auto border border-slate-200 rounded">
@@ -1094,7 +1094,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 type="button"
                 disabled={reconSaving}
                 onClick={handleSaveReconciliation}
-                className="px-3.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-bold cursor-pointer"
+                className="px-3.5 py-1.5 bg-[#2878C0] text-white rounded text-xs font-bold cursor-pointer"
               >
                 {reconSaving
                   ? 'Saving...'
@@ -1113,7 +1113,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             </div>
             <div className="bg-white border border-slate-200 rounded p-2.5">
               <div className="text-slate-500">Cleared / Reconciled</div>
-              <div className="font-bold font-mono-num text-sm text-[#087C46]">
+              <div className="font-bold font-mono-num text-sm text-[#2878C0]">
                 {formatCurrency(Math.abs(reconStats.clearedBalance), currency)}{' '}
                 {reconStats.clearedBalance >= 0 ? 'Dr' : 'Cr'}
               </div>
@@ -1179,11 +1179,11 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                                     [e.id]: ev.target.checked,
                                   }))
                                 }
-                                className="accent-[#087C46] cursor-pointer"
+                                className="accent-[#2878C0] cursor-pointer"
                               />
                             </td>
                             <td className="px-3 py-2 font-mono-num whitespace-nowrap">{formatDate(e.date)}</td>
-                            <td className="px-3 py-2 font-mono-num font-semibold text-[#087C46]">
+                            <td className="px-3 py-2 font-mono-num font-semibold text-[#2878C0]">
                               #{e.voucherNumber}
                             </td>
                             <td className="px-3 py-2 text-slate-700">
@@ -1224,7 +1224,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   onClick={() => setChequeFilter(st)}
                   className={`px-2.5 py-1 rounded text-xs font-semibold capitalize cursor-pointer ${
                     chequeFilter === st
-                      ? 'bg-[#087C46] text-white'
+                      ? 'bg-[#2878C0] text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -1264,7 +1264,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <td className="px-3 py-2 font-mono-num font-bold text-slate-900">
                           {row.chequeNumber}
                         </td>
-                        <td className="px-3 py-2 font-mono-num text-[#087C46]">
+                        <td className="px-3 py-2 font-mono-num text-[#2878C0]">
                           #{row.voucherNumber}
                         </td>
                         <td className="px-3 py-2 text-slate-700">{row.partyName}</td>
@@ -1276,7 +1276,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                               row.chequeStatus === 'cleared'
-                                ? 'bg-emerald-100 text-[#087C46]'
+                                ? 'bg-sky-100 text-[#2878C0]'
                                 : row.chequeStatus === 'bounced'
                                   ? 'bg-red-100 text-red-700'
                                   : 'bg-amber-100 text-amber-800'
@@ -1292,7 +1292,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                               onClick={() =>
                                 handleChequeAction('cleared', row.entryIds, row.voucherId)
                               }
-                              className="px-2 py-1 bg-emerald-50 border border-emerald-300 text-[#087C46] rounded text-[11px] font-semibold cursor-pointer"
+                              className="px-2 py-1 bg-sky-50 border border-emerald-300 text-[#2878C0] rounded text-[11px] font-semibold cursor-pointer"
                             >
                               Clear
                             </button>
@@ -1334,7 +1334,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       {formOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {editingAccount ? 'Edit Account' : 'Add New Account'}
               </h3>
@@ -1493,7 +1493,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2 bg-[#2878C0] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
                   {saving ? 'Saving...' : t.common.save}
                 </button>

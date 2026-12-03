@@ -468,7 +468,7 @@ export const InventoryTab: React.FC = () => {
         </div>
         <div className="bg-white border border-slate-200 rounded p-2.5">
           <div className="text-slate-500">Weighted Avg Value</div>
-          <div className="font-bold font-mono-num text-sm text-[#087C46] mt-0.5">
+          <div className="font-bold font-mono-num text-sm text-[#2878C0] mt-0.5">
             {formatCurrency(valuationData.totalWeightedValue, currency)}
           </div>
         </div>
@@ -499,7 +499,7 @@ export const InventoryTab: React.FC = () => {
             onClick={() => setSubTab(key)}
             className={`px-3 py-1.5 text-xs font-semibold rounded whitespace-nowrap cursor-pointer ${
               subTab === key
-                ? 'bg-[#087C46] text-white'
+                ? 'bg-[#2878C0] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -533,7 +533,7 @@ export const InventoryTab: React.FC = () => {
                 className="min-h-[38px] px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"
                 title="Scan Barcode"
               >
-                <Camera className="w-4 h-4 text-[#087C46]" /> Scan
+                <Camera className="w-4 h-4 text-[#2878C0]" /> Scan
               </button>
               <select
                 value={catFilter}
@@ -549,7 +549,7 @@ export const InventoryTab: React.FC = () => {
               </select>
               <button
                 onClick={() => openAddProduct(search.trim() && /^\d{4,}$/.test(search.trim()) ? search.trim() : '')}
-                className="min-h-[38px] px-3.5 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 py-1.5 bg-[#2878C0] hover:bg-[#1F66A8] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Add Product
               </button>
@@ -572,7 +572,7 @@ export const InventoryTab: React.FC = () => {
                   onClick={() => setStatusFilter(k)}
                   className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                     statusFilter === k
-                      ? 'bg-[#087C46] text-white'
+                      ? 'bg-[#2878C0] text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -588,7 +588,7 @@ export const InventoryTab: React.FC = () => {
                 <p className="text-sm text-slate-500">No products match the current filters.</p>
                 <button
                   onClick={() => openAddProduct()}
-                  className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+                  className="px-4 py-2 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
                 >
                   + Add Product
                 </button>
@@ -685,7 +685,7 @@ export const InventoryTab: React.FC = () => {
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => openStockMove('in', p)}
-                            className="p-1.5 text-[#087C46] hover:bg-emerald-50 rounded cursor-pointer"
+                            className="p-1.5 text-[#2878C0] hover:bg-sky-50 rounded cursor-pointer"
                             title="Stock In"
                           >
                             <PackagePlus className="w-4 h-4" />
@@ -735,7 +735,7 @@ export const InventoryTab: React.FC = () => {
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+              className="px-4 py-2 bg-[#2878C0] text-white text-xs font-semibold rounded cursor-pointer"
             >
               Add Category
             </button>
@@ -767,7 +767,7 @@ export const InventoryTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-md p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <button
               onClick={() => openStockMove('in')}
-              className="py-2 px-3 bg-emerald-50 hover:bg-[#087C46] text-[#087C46] hover:text-white border border-emerald-200 rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="py-2 px-3 bg-sky-50 hover:bg-[#2878C0] text-[#2878C0] hover:text-white border border-sky-200 rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <PackagePlus className="w-4 h-4" /> Stock In
             </button>
@@ -921,7 +921,7 @@ export const InventoryTab: React.FC = () => {
                                 p
                               )
                             }
-                            className="text-xs font-semibold text-[#087C46] hover:underline shrink-0 cursor-pointer"
+                            className="text-xs font-semibold text-[#2878C0] hover:underline shrink-0 cursor-pointer"
                           >
                             {grp.actionLabel}
                           </button>
@@ -954,7 +954,7 @@ export const InventoryTab: React.FC = () => {
                   onClick={() => setValuationViewMethod(k)}
                   className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
                     valuationViewMethod === k
-                      ? 'bg-[#087C46] text-white'
+                      ? 'bg-[#2878C0] text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -973,7 +973,7 @@ export const InventoryTab: React.FC = () => {
             </div>
             <div className="bg-white border border-slate-200 rounded-md p-3">
               <div className="text-xs text-slate-500">Weighted Avg Cost Value</div>
-              <div className="text-base font-bold font-mono-num text-[#087C46] mt-1">
+              <div className="text-base font-bold font-mono-num text-[#2878C0] mt-1">
                 {formatCurrency(valuationData.totalWeightedValue, currency)}
               </div>
             </div>
@@ -1017,7 +1017,7 @@ export const InventoryTab: React.FC = () => {
                     <td className="px-3 py-2 text-right font-mono-num text-blue-700">
                       {formatNumber(item.fifoValue)}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono-num font-bold text-[#087C46]">
+                    <td className="px-3 py-2 text-right font-mono-num font-bold text-[#2878C0]">
                       {formatNumber(item.selectedValue)}
                     </td>
                   </tr>
@@ -1032,7 +1032,7 @@ export const InventoryTab: React.FC = () => {
       {subTab === 'ledger' && (
         <div className="bg-white border border-slate-200 rounded-md p-3 space-y-3">
           <div className="flex items-center gap-2">
-            <Boxes className="w-4 h-4 text-[#087C46]" />
+            <Boxes className="w-4 h-4 text-[#2878C0]" />
             <select
               value={ledgerProductId || products[0]?.id || ''}
               onChange={(e) => setLedgerProductId(e.target.value)}
@@ -1080,7 +1080,7 @@ export const InventoryTab: React.FC = () => {
                         </td>
                         <td
                           className={`px-2.5 py-1.5 text-right font-mono-num font-semibold ${
-                            r.delta >= 0 ? 'text-[#087C46]' : 'text-red-600'
+                            r.delta >= 0 ? 'text-[#2878C0]' : 'text-red-600'
                           }`}
                         >
                           {r.delta >= 0 ? `+${r.delta}` : r.delta}
@@ -1102,7 +1102,7 @@ export const InventoryTab: React.FC = () => {
       {productModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {editingProduct ? 'Edit Product' : 'Add Product'}
               </h3>
@@ -1144,7 +1144,7 @@ export const InventoryTab: React.FC = () => {
                       onClick={() => imgInputRef.current?.click()}
                       className="px-2.5 py-1 bg-white border border-slate-300 rounded text-xs font-semibold text-slate-700 flex items-center gap-1 cursor-pointer"
                     >
-                      <Upload className="w-3.5 h-3.5 text-[#087C46]" /> Upload Photo
+                      <Upload className="w-3.5 h-3.5 text-[#2878C0]" /> Upload Photo
                     </button>
                     {pImageUrl && (
                       <button
@@ -1219,7 +1219,7 @@ export const InventoryTab: React.FC = () => {
                         onClick={() =>
                           setPBarcode(String(Math.floor(100000000000 + Math.random() * 899999999999)))
                         }
-                        className="text-[11px] font-semibold text-[#087C46] cursor-pointer"
+                        className="text-[11px] font-semibold text-[#2878C0] cursor-pointer"
                       >
                         Generate
                       </button>
@@ -1464,7 +1464,7 @@ export const InventoryTab: React.FC = () => {
                 <button
                   type="submit"
                   disabled={savingProduct}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 bg-[#2878C0] text-white rounded text-xs font-semibold cursor-pointer"
                 >
                   {savingProduct ? 'Saving...' : t.common.save}
                 </button>
@@ -1478,7 +1478,7 @@ export const InventoryTab: React.FC = () => {
       {moveModalType && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold uppercase">
                 {moveModalType === 'damaged'
                   ? 'Damaged / Spoiled Stock Write-Off'
@@ -1671,7 +1671,7 @@ export const InventoryTab: React.FC = () => {
                 <button
                   type="submit"
                   disabled={savingMove}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 bg-[#2878C0] text-white rounded text-xs font-semibold cursor-pointer"
                 >
                   {savingMove ? 'Saving...' : t.common.save}
                 </button>

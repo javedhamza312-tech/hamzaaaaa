@@ -134,7 +134,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   return (
     <div className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4">
       <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-2xl">
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+        <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Camera className="w-4 h-4" />
             <h3 className="text-sm font-bold">{title}</h3>
@@ -153,11 +153,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 playsInline
                 className="w-full h-full object-cover"
               />
-              <div className="pointer-events-none absolute inset-6 border-2 border-[#00A86B]/80 rounded" />
+              <div className="pointer-events-none absolute inset-6 border-2 border-[#3F8FD4]/80 rounded" />
             </div>
           ) : (
             <div className="bg-slate-50 border border-slate-200 rounded p-4 text-center space-y-1">
-              <Barcode className="w-8 h-8 text-[#087C46] mx-auto" />
+              <Barcode className="w-8 h-8 text-[#2878C0] mx-auto" />
               <div className="text-xs font-semibold text-slate-800">Manual / Hardware Scanner Mode</div>
             </div>
           )}
@@ -176,7 +176,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             <button
               type="submit"
               disabled={!manualCode.trim()}
-              className="px-3.5 py-2 bg-[#087C46] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+              className="px-3.5 py-2 bg-[#2878C0] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               Use Code
             </button>

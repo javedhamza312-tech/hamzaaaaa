@@ -213,9 +213,9 @@ export function hasMemberPermission(
 export function getRoleBadgeClasses(role: BusinessRole): string {
   switch (role) {
     case 'Owner':
-      return 'bg-[#087C46] text-white';
+      return 'bg-[#2878C0] text-white';
     case 'Admin':
-      return 'bg-emerald-100 text-[#087C46] border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+      return 'bg-sky-100 text-[#2878C0] border border-sky-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
     case 'Manager':
       return 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800';
     case 'Accountant':

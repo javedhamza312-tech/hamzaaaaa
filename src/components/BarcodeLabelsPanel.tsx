@@ -114,11 +114,11 @@ export const BarcodeLabelsPanel: React.FC = () => {
           className="flex-1 min-w-[160px] min-h-[40px] border border-slate-300 rounded px-2.5 py-1.5 text-sm"
         />
         {missing.length > 0 && can('manageInventory') && (
-          <button type="button" disabled={busy} onClick={() => void generate()} className="min-h-[40px] px-3 border border-[#087C46] text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+          <button type="button" disabled={busy} onClick={() => void generate()} className="min-h-[40px] px-3 border border-[#2878C0] text-[#2878C0] rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
             <Wand2 className="w-3.5 h-3.5" /> {busy ? 'Creating…' : `Create barcodes (${missing.length})`}
           </button>
         )}
-        <button type="button" onClick={download} disabled={total === 0} className="min-h-[40px] px-3 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+        <button type="button" onClick={download} disabled={total === 0} className="min-h-[40px] px-3 bg-[#2878C0] text-white rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
           <Printer className="w-3.5 h-3.5" /> Download labels PDF ({total})
         </button>
       </div>

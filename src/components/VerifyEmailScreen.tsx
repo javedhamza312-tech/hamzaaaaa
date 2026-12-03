@@ -24,7 +24,7 @@ export const VerifyEmailScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#EEF1F5] text-[#17251D] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-lg shadow-sm p-6 space-y-4">
         <h2 className="text-xl font-bold">Verify your email</h2>
         <p className="text-sm text-slate-600">
@@ -40,7 +40,7 @@ export const VerifyEmailScreen: React.FC = () => {
               if (!(await refreshVerification())) setNote('Not verified yet. Open the link in the email first.');
             })
           }
-          className="w-full min-h-[44px] bg-[#087C46] hover:bg-[#066237] disabled:opacity-60 text-white font-semibold text-sm rounded-md cursor-pointer"
+          className="w-full min-h-[44px] bg-[#2878C0] hover:bg-[#1F66A8] disabled:opacity-60 text-white font-semibold text-sm rounded-md cursor-pointer"
         >
           I have verified my email
         </button>
@@ -54,7 +54,7 @@ export const VerifyEmailScreen: React.FC = () => {
                 setNote('A new verification email has been sent.');
               })
             }
-            className="text-[#087C46] hover:underline cursor-pointer"
+            className="text-[#2878C0] hover:underline cursor-pointer"
           >
             Resend email
           </button>

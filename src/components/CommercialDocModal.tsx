@@ -464,7 +464,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
       <div className="bg-white border border-slate-200 rounded-md w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
         {/* Green Book Keeper Header */}
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-sm font-bold">
               {editDoc ? `Edit ${DOC_LABELS[docType]}` : `New ${DOC_LABELS[docType]}`}
@@ -491,7 +491,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
             </div>
           )}
           {infoMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded p-2.5 font-semibold">
+            <div className="bg-sky-50 border border-sky-200 text-[#2878C0] text-xs rounded p-2.5 font-semibold">
               {infoMsg}
             </div>
           )}
@@ -563,7 +563,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
                 <button
                   type="button"
                   onClick={() => setQuickCustOpen((v) => !v)}
-                  className="text-[11px] font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-semibold text-[#2878C0] flex items-center gap-1 cursor-pointer"
                 >
                   <UserPlus className="w-3 h-3" />{' '}
                   {isPurchaseOrder ? 'Quick Add Supplier' : 'Quick Add Customer'}
@@ -623,7 +623,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
               <button
                 type="button"
                 onClick={handleQuickAddParty}
-                className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 bg-[#2878C0] text-white rounded text-xs font-semibold cursor-pointer"
               >
                 {isPurchaseOrder ? 'Save Supplier' : 'Save Customer'}
               </button>
@@ -633,7 +633,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
           {/* Delivery Challan Dispatch Details */}
           {docType === 'delivery_challan' && (
             <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-2">
-              <div className="text-xs font-bold text-[#087C46] flex items-center gap-1.5">
+              <div className="text-xs font-bold text-[#2878C0] flex items-center gap-1.5">
                 <Truck className="w-3.5 h-3.5" /> Dispatch &amp; Logistics Details
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -687,7 +687,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
                 <button
                   type="button"
                   onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                  className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#2878C0] flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Row
                 </button>
@@ -883,7 +883,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
               </div>
             </div>
 
-            <div className="bg-[#F5F8F6] border border-slate-200 rounded p-3 space-y-1.5 text-xs">
+            <div className="bg-[#EEF1F5] border border-slate-200 rounded p-3 space-y-1.5 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-600">Subtotal</span>
                 <span className="font-mono-num">{formatCurrency(totals.subtotal, currency)}</span>
@@ -910,7 +910,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
                   {formatCurrency(totals.otherCharges, currency)}
                 </span>
               </div>
-              <div className="flex justify-between pt-2 border-t border-slate-300 text-sm font-bold text-[#087C46]">
+              <div className="flex justify-between pt-2 border-t border-slate-300 text-sm font-bold text-[#2878C0]">
                 <span>Grand Total</span>
                 <span className="font-mono-num">{formatCurrency(totals.grandTotal, currency)}</span>
               </div>
@@ -936,7 +936,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={isPurchaseOrder ? handleConvertToPurchase : handleConvertToSales}
-                className="px-3 py-1.5 bg-emerald-50 border border-[#087C46] text-[#087C46] hover:bg-emerald-100 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 bg-sky-50 border border-[#2878C0] text-[#2878C0] hover:bg-sky-100 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
                 <ArrowRightCircle className="w-3.5 h-3.5" />{' '}
                 {isPurchaseOrder ? 'Convert → Purchase Bill' : 'Convert → Sales Invoice'}
@@ -964,7 +964,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
               type="button"
               disabled={saving}
               onClick={() => handleSave(false)}
-              className="px-4 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+              className="px-4 py-1.5 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Document'}
             </button>

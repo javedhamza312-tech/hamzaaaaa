@@ -288,7 +288,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
         <div
           className={`px-3.5 py-2.5 rounded border text-xs flex items-center justify-between ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-[#087C46]'
+              ? 'bg-sky-50 border-sky-200 text-[#2878C0]'
               : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
@@ -303,7 +303,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
-            <RefreshCw className="w-4 h-4 text-[#087C46]" />
+            <RefreshCw className="w-4 h-4 text-[#2878C0]" />
             Recurring Invoices &amp; Automated Reminders
           </h3>
           <p className="text-xs text-slate-500">
@@ -315,7 +315,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
         <button
           type="button"
           onClick={openNew}
-          className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 bg-[#2878C0] hover:bg-[#1F66A8] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" /> New Recurring Schedule
         </button>
@@ -362,7 +362,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                         <div className="text-[10px] text-slate-400">Last: {rule.lastRunDate}</div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-bold text-[#087C46]">
+                    <td className="px-3 py-2.5 text-right font-mono-num font-bold text-[#2878C0]">
                       {formatCurrency(rule.grandTotal, currency)}
                     </td>
                     <td className="px-3 py-2.5 text-center font-mono-num">{rule.generatedCount}</td>
@@ -370,7 +370,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                           rule.status === 'active'
-                            ? 'bg-emerald-100 text-[#087C46]'
+                            ? 'bg-sky-100 text-[#2878C0]'
                             : rule.status === 'paused'
                               ? 'bg-amber-100 text-amber-800'
                               : rule.status === 'completed'
@@ -389,7 +389,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                             disabled={busyId === rule.id}
                             onClick={() => handleGenerateNow(rule)}
                             title="Generate Invoice Now"
-                            className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold hover:bg-[#066237] cursor-pointer"
+                            className="px-2 py-1 bg-[#2878C0] text-white rounded text-[11px] font-semibold hover:bg-[#1F66A8] cursor-pointer"
                           >
                             {busyId === rule.id ? '...' : 'Generate'}
                           </button>
@@ -424,7 +424,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                             type="button"
                             onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'active')}
                             title="Resume Schedule"
-                            className="p-1 border border-emerald-300 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
+                            className="p-1 border border-emerald-300 rounded text-[#2878C0] hover:bg-sky-50 cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5" />
                           </button>
@@ -467,7 +467,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
         </div>
         {overdueInvoices.length === 0 ? (
           <div className="p-4 text-xs text-slate-500 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-[#087C46]" /> All issued invoices are current! No overdue reminders pending.
+            <AlertCircle className="w-4 h-4 text-[#2878C0]" /> All issued invoices are current! No overdue reminders pending.
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -509,7 +509,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {editingRule ? 'Edit Recurring Schedule' : 'Create Recurring Invoice Rule'}
               </h3>
@@ -629,7 +629,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                    className="font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
+                    className="font-semibold text-[#2878C0] flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Item
                   </button>
@@ -757,9 +757,9 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-[#F5F8F6] border border-slate-200 rounded p-2.5 flex items-center justify-between font-bold">
+              <div className="bg-[#EEF1F5] border border-slate-200 rounded p-2.5 flex items-center justify-between font-bold">
                 <span>Scheduled Invoice Total:</span>
-                <span className="text-sm font-mono-num text-[#087C46]">
+                <span className="text-sm font-mono-num text-[#2878C0]">
                   {formatCurrency(totals.grandTotal, currency)}
                 </span>
               </div>
@@ -775,7 +775,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded font-bold cursor-pointer"
+                  className="px-4 py-2 bg-[#2878C0] text-white rounded font-bold cursor-pointer"
                 >
                   {saving ? 'Saving...' : 'Save Recurring Rule'}
                 </button>
@@ -789,7 +789,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
       {historyRule && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#2878C0] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 Generated History — {historyRule.title}
               </h3>
@@ -814,7 +814,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                         Date: {formatDate(hv.date)} · Status: {hv.status.toUpperCase()}
                       </div>
                     </div>
-                    <div className="font-mono-num font-bold text-[#087C46]">
+                    <div className="font-mono-num font-bold text-[#2878C0]">
                       {formatCurrency(hv.grandTotal, currency)}
                     </div>
                   </div>
