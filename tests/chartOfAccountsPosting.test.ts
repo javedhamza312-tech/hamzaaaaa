@@ -32,6 +32,9 @@ import {
   planChartOfAccountsRepair,
 } from '../src/lib/chartOfAccounts.ts';
 import type { Account, JournalEntry, JournalLineInput, Product, Voucher } from '../src/types/accounting.ts';
+import { code128Widths, canEncodeBarcode, generateProductCode } from '../src/lib/barcode.ts';
+import { buildSalesTaxRegister } from '../src/lib/salesTax.ts';
+import { parseImportTable } from '../src/lib/importData.ts';
 import { parseNumericString, sanitizeNumericInput } from '../src/components/NumericInput.tsx';
 
 let passed = 0;
@@ -607,3 +610,63 @@ test('Warehouse stock: split from movements, transfers, and totals always match 
   assert.equal(defaultWarehouseName([]), 'Main Warehouse');
 });
 console.log(`All ${passed} checks passed (incl. warehouses).`);
+
+test('Barcode: Code 128 structure, validation and unique generated codes', () => {
+  const widths = code128Widths('HP1');
+  // start + 3 characters + checksum = 5 symbols of 11 modules, stop = 13 modules
+  assert.equal(widths.reduce((a, b) => a + b, 0), 5 * 11 + 13);
+  assert.equal(canEncodeBarcode('اردو'), false);
+  assert.throws(() => code128Widths(''), /Barcodes can only/);
+  const values = [0.5, 0.5, 0.25];
+  const code = generateProductCode(new Set(['HP50000000']), () => values.shift()!);
+  assert.equal(code, 'HP25000000');
+});
+
+test('Sales tax register: output vs input, returns reverse, drafts and cancelled excluded', () => {
+  const v = (voucherType: string, voucherNumber: string, grandTotal: number, taxAmount: number, extra: object = {}) =>
+    ({ voucherType, voucherNumber, grandTotal, taxAmount, date: '2026-12-02', status: 'unpaid', partyName: 'P', partyAccountId: customer.id, ...extra }) as unknown as Voucher;
+  const r = buildSalesTaxRegister({
+    accounts: [{ ...customer, ntn: '1234567-8' }],
+    vouchers: [
+      v('sales', 'INV-1', 1180, 180),
+      v('sales_return', 'SR-1', 118, 18),
+      v('purchase', 'PUR-1', 590, 90),
+      v('sales', 'INV-2', 999, 99, { status: 'cancelled' }),
+      v('sales', 'INV-3', 999, 99, { status: 'draft' }),
+      v('receipt', 'REC-1', 500, 0),
+      v('sales', 'INV-4', 100, 0, { date: '2026-11-01' }),
+    ],
+    from: '2026-12-01',
+    to: '2026-12-31',
+  });
+  assert.equal(r.rows.length, 3);
+  assert.deepEqual([r.outputTaxable, r.outputTax, r.inputTaxable, r.inputTax, r.netTax], [900, 162, 500, 90, 72]);
+  assert.equal(r.rows[0].taxNumber, '1234567-8');
+});
+
+test('Import: validates rows, reads numbers with commas, skips duplicates', () => {
+  const rows = parseImportTable(
+    'products',
+    [
+      ['name', 'Sale Rate', 'Opening Stock', 'Barcode'],
+      ['Rice', '1,250.5', '10', 'A1'],
+      ['Sugar', 'abc', '5', ''],
+      ['Old Item', '5', '1', ''],
+      ['rice', '5', '1', ''],
+      ['Salt', '5', '-2', 'a1'],
+      ['', '', '', ''],
+      ['', '5', '1', ''],
+    ],
+    { names: new Set(['old item']), codes: new Set() }
+  );
+  assert.equal(rows.length, 6);
+  assert.equal(rows[0].error, '');
+  assert.equal(rows[0].numbers['Sale Rate'], 1250.5);
+  assert.match(rows[1].error, /Sale Rate must be a number/);
+  assert.match(rows[2].error, /already exists/);
+  assert.match(rows[3].error, /repeated/);
+  assert.match(rows[4].error, /Opening Stock must be a number.*Barcode is already used/);
+  assert.match(rows[5].error, /Name is required/);
+  assert.throws(() => parseImportTable('customers', [['Phone'], ['1']], { names: new Set() }), /"Name" column/);
+});
+console.log(`All ${passed} checks passed (incl. labels, tax register, import).`);

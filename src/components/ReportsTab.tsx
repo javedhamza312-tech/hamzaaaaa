@@ -21,7 +21,8 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { useBook } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
+import { buildSalesTaxRegister } from '../lib/salesTax';
 import {
   ReportPeriodPreset,
   buildAccountLedger,
@@ -49,6 +50,7 @@ type ReportKey =
   | 'party_analytics'
   | 'inventory_valuation'
   | 'tax_report'
+  | 'sales_tax_register'
   | 'trading_account'
   | 'day_book'
   | 'cash_book'
@@ -74,6 +76,7 @@ const REPORT_MENU: Array<{
   { key: 'party_analytics', title: '8. Top Customers & Suppliers', desc: 'Customer profitability, volume & payables', icon: <Users className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
   { key: 'inventory_valuation', title: '9. Inventory Valuation (FIFO / Avg)', desc: 'Weighted Avg vs FIFO cost comparison', icon: <Layers className="w-4 h-4" />, color: 'bg-teal-50 text-[#087C46]' },
   { key: 'tax_report', title: '10. Tax Return Prep Summary', desc: 'Output Tax vs Input Tax & Exempt breakdown', icon: <Receipt className="w-4 h-4" />, color: 'bg-red-50 text-red-600' },
+  { key: 'sales_tax_register', title: 'Sales Tax Register', desc: 'Invoice-wise output & input tax with NTN (for your return)', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'trading_account', title: 'Trading Account', desc: 'Opening/Closing stock & Gross Profit', icon: <Boxes className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
   { key: 'day_book', title: 'Day Book', desc: 'All daily vouchers & postings', icon: <Calendar className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'cash_book', title: 'Cash Book', desc: 'Cash-in-hand receipts & payments', icon: <Wallet className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
@@ -97,6 +100,7 @@ function computePreviousPeriod(dateFrom: string, dateTo: string): { prevFrom: st
 }
 
 export const ReportsTab: React.FC = () => {
+  const showDate = useFormatDate();
   const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t } =
     useBook();
   const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
@@ -484,7 +488,7 @@ export const ReportsTab: React.FC = () => {
         title: 'Day Book',
         columns: ['Date', 'Voucher #', 'Type', 'Party / Account', 'Amount', 'Narration'],
         rows: list.map((v) => [
-          v.date,
+          showDate(v.date),
           v.voucherNumber,
           t.vouchers[v.voucherType],
           v.partyName || v.primaryAccountName || '-',
@@ -507,7 +511,7 @@ export const ReportsTab: React.FC = () => {
         title: activeReport === 'cash_book' ? 'Cash Book' : 'Bank Book',
         columns: ['Date', 'Account', 'Voucher #', 'Narration', 'Receipt (Dr)', 'Payment (Cr)'],
         rows: entries.map((e) => [
-          e.date,
+          showDate(e.date),
           e.accountName,
           e.voucherNumber,
           e.narration || '-',
@@ -530,7 +534,7 @@ export const ReportsTab: React.FC = () => {
         title: `Account Ledger — ${acc.name}`,
         columns: ['Date', 'Voucher #', 'Narration', 'Debit', 'Credit', 'Balance'],
         rows: ledger.rows.map((r) => [
-          r.date,
+          showDate(r.date),
           r.voucherNumber,
           r.narration,
           r.debit > 0 ? formatNumber(r.debit) : '-',
@@ -550,6 +554,31 @@ export const ReportsTab: React.FC = () => {
               ledger.closingSigned >= 0 ? 'Dr' : 'Cr'
             }`,
           ],
+        ],
+      };
+    }
+
+    if (activeReport === 'sales_tax_register') {
+      const register = buildSalesTaxRegister({ vouchers, accounts, from: dateFrom, to: dateTo });
+      return {
+        title: 'Sales Tax Register',
+        columns: ['Date', 'Voucher #', 'Output / Input', 'Party', 'NTN', 'Value excl. Tax', 'Sales Tax', 'Total'],
+        rows: register.rows.map((r) => [
+          showDate(r.date),
+          r.voucherNumber,
+          r.side,
+          r.party,
+          r.taxNumber || '-',
+          formatNumber(r.taxableValue),
+          formatNumber(r.tax),
+          formatNumber(r.total),
+        ]),
+        summary: [
+          ['Sales (excl. tax)', formatCurrency(register.outputTaxable, currency)],
+          ['Output Tax', formatCurrency(register.outputTax, currency)],
+          ['Purchases (excl. tax)', formatCurrency(register.inputTaxable, currency)],
+          ['Input Tax', formatCurrency(register.inputTax, currency)],
+          [register.netTax >= 0 ? 'Net Tax Payable' : 'Excess Input Tax', formatCurrency(Math.abs(register.netTax), currency)],
         ],
       };
     }
@@ -580,7 +609,7 @@ export const ReportsTab: React.FC = () => {
         title: isSales ? 'Sales Register' : 'Purchase Register',
         columns: ['Date', 'Voucher #', 'Party', 'Tax', 'Total', 'Paid', 'Due'],
         rows: list.map((v) => [
-          v.date,
+          showDate(v.date),
           v.voucherNumber,
           v.partyName || 'Cash',
           formatNumber(v.taxAmount || 0),

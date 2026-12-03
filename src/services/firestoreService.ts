@@ -1566,6 +1566,18 @@ export async function deleteProductCategory(uid: string, categoryId: string): Pr
   }
 }
 
+/** Sets only the barcode of an existing product. */
+export async function setProductBarcode(businessId: string, productId: string, barcode: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'businesses', businessId, 'products', productId), {
+      barcode: sanitizeStr(barcode, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/products/${productId}`);
+  }
+}
+
 export async function saveProduct(
   uid: string,
   data: {
