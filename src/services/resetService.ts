@@ -19,6 +19,8 @@ const ENTRY_COLLECTIONS = [
   'expenses',
 ];
 const BATCH_LIMIT = 400;
+/** Batches sent to the server at the same time. */
+const PARALLEL_BATCHES = 5;
 
 export interface ResetResult {
   entriesDeleted: number;
@@ -30,25 +32,24 @@ type Write = (batch: WriteBatch) => void;
 
 /** Commits groups of writes, never splitting a group unless it is larger than one batch. */
 async function commitGroups(groups: Write[][]): Promise<void> {
-  let batch = writeBatch(db);
-  let size = 0;
+  const batches: Write[][] = [[]];
   for (const group of groups) {
-    if (size > 0 && size + group.length > BATCH_LIMIT) {
-      await batch.commit();
-      batch = writeBatch(db);
-      size = 0;
-    }
+    if (batches[batches.length - 1].length + group.length > BATCH_LIMIT) batches.push([]);
     for (const write of group) {
-      write(batch);
-      size += 1;
-      if (size >= BATCH_LIMIT) {
-        await batch.commit();
-        batch = writeBatch(db);
-        size = 0;
-      }
+      if (batches[batches.length - 1].length >= BATCH_LIMIT) batches.push([]);
+      batches[batches.length - 1].push(write);
     }
   }
-  if (size > 0) await batch.commit();
+  const pending = batches.filter((writes) => writes.length > 0);
+  for (let i = 0; i < pending.length; i += PARALLEL_BATCHES) {
+    await Promise.all(
+      pending.slice(i, i + PARALLEL_BATCHES).map((writes) => {
+        const batch = writeBatch(db);
+        writes.forEach((write) => write(batch));
+        return batch.commit();
+      })
+    );
+  }
 }
 
 export async function resetBusinessEntries(
@@ -57,12 +58,19 @@ export async function resetBusinessEntries(
   options: { clearOpeningBalances: boolean }
 ): Promise<ResetResult> {
   const read = (name: string) => fetchTenantDocs(businessId, name, actorUid, getDocsFromServer);
+  // Read everything together before changing anything.
+  const balanceNames = options.clearOpeningBalances ? ['accounts', 'customers', 'suppliers'] : [];
+  const [entryLists, products, balanceLists] = await Promise.all([
+    Promise.all(ENTRY_COLLECTIONS.map(read)),
+    read('products'),
+    Promise.all(balanceNames.map(read)),
+  ]);
 
   // One group per voucher, so an interrupted reset never leaves half a voucher in the ledger.
   const byVoucher = new Map<string, Write[]>();
   let entriesDeleted = 0;
-  for (const name of ENTRY_COLLECTIONS) {
-    for (const entry of await read(name)) {
+  for (const [index, name] of ENTRY_COLLECTIONS.entries()) {
+    for (const entry of entryLists[index]) {
       // Opening stock belongs to the product, not to a transaction.
       if (name === 'stockMovements' && entry.data.voucherNumber === 'OPENING') continue;
       const ref: DocumentReference = entry.ref;
@@ -76,7 +84,7 @@ export async function resetBusinessEntries(
   await commitGroups([...byVoucher.values()]);
 
   const productWrites: Write[] = [];
-  for (const product of await read('products')) {
+  for (const product of products) {
     const opening = Number(product.data.openingStock) || 0;
     if ((Number(product.data.currentStock) || 0) === opening) continue;
     productWrites.push((batch) =>
@@ -86,17 +94,15 @@ export async function resetBusinessEntries(
   await commitGroups(productWrites.map((write) => [write]));
 
   let openingBalancesCleared = 0;
-  if (options.clearOpeningBalances) {
-    const writes: Write[] = [];
-    for (const name of ['accounts', 'customers', 'suppliers']) {
-      for (const record of await read(name)) {
-        if (!Number(record.data.openingBalance)) continue;
-        if (name === 'accounts') openingBalancesCleared += 1;
-        writes.push((batch) => batch.update(record.ref, { openingBalance: 0, updatedAt: serverTimestamp() }));
-      }
+  const balanceWrites: Write[] = [];
+  balanceNames.forEach((name, index) => {
+    for (const record of balanceLists[index]) {
+      if (!Number(record.data.openingBalance)) continue;
+      if (name === 'accounts') openingBalancesCleared += 1;
+      balanceWrites.push((batch) => batch.update(record.ref, { openingBalance: 0, updatedAt: serverTimestamp() }));
     }
-    await commitGroups(writes.map((write) => [write]));
-  }
+  });
+  await commitGroups(balanceWrites.map((write) => [write]));
 
   // Start document numbers again and reopen any closed period (its closing entry is gone).
   const logId = generateSafeId('log');
