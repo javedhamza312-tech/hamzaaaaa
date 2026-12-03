@@ -329,7 +329,9 @@ export const InventoryTab: React.FC = () => {
       });
       setProductModalOpen(false);
     } catch (err) {
-      setFormError(getFriendlyErrorMessage(err, 'Failed to save product.'));
+      // Larger photos need the matching firestore.rules to be published; say how to carry on.
+      const hint = pImageUrl.length > 1200 ? ' If it keeps failing, press Clear to save without the photo.' : '';
+      setFormError(getFriendlyErrorMessage(err, 'Failed to save product.') + hint);
     } finally {
       setSavingProduct(false);
     }
@@ -594,7 +596,11 @@ export const InventoryTab: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-200">
+                <div className="px-3.5 py-2 flex justify-between text-xs font-bold text-slate-900 uppercase">
+                  <span>Item name</span>
+                  <span>Units left</span>
+                </div>
                 {filteredProducts.map((p) => {
                   const isOut = p.currentStock <= 0;
                   const isLow = !isOut && p.currentStock <= p.minStock;
@@ -603,17 +609,17 @@ export const InventoryTab: React.FC = () => {
                   return (
                     <div
                       key={p.id}
-                      className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50"
+                      className="px-3.5 py-2.5 space-y-1.5 hover:bg-slate-50"
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 min-w-0">
                         {p.imageUrl ? (
                           <img
                             src={p.imageUrl}
                             alt={p.name}
-                            className="w-10 h-10 rounded border border-slate-200 object-cover shrink-0 bg-white"
+                            className="w-14 h-14 rounded border border-slate-200 object-cover shrink-0 bg-white"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-400">
+                          <div className="w-14 h-14 rounded border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-400">
                             <Boxes className="w-4 h-4" />
                           </div>
                         )}
@@ -648,6 +654,26 @@ export const InventoryTab: React.FC = () => {
                               </span>
                             )}
                           </div>
+                        </div>
+                        <div
+                          className={`shrink-0 text-right text-[15px] font-semibold tabular-nums ${isOut || isLow ? 'text-red-600' : 'text-green-700'}`}
+                        >
+                          {p.currentStock} {p.unit}
+                          {p.secondaryUnit && p.conversionFactor ? (
+                            <span className="block text-[11px] font-normal text-slate-500">
+                              {round2(p.currentStock / p.conversionFactor)} {p.secondaryUnit}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap justify-between gap-x-4 text-[13px] italic text-slate-700">
+                        <span>Purchase Price: {formatNumber(p.purchaseRate)}</span>
+                        <span>Sale Price: {formatNumber(p.saleRate)}</span>
+                        {(p.wholesaleRate || 0) > 0 && <span>Wholesale: {formatNumber(p.wholesaleRate || 0)}</span>}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-[11px] text-slate-500 flex flex-wrap gap-2 mt-0.5">
                             <span>{p.category || 'General'}</span>
                             {p.sku && <span>· SKU: {p.sku}</span>}
@@ -666,22 +692,6 @@ export const InventoryTab: React.FC = () => {
                             <span>· {p.valuationMethod === 'fifo' ? 'FIFO' : 'W.Avg'}</span>
                             <span>· {p.location || 'Main Warehouse'}</span>
                           </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <div className="text-right text-xs">
-                          <div className="font-mono-num font-bold text-slate-900">
-                            {p.currentStock} {p.unit}
-                            {p.secondaryUnit && p.conversionFactor
-                              ? ` (${round2(p.currentStock / p.conversionFactor)} ${p.secondaryUnit})`
-                              : ''}
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono-num">
-                            Buy {formatNumber(p.purchaseRate)} · Sell {formatNumber(p.saleRate)}
-                            {(p.wholesaleRate || 0) > 0 ? ` · Whl ${formatNumber(p.wholesaleRate || 0)}` : ''}
-                          </div>
-                        </div>
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => openStockMove('in', p)}

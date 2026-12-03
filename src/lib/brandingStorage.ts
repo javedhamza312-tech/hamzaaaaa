@@ -105,10 +105,11 @@ export function compressProductThumbDataUrl(file: File): Promise<string> {
           return canvas.toDataURL('image/jpeg', quality);
         };
 
-        let out = tryEncode(48, 0.55);
-        if (out.length > 1150) out = tryEncode(36, 0.45);
-        if (out.length > 1150) out = tryEncode(28, 0.35);
-        if (!out || out.length > 1180) {
+        // Stored inside the product record, so keep it small (limit matches firestore.rules).
+        let out = tryEncode(200, 0.7);
+        if (out.length > 18000) out = tryEncode(160, 0.6);
+        if (out.length > 18000) out = tryEncode(120, 0.5);
+        if (!out || out.length > 20000) {
           reject(new Error('Image is too complex for inline thumbnail; please paste an https:// image URL.'));
           return;
         }

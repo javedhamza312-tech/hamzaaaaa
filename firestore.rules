@@ -536,7 +536,7 @@ service cloud.firestore {
         && isValidOptStr(data, 'secondaryUnit', 20)
         && (!('conversionFactor' in data) || (data.conversionFactor is number && data.conversionFactor > 0))
         && isValidOptStr(data, 'variant', 80)
-        && isValidOptStr(data, 'imageUrl', 1200)
+        && isValidOptStr(data, 'imageUrl', 20000)
         && data.purchaseRate is number && data.purchaseRate >= 0
         && data.saleRate is number && data.saleRate >= 0
         && (!('wholesaleRate' in data) || (data.wholesaleRate is number && data.wholesaleRate >= 0))
