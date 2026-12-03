@@ -102,6 +102,24 @@ async function queryBusinessSubDocs(
   return Array.from(merged.values());
 }
 
+/** Only the records of one voucher, so deleting stays quick however many entries the business has. */
+async function queryVoucherDocs(
+  businessId: string,
+  subCol: string,
+  voucherId: string
+): Promise<QueryDocumentSnapshot[]> {
+  const colRef = collection(db, 'businesses', businessId, subCol);
+  const ofVoucher = (field: string) =>
+    getDocs(query(colRef, where(field, '==', businessId), where('voucherId', '==', voucherId)));
+  const byBiz = ofVoucher('businessId');
+  // Personal workspaces can contain legacy docs stamped only with the owner's userId.
+  const byUser = businessId.startsWith('biz_') ? null : ofVoucher('userId').catch(() => null);
+  const merged = new Map<string, QueryDocumentSnapshot>();
+  (await byUser)?.docs.forEach((d) => merged.set(d.id, d));
+  (await byBiz).docs.forEach((d) => merged.set(d.id, d));
+  return Array.from(merged.values());
+}
+
 export const DEFAULT_PREFIXES: Record<string, string> = {
   sales: 'INV-',
   purchase: 'PUR-',
@@ -1219,7 +1237,7 @@ async function isAccountReferenced(businessId: string, accountId: string): Promi
     ['purchaseOrders', 'partyAccountId'],
     ['recurringInvoices', 'partyAccountId'],
   ];
-  for (const [col, field] of checks) {
+  const lookups = checks.map(async ([col, field]) => {
     const snap = await getDocs(
       query(
         collection(db, 'businesses', businessId, col),
@@ -1229,21 +1247,22 @@ async function isAccountReferenced(businessId: string, accountId: string): Promi
     );
     // A customer / supplier profile created together with this account is part of it, not a use of it.
     const ownProfile = col === 'customers' || col === 'suppliers';
-    if (snap.docs.some((d) => !ownProfile || d.id !== accountId)) return true;
-  }
+    return snap.docs.some((d) => !ownProfile || d.id !== accountId);
+  });
   // Legacy personal workspace documents may lack businessId — fall back to a userId-scoped check.
   const actorUid = getActorUid(businessId);
   if (businessId === actorUid) {
-    const legacy = await getDocs(
-      query(
-        collection(db, 'businesses', businessId, 'journalEntries'),
-        where('userId', '==', actorUid),
-        where('accountId', '==', accountId)
-      )
+    lookups.push(
+      getDocs(
+        query(
+          collection(db, 'businesses', businessId, 'journalEntries'),
+          where('userId', '==', actorUid),
+          where('accountId', '==', accountId)
+        )
+      ).then((snap) => !snap.empty)
     );
-    if (!legacy.empty) return true;
   }
-  return false;
+  return (await Promise.all(lookups)).some(Boolean);
 }
 
 /** Safe alternative to deleting: hides the account from selectors and blocks new postings. */
@@ -1317,13 +1336,28 @@ export async function updateAccount(
 
 export async function deleteAccount(uid: string, accountId: string): Promise<void> {
   const ref = doc(db, 'businesses', uid, 'accounts', accountId);
+  const findProfiles = (col: string) =>
+    getDocs(
+      query(
+        collection(db, 'businesses', uid, col),
+        where('businessId', '==', uid),
+        where('accountId', '==', accountId)
+      )
+    );
+  let profiles: Awaited<ReturnType<typeof findProfiles>>[] = [];
   try {
-    const snap = await getDoc(ref);
+    const [snap, referenced, ...found] = await Promise.all([
+      getDoc(ref),
+      isAccountReferenced(uid, accountId),
+      findProfiles('customers'),
+      findProfiles('suppliers'),
+    ]);
+    profiles = found;
     if (!snap.exists()) return;
     if ((snap.data() as Account).isSystem) {
       throw new Error('System ledger accounts cannot be deleted.');
     }
-    if (await isAccountReferenced(uid, accountId)) {
+    if (referenced) {
       throw new Error(
         'This account is used by existing transactions or records and cannot be deleted. Deactivate it instead to hide it from new entries.'
       );
@@ -1334,16 +1368,7 @@ export async function deleteAccount(uid: string, accountId: string): Promise<voi
   }
   try {
     const batch = writeBatch(db);
-    for (const col of ['customers', 'suppliers']) {
-      const profile = await getDocs(
-        query(
-          collection(db, 'businesses', uid, col),
-          where('businessId', '==', uid),
-          where('accountId', '==', accountId)
-        )
-      );
-      profile.docs.forEach((d) => batch.delete(d.ref));
-    }
+    profiles.forEach((found) => found.docs.forEach((d) => batch.delete(d.ref)));
     batch.delete(ref);
     await batch.commit();
   } catch (error) {
@@ -2848,7 +2873,10 @@ export async function cancelVoucherWithReversal(
         updatedAt: serverTimestamp(),
       });
     } else {
-      const jrDocs = await queryBusinessSubDocs(uid, 'journalEntries');
+      const [jrDocs, smDocs] = await Promise.all([
+        queryVoucherDocs(uid, 'journalEntries', voucher.id),
+        queryVoucherDocs(uid, 'stockMovements', voucher.id),
+      ]);
       jrDocs.forEach((d) => {
         const je = d.data() as JournalEntry;
         if (je.voucherId !== voucher.id) return;
@@ -2871,7 +2899,6 @@ export async function cancelVoucherWithReversal(
         });
       });
 
-      const smDocs = await queryBusinessSubDocs(uid, 'stockMovements');
       const reverseDeltas = new Map<string, number>();
 
       smDocs.forEach((d) => {
@@ -2974,21 +3001,12 @@ export async function deleteVoucherAndReverse(
     const batch = writeBatch(db);
     batch.delete(doc(db, 'businesses', uid, 'vouchers', voucher.id));
 
-    const deleteChildByVoucher = async (subCol: string) => {
-      const docs = await queryBusinessSubDocs(uid, subCol);
-      docs.forEach((d) => {
-        if (d.data().voucherId === voucher.id) {
-          batch.delete(d.ref);
-        }
-      });
-    };
-
-    await deleteChildByVoucher('journalEntries');
-    await deleteChildByVoucher('invoiceItems');
-    await deleteChildByVoucher('invoiceTaxes');
-    await deleteChildByVoucher('payments');
-
-    const smDocs = await queryBusinessSubDocs(uid, 'stockMovements');
+    const [smDocs, ...children] = await Promise.all(
+      ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'].map((subCol) =>
+        queryVoucherDocs(uid, subCol, voucher.id)
+      )
+    );
+    children.forEach((docs) => docs.forEach((d) => batch.delete(d.ref)));
     const reverseDeltas = new Map<string, number>();
 
     smDocs.forEach((d) => {
