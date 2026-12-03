@@ -1825,3 +1825,51 @@ export function buildCashClosingLines(params: {
   };
   return assertBalancedLines([cashLine, counterLine]);
 }
+
+/** Name of the warehouse that holds whatever stock is not recorded elsewhere. */
+export function defaultWarehouseName(warehouses: Array<{ name: string; isDefault?: boolean }>): string {
+  return warehouses.find((w) => w.isDefault)?.name || warehouses[0]?.name || 'Main Warehouse';
+}
+
+/**
+ * Quantity of one product per warehouse, derived from its stock movements.
+ * Everything not attributed to another warehouse sits in the default one, so the per-warehouse
+ * figures always add up to the product's current stock (including data recorded before
+ * warehouses were tracked).
+ */
+export function computeWarehouseStock(params: {
+  product: Pick<Product, 'id' | 'currentStock'>;
+  movements: StockMovement[];
+  defaultWarehouse: string;
+}): Map<string, number> {
+  const { product, movements, defaultWarehouse } = params;
+  const hundredths = new Map<string, number>();
+  const add = (name: string | undefined, qty: number) => {
+    const key = (name || '').trim() || defaultWarehouse;
+    hundredths.set(key, (hundredths.get(key) || 0) + Math.round(qty * 100));
+  };
+  const manualLabels = new Set(['IN', 'OUT', 'ADJUSTMENT', 'COUNT', 'DAMAGED']);
+
+  for (const m of movements) {
+    if (m.productId !== product.id) continue;
+    const qty = Number(m.quantity) || 0;
+    if (m.movementType === 'transfer') {
+      add(m.fromLocation, -Math.abs(qty));
+      add(m.toLocation, Math.abs(qty));
+      continue;
+    }
+    // Manual stock operations record the warehouse in fromLocation; opening stock and
+    // invoices record it in toLocation.
+    const manual = manualLabels.has(m.voucherNumber || '') || (m.voucherNumber || '').startsWith('STK-');
+    const place = manual ? m.fromLocation || m.toLocation : m.toLocation;
+    if (m.movementType === 'in' || m.movementType === 'purchase' || m.movementType === 'sales_return') add(place, Math.abs(qty));
+    else if (m.movementType === 'adjustment' || m.movementType === 'count') add(place, qty);
+    else add(place, -Math.abs(qty));
+  }
+
+  let elsewhere = 0;
+  for (const [name, value] of hundredths) if (name !== defaultWarehouse) elsewhere += value;
+  hundredths.set(defaultWarehouse, Math.round((Number(product.currentStock) || 0) * 100) - elsewhere);
+
+  return new Map([...hundredths].map(([name, value]) => [name, value / 100]));
+}

@@ -17,6 +17,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { WarehouseStockPanel } from './WarehouseStockPanel';
+import { computeWarehouseStock, defaultWarehouseName } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
@@ -32,7 +34,7 @@ import { Product, round2, todayISO } from '../types/accounting';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 
-type InvSubTab = 'products' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
+type InvSubTab = 'products' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
 type StockStatusFilter = 'all' | 'in_stock' | 'low' | 'out' | 'over' | 'expiring';
 
 function daysUntilExpiry(expiryDate?: string): number | null {
@@ -348,13 +350,25 @@ export const InventoryTab: React.FC = () => {
     setMovePhysicalCount(String(target.currentStock));
     setMoveRate(String(target.purchaseRate));
     setMoveDate(todayISO());
-    setMoveFromLoc(target.location || 'Main Warehouse');
-    setMoveToLoc(warehouses.find((w) => w.name !== target.location)?.name || 'Branch Store');
+    const home = defaultWarehouseName(warehouses);
+    setMoveFromLoc(home);
+    setMoveToLoc(warehouses.find((w) => w.name !== home)?.name || '');
+    if (type === 'count') {
+      const inHome = computeWarehouseStock({ product: target, movements: stockMovements, defaultWarehouse: home }).get(home) || 0;
+      setMovePhysicalCount(String(inHome));
+    }
     setMoveBatch(target.batchNumber || '');
     setMoveExpiry(target.expiryDate || '');
     setMoveSerial('');
     setMoveNotes('');
   };
+
+  const warehouseNames = [...new Set([defaultWarehouseName(warehouses), ...warehouses.map((w) => w.name)])];
+  const moveProduct = products.find((p) => p.id === moveProductId);
+  const moveSplit = moveProduct
+    ? computeWarehouseStock({ product: moveProduct, movements: stockMovements, defaultWarehouse: defaultWarehouseName(warehouses) })
+    : new Map<string, number>();
+  const countSystemStock = moveSplit.get(moveFromLoc) || 0;
 
   const handleSaveMovement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -370,8 +384,10 @@ export const InventoryTab: React.FC = () => {
         physicalCount: moveModalType === 'count' ? Number(movePhysicalCount) || 0 : undefined,
         rate: Number(moveRate) || 0,
         date: moveDate,
+        // Manual operations apply to one warehouse; only a transfer has two.
         fromLocation: moveFromLoc,
-        toLocation: moveToLoc,
+        toLocation: moveModalType === 'transfer' ? moveToLoc : moveFromLoc,
+        defaultWarehouse: defaultWarehouseName(warehouses),
         batchNumber: moveBatch,
         expiryDate: moveExpiry,
         serialNumber: moveSerial,
@@ -469,6 +485,7 @@ export const InventoryTab: React.FC = () => {
           [
             ['products', `Products (${products.length})`],
             ['categories', `Categories (${categories.length})`],
+            ['warehouses', 'Warehouse Stock'],
             ['movements', 'Stock Ops & Audit'],
             ['alerts', `Alerts (${stockAlerts.totalAlerts})`],
             ['valuation', 'Valuation (FIFO/Avg)'],
@@ -488,6 +505,8 @@ export const InventoryTab: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {subTab === 'warehouses' && <WarehouseStockPanel onTransfer={(p) => openStockMove('transfer', p)} />}
 
       {/* PRODUCTS LIST */}
       {subTab === 'products' && (
@@ -1497,15 +1516,15 @@ export const InventoryTab: React.FC = () => {
               {moveModalType === 'count' && selectedMoveProduct && (
                 <div className="bg-teal-50 border border-teal-200 rounded p-2.5 text-xs flex items-center justify-between">
                   <span>
-                    System Stock: <strong>{selectedMoveProduct.currentStock}</strong>{' '}
+                    System Stock in {moveFromLoc}: <strong>{countSystemStock}</strong>{' '}
                     {selectedMoveProduct.unit}
                   </span>
                   <span>
                     Variance:{' '}
                     <strong className="font-mono-num">
-                      {round2((Number(movePhysicalCount) || 0) - selectedMoveProduct.currentStock) >= 0
-                        ? `+${round2((Number(movePhysicalCount) || 0) - selectedMoveProduct.currentStock)}`
-                        : round2((Number(movePhysicalCount) || 0) - selectedMoveProduct.currentStock)}
+                      {round2((Number(movePhysicalCount) || 0) - countSystemStock) >= 0
+                        ? `+${round2((Number(movePhysicalCount) || 0) - countSystemStock)}`
+                        : round2((Number(movePhysicalCount) || 0) - countSystemStock)}
                     </strong>
                   </span>
                 </div>
@@ -1555,33 +1574,49 @@ export const InventoryTab: React.FC = () => {
                   />
                 </div>
               </div>
-              {moveModalType === 'transfer' && (
+              {warehouseNames.length > 1 && (
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      From Location
+                      {moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}
                     </label>
-                    <input
-                      type="text"
-                      list="hisabpro-warehouses-list"
+                    <select
                       value={moveFromLoc}
                       onChange={(e) => setMoveFromLoc(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                    />
+                      aria-label={moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
+                    >
+                      {warehouseNames.map((n) => (
+                        <option key={n} value={n}>
+                          {n} ({moveSplit.get(n) || 0})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      To Location
-                    </label>
-                    <input
-                      type="text"
-                      list="hisabpro-warehouses-list"
-                      value={moveToLoc}
-                      onChange={(e) => setMoveToLoc(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                    />
-                  </div>
+                  {moveModalType === 'transfer' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">To Warehouse</label>
+                      <select
+                        value={moveToLoc}
+                        onChange={(e) => setMoveToLoc(e.target.value)}
+                        aria-label="To Warehouse"
+                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
+                      >
+                        <option value="">-- Select --</option>
+                        {warehouseNames
+                          .filter((n) => n !== moveFromLoc)
+                          .map((n) => (
+                            <option key={n} value={n}>
+                              {n} ({moveSplit.get(n) || 0})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
+              )}
+              {moveModalType === 'transfer' && warehouseNames.length < 2 && (
+                <p className="text-xs text-amber-700">Add a second warehouse first (Warehouse Stock tab).</p>
               )}
               <div className="grid grid-cols-3 gap-2">
                 <div>

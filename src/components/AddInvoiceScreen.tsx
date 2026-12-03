@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useFormatDate } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
 import {
   AlertTriangle,
   Banknote,
@@ -22,7 +22,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
+import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { postVoucher, saveProduct } from '../services/firestoreService';
@@ -254,6 +254,8 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   // Narration, Attachment, Template & Terms
   const [narration, setNarration] = useState(seedDoc?.narration || savedDraft?.narration || '');
+  const { warehouses } = useBook();
+  const [warehouseName, setWarehouseName] = useState(seedDoc?.warehouseName || '');
   const [attachmentName, setAttachmentName] = useState(savedDraft?.attachmentName || '');
   const [templateId, setTemplateId] = useState(
     seedDoc?.templateId || business?.defaultTemplateId || ''
@@ -1203,6 +1205,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         business,
         isDraft: saveAsDraft,
         existingDraftId: editDraft?.id,
+        warehouseName: warehouseName || defaultWarehouseName(warehouses),
         templateId,
         termsAndConditions,
         idempotencyKey: editDraft?.id ? undefined : idempotencyKeyRef.current,
@@ -1369,6 +1372,24 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#008C57] py-0.5 w-full min-w-0"
               />
             </div>
+
+            {warehouses.length > 1 && (
+              <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
+                <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">Warehouse</label>
+                <select
+                  value={warehouseName || defaultWarehouseName(warehouses)}
+                  onChange={(e) => setWarehouseName(e.target.value)}
+                  aria-label="Warehouse"
+                  className="w-full min-w-0 border border-slate-300 rounded px-2 py-1 text-sm bg-white text-black"
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.name}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </section>
 
           {/* Separator */}

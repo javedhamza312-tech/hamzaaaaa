@@ -61,6 +61,7 @@ import {
   buildStockAdjustmentJournalLines,
   buildVoucherJournalLines,
   computeAvailablePartyCredit,
+  computeWarehouseStock,
   dueRecurringDates,
   buildCashClosingLines,
   computeCashClosing,
@@ -1731,6 +1732,8 @@ export async function recordStockMovement(
     /** Actor may post journal vouchers (createInvoices/postJournals). Otherwise quantity only. */
     postToLedger?: boolean;
     closedThroughDate?: string;
+    /** Warehouse that holds unattributed stock; enables per-warehouse checks. */
+    defaultWarehouse?: string;
   }
 ): Promise<{ delta: number; ledgerPosted: boolean; voucherId: string }> {
   const {
@@ -1749,6 +1752,7 @@ export async function recordStockMovement(
     accounts = [],
     postToLedger = false,
     closedThroughDate,
+    defaultWarehouse,
   } = params;
 
   if (!date || date.length !== 10) throw new Error('A valid movement date is required.');
@@ -1761,6 +1765,24 @@ export async function recordStockMovement(
     !(Math.abs(Number(quantity) || 0) > 0)
   ) {
     throw new Error('Quantity must be greater than zero.');
+  }
+
+  // Per-warehouse quantities come from this product's movement history.
+  let atSource: number | null = null;
+  if (defaultWarehouse && (movementType === 'transfer' || movementType === 'count')) {
+    const history = (await queryBusinessSubDocs(uid, 'stockMovements')).map((d) => d.data() as StockMovement);
+    const split = computeWarehouseStock({ product, movements: history, defaultWarehouse });
+    atSource = split.get(fromLocation || defaultWarehouse) || 0;
+  }
+  if (movementType === 'transfer') {
+    const qty = Math.abs(Number(quantity) || 0);
+    if (!(qty > 0)) throw new Error('Enter the quantity to transfer.');
+    if (!fromLocation || !toLocation || fromLocation === toLocation) {
+      throw new Error('Choose two different warehouses.');
+    }
+    if (atSource !== null && qty > atSource + 0.0001) {
+      throw new Error(`Only ${atSource} ${product.unit || ''} of "${product.name}" is in ${fromLocation}.`);
+    }
   }
 
   const actorUid = getActorUid(uid);
@@ -1787,7 +1809,8 @@ export async function recordStockMovement(
         delta = Number(quantity) || 0;
       } else if (movementType === 'count') {
         const counted = round2(Math.max(0, Number(physicalCount ?? quantity) || 0));
-        delta = round2(counted - liveStock);
+        // A count is for one warehouse: compare with what that warehouse should hold.
+        delta = round2(counted - (atSource ?? liveStock));
         storedQty = delta;
       }
       delta = round2(delta);
@@ -1850,10 +1873,8 @@ export async function recordStockMovement(
 
       tx.update(productRef, {
         currentStock: round2(liveStock + delta),
-        location:
-          movementType === 'transfer' && toLocation
-            ? sanitizeStr(toLocation, 80)
-            : live.location || 'Main Warehouse',
+        // A transfer moves quantity between warehouses; the product's home location stays.
+        location: live.location || 'Main Warehouse',
         updatedAt: serverTimestamp(),
       });
 
