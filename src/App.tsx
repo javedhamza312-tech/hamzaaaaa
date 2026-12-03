@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -21,6 +21,7 @@ import { DashboardTab } from './components/DashboardTab';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
+import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox } from './lib/dropbox';
 import { MainTab } from './types/accounting';
 
 // Screens other than the dashboard are downloaded separately, so the app opens sooner.
@@ -88,6 +89,39 @@ const BookWorkspace: React.FC = () => {
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [ready]);
+
+  // Coming back from Dropbox's permission page.
+  const [dropboxLinked, setDropboxLinked] = useState(false);
+  useEffect(() => {
+    if (!user || emailPending) return;
+    completeDropboxConnect(user.uid)
+      .then((result) => {
+        if (!result) return;
+        setDropboxLinked(result === 'connected');
+        setActiveTab('more');
+      })
+      .catch((err) => window.alert(err instanceof Error ? err.message : 'Could not connect Dropbox.'));
+  }, [user, emailPending]);
+
+  // Once a day, while the app is open, copy the business to the connected Dropbox.
+  const autoBackupRef = useRef('');
+  const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
+  useEffect(() => {
+    if (!mayBackup || !user || !DROPBOX_APP_KEY || !navigator.onLine) return;
+    const key = `${user.uid}_${activeBusinessId}`;
+    const last = getLastDropboxBackup(user.uid, activeBusinessId);
+    const doneToday = last && new Date(last.at).toDateString() === new Date().toDateString();
+    if (!getDropboxConnection(user.uid)?.auto || doneToday || autoBackupRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      autoBackupRef.current = key;
+      void (async () => {
+        const { exportFullBusinessBackupJson } = await import('./services/migrationService');
+        const { jsonString, fileName } = await exportFullBusinessBackupJson(user, activeBusinessId, 'Automatic Dropbox backup');
+        await uploadBackupToDropbox(user.uid, activeBusinessId, fileName, jsonString);
+      })().catch((err) => console.warn('[Backup] automatic Dropbox backup failed', err));
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [mayBackup, user, activeBusinessId, dropboxLinked]);
 
   if (authLoading) {
     return (

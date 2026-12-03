@@ -9,6 +9,8 @@ import {
   where,
   writeBatch,
   DocumentReference,
+  getDocFromServer,
+  getDocsFromServer,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../lib/firebase';
@@ -75,14 +77,18 @@ const SUBCOLLECTIONS_TO_BACKFILL = [
   'auditLogs',
 ] as const;
 
-async function fetchTenantDocs(businessId: string, subCol: string, ownerUid: string) {
+async function fetchTenantDocs(businessId: string, subCol: string, ownerUid: string, read = getDocs) {
   const colRef = collection(db, 'businesses', businessId, subCol);
   // Query with businessId first if already backfilled, or fallback to legacy userId == ownerUid
-  const snapByBiz = await getDocs(query(colRef, where('businessId', '==', businessId)));
+  const snapByBiz = await read(query(colRef, where('businessId', '==', businessId)));
+  // Security rules only allow member lists filtered by businessId; the legacy userId query would be refused.
+  if (subCol === 'members') {
+    return snapByBiz.docs.map((d) => ({ ref: d.ref, data: d.data() as Record<string, unknown> }));
+  }
   if (businessId !== ownerUid || !snapByBiz.empty) {
     // Also fetch legacy docs owned by ownerUid if same businessId === ownerUid so nothing is missed
     if (businessId === ownerUid) {
-      const snapByUser = await getDocs(query(colRef, where('userId', '==', ownerUid)));
+      const snapByUser = await read(query(colRef, where('userId', '==', ownerUid)));
       const merged = new Map<string, { ref: DocumentReference; data: Record<string, unknown> }>();
       snapByBiz.forEach((d) => merged.set(d.id, { ref: d.ref, data: d.data() as Record<string, unknown> }));
       snapByUser.forEach((d) => {
@@ -95,7 +101,7 @@ async function fetchTenantDocs(businessId: string, subCol: string, ownerUid: str
     return snapByBiz.docs.map((d) => ({ ref: d.ref, data: d.data() as Record<string, unknown> }));
   }
 
-  const snapByUser = await getDocs(query(colRef, where('userId', '==', ownerUid)));
+  const snapByUser = await read(query(colRef, where('userId', '==', ownerUid)));
   return snapByUser.docs.map((d) => ({ ref: d.ref, data: d.data() as Record<string, unknown> }));
 }
 
@@ -174,7 +180,9 @@ export async function exportFullBusinessBackupJson(
   businessId: string,
   notes?: string
 ): Promise<{ backupMeta: BackupSnapshotMeta; jsonString: string; fileName: string }> {
-  const bizSnap = await getDoc(doc(db, 'businesses', businessId));
+  const bizSnap = await getDocFromServer(doc(db, 'businesses', businessId)).catch(() => {
+    throw new Error('Backup stopped: could not reach the server. Check your internet and try again.');
+  });
   if (!bizSnap.exists()) {
     throw new Error('Business profile not found for backup.');
   }
@@ -193,10 +201,13 @@ export async function exportFullBusinessBackupJson(
 
   for (const subCol of SUBCOLLECTIONS_TO_BACKUP) {
     try {
-      const docs = await fetchTenantDocs(businessId, subCol, user.uid);
+      const docs = await fetchTenantDocs(businessId, subCol, user.uid, getDocsFromServer);
       collectionsObj[subCol] = docs.map((d) => d.data);
       counts[subCol] = docs.length;
-    } catch {
+    } catch (error) {
+      // Team logs and member lists may be hidden from some roles; anything else must not be skipped.
+      const hidden = (error as { code?: string }).code === 'permission-denied' && (subCol === 'auditLogs' || subCol === 'members');
+      if (!hidden) throw new Error(`Backup stopped: could not read "${subCol}". Check your internet and try again.`);
       collectionsObj[subCol] = [];
       counts[subCol] = 0;
     }
