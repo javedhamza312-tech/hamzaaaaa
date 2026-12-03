@@ -5,7 +5,6 @@ import {
   Banknote,
   Check,
   ChevronDown,
-  ChevronLeft,
   CreditCard,
   Eye,
   FileDown,
@@ -1258,13 +1257,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Back"
-            className="w-10 h-10 rounded-full bg-[#6AD3A7] flex items-center justify-center text-black hover:brightness-95 transition cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition cursor-pointer shrink-0"
           >
-            <ChevronLeft className="w-6 h-6" strokeWidth={2.5} />
+            <X className="w-6 h-6" strokeWidth={2.5} />
           </button>
 
-          <h2 className="text-base sm:text-lg font-bold text-white tracking-tight truncate flex-1 text-center min-w-0">
-            {editDraft ? 'Edit Draft Invoice' : 'Add Invoice'}
+          <h2 className="text-base sm:text-lg font-bold text-white tracking-tight truncate flex-1 text-left min-w-0">
+            {editDraft ? 'Edit Draft Invoice' : 'Create Invoice'}
           </h2>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1280,7 +1279,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               type="button"
               disabled={saving}
               onClick={() => handleSaveInvoice('close')}
-              className="px-3.5 sm:px-5 py-1.5 rounded-full bg-[#6AD3A7] text-black font-bold text-sm sm:text-[15px] hover:brightness-95 transition disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 sm:px-5 py-1.5 rounded-full bg-[#8BC34A] text-white uppercase font-bold text-sm sm:text-[15px] hover:brightness-95 transition disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
@@ -1306,19 +1305,19 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           {/* 2. INVOICE INFORMATION */}
           <section className="px-3 sm:px-4 py-4 space-y-3 bg-white">
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Invoice No.
               </label>
               <input
                 type="text"
                 value={voucherNumber}
                 onChange={(e) => setVoucherNumber(e.target.value)}
-                className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#008C57] py-0.5 w-full min-w-0"
+                className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#2878C0] py-0.5 w-full min-w-0"
               />
             </div>
 
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Voucher Date
               </label>
               <div className="relative flex items-center min-w-0">
@@ -1338,7 +1337,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             </div>
 
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Due Date
               </label>
               <div className="relative flex items-center min-w-0">
@@ -1361,7 +1360,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             </div>
 
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Purchase Order No.
               </label>
               <input
@@ -1369,13 +1368,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 value={poNumber}
                 onChange={(e) => setPoNumber(e.target.value)}
                 placeholder=""
-                className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#008C57] py-0.5 w-full min-w-0"
+                className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#2878C0] py-0.5 w-full min-w-0"
               />
             </div>
 
             {warehouses.length > 1 && (
               <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">Warehouse</label>
+                <label className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">Warehouse</label>
                 <select
                   value={warehouseName || defaultWarehouseName(warehouses)}
                   onChange={(e) => setWarehouseName(e.target.value)}
@@ -1398,7 +1397,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           {/* 3. CUSTOMER SECTION */}
           <section className="px-3 sm:px-4 py-4 space-y-3 bg-white">
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Customer or Cash
               </span>
               <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
@@ -1417,7 +1416,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => openAddCustomerSheet('choose')}
-                  className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[#008C57] text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2 py-1 rounded-md bg-sky-50 border border-sky-200 text-[#2878C0] text-[11px] font-bold flex items-center gap-1 hover:bg-sky-100 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3 h-3 shrink-0" />
                   <span>Add Customer</span>
@@ -1426,7 +1425,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             </div>
 
             {partySelectionMode === 'customer' && selectedCustomer && (
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-2 space-y-1.5 text-xs">
+              <div className="bg-sky-50/70 border border-sky-200 rounded-lg px-3 py-2 space-y-1.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-[#17251D] truncate">
@@ -1441,7 +1440,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setCustomerHistoryModalOpen(true)}
-                    className="text-[11px] font-semibold text-[#008C57] hover:underline flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="text-[11px] font-semibold text-[#2878C0] hover:underline flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <History className="w-3 h-3" />
                     History ({customerHistory.allCustomerInvoices.length})
@@ -1451,7 +1450,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                   <span>
                     <span className="text-slate-600">Outstanding: </span>
-                    <span className="font-bold font-mono-num text-[#008C57]">
+                    <span className="font-bold font-mono-num text-[#2878C0]">
                       {currency} {formatNumber(selectedCustomer.displayBalance)}{' '}
                       {selectedCustomer.balanceSide}
                     </span>
@@ -1493,7 +1492,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             )}
 
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Sales
               </span>
               <button
@@ -1574,13 +1573,16 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={openAddItemModal}
-              className="w-full py-3.5 text-center text-[#008C57] text-[15px] font-medium hover:bg-emerald-50/40 transition cursor-pointer"
-            >
-              Add Item/Service
-            </button>
+            <div className="px-3 sm:px-4 py-3">
+              <button
+                type="button"
+                onClick={openAddItemModal}
+                className="w-full py-4 border-2 border-dashed border-slate-300 rounded flex items-center gap-2 px-4 text-slate-600 text-[15px] font-medium hover:border-[#8BC34A] transition cursor-pointer"
+              >
+                <Plus className="w-5 h-5 text-[#8BC34A]" strokeWidth={2.5} />
+                Add Item/Service
+              </button>
+            </div>
           </section>
 
           {/* Separator */}
@@ -1589,7 +1591,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           {/* 5. TOTAL CALCULATION SECTION */}
           <section className="px-3 sm:px-4 py-4 space-y-2.5 bg-white">
             <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#008C57] min-w-0">
+              <span className="text-right text-[14px] sm:text-[15px] font-medium text-[#2878C0] min-w-0">
                 Sub Total
               </span>
               <span className="text-left text-[14px] sm:text-[15px] text-black font-mono-num min-w-0 truncate">
@@ -1599,7 +1601,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
             {calc.totalDiscount > 0 && (
               <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] min-w-0">
+                <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] min-w-0">
                   Total Discount
                   {calc.itemDiscountTotal > 0 && calc.invoiceDiscountAmount > 0
                     ? ' (Item+Inv)'
@@ -1616,7 +1618,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             {taxEnabled && calc.taxAmount > 0 && (
               <>
                 <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                  <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] min-w-0">
+                  <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] min-w-0">
                     Taxable Amount
                   </span>
                   <span className="text-left text-[13px] sm:text-[14px] text-slate-700 font-mono-num min-w-0 truncate">
@@ -1628,7 +1630,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     key={`${tb.taxName}_${idx}`}
                     className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4"
                   >
-                    <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] min-w-0">
+                    <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] min-w-0">
                       {tb.taxName} ({tb.rate}%{tb.taxMode === 'inclusive' ? ' Incl.' : ''})
                     </span>
                     <span className="text-left text-[14px] sm:text-[15px] text-black font-mono-num min-w-0 truncate">
@@ -1648,7 +1650,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setDiscountTaxModalOpen(true);
                   }}
                   aria-label="Add Other Charge"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#22B14C] text-white flex items-center justify-center hover:brightness-95 transition cursor-pointer shrink-0"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#8BC34A] text-white flex items-center justify-center hover:brightness-95 transition cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.5} />
                 </button>
@@ -1658,7 +1660,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setDiscountTaxFocusTab('charges');
                     setDiscountTaxModalOpen(true);
                   }}
-                  className="text-right text-[13px] sm:text-[15px] font-medium text-[#008C57] leading-tight min-w-0 cursor-pointer"
+                  className="text-right text-[13px] sm:text-[15px] font-medium text-[#2878C0] leading-tight min-w-0 cursor-pointer"
                 >
                   Add Other Charge
                 </button>
@@ -1704,7 +1706,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             {(calc.grandTotal > 0 || calc.isCustomerCredit) && (
               <div className="pt-3 mt-1 border-t border-slate-100 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#008C57]">Payment Method</span>
+                  <span className="text-xs font-semibold text-[#2878C0]">Payment Method</span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
@@ -1734,7 +1736,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 {calc.isCustomerCredit ? (
                   <>
                     <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-start gap-3 sm:gap-4">
-                      <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] pt-1.5 min-w-0">
+                      <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] pt-1.5 min-w-0">
                         Amount Received
                       </span>
                       <div className="space-y-1.5 min-w-0">
@@ -1776,7 +1778,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setPaidAmountInput(String(calc.grandTotal))}
-                            className="px-2 py-1 text-[10px] font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded hover:bg-emerald-100 cursor-pointer"
+                            className="px-2 py-1 text-[10px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded hover:bg-sky-100 cursor-pointer"
                           >
                             Full Paid
                           </button>
@@ -1785,12 +1787,12 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     </div>
 
                     <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                      <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] min-w-0">
+                      <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] min-w-0">
                         Remaining Balance
                       </span>
                       <span
                         className={`text-left text-[14px] sm:text-[15px] font-bold font-mono-num min-w-0 truncate ${
-                          calc.balanceDue > 0 ? 'text-red-600' : 'text-[#008C57]'
+                          calc.balanceDue > 0 ? 'text-red-600' : 'text-[#2878C0]'
                         }`}
                       >
                         {formatNumber(calc.balanceDue)}
@@ -1799,7 +1801,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   </>
                 ) : (
                   <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                    <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#008C57] min-w-0">
+                    <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#2878C0] min-w-0">
                       Deposit Account
                     </span>
                     <select
@@ -1818,7 +1820,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
                 {paymentMethod !== 'Cash' && (
                   <div className="grid grid-cols-[minmax(132px,45%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,44%)_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-                    <span className="text-right text-[13px] font-medium text-[#008C57] min-w-0">
+                    <span className="text-right text-[13px] font-medium text-[#2878C0] min-w-0">
                       Payment Ref #
                     </span>
                     <input
@@ -1826,7 +1828,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       value={paymentReference}
                       onChange={(e) => setPaymentReference(e.target.value)}
                       placeholder="Cheque / TXN / Card #"
-                      className="w-full min-w-0 border-b border-slate-300 focus:border-[#008C57] outline-none text-xs py-1 text-black"
+                      className="w-full min-w-0 border-b border-slate-300 focus:border-[#2878C0] outline-none text-xs py-1 text-black"
                     />
                   </div>
                 )}
@@ -1840,14 +1842,14 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           {/* 6. NARRATION SECTION */}
           <section className="px-3 sm:px-4 py-4 bg-white space-y-3">
             <div>
-              <label className="block text-[15px] font-medium text-[#008C57] mb-2">
+              <label className="block text-[15px] font-medium text-[#2878C0] mb-2">
                 Narration
               </label>
               <input
                 type="text"
                 value={narration}
                 onChange={(e) => setNarration(e.target.value)}
-                className="w-full border-0 border-b border-slate-400 focus:border-[#008C57] outline-none pb-1.5 text-[15px] text-black bg-transparent"
+                className="w-full border-0 border-b border-slate-400 focus:border-[#2878C0] outline-none pb-1.5 text-[15px] text-black bg-transparent"
               />
             </div>
 
@@ -1855,7 +1857,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTemplateStrip((v) => !v)}
-                className="text-xs font-semibold text-[#008C57] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer"
               >
                 {showTemplateStrip ? 'Hide Template & Terms' : '+ Invoice Template & Terms'}
               </button>
@@ -1895,7 +1897,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             </div>
 
             {attachmentName && (
-              <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-[#008C57] text-xs px-2.5 py-1 rounded-full">
+              <div className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-[#2878C0] text-xs px-2.5 py-1 rounded-full">
                 <Paperclip className="w-3.5 h-3.5" />
                 <span className="truncate max-w-[200px]">{attachmentName}</span>
                 <button
@@ -1926,7 +1928,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             onClick={() => fileInputRef.current?.click()}
             title="Attach file"
             aria-label="Attach file"
-            className="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-[#008C57] hover:bg-slate-50 shrink-0 cursor-pointer"
+            className="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-[#2878C0] hover:bg-slate-50 shrink-0 cursor-pointer"
           >
             <Paperclip className="w-5 h-5" />
           </button>
@@ -1941,9 +1943,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPlusMenuOpen(false);
                     openAddItemModal();
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4 text-[#008C57]" />
+                  <Plus className="w-4 h-4 text-[#2878C0]" />
                   Add Item/Service
                 </button>
                 <button
@@ -1953,9 +1955,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setDiscountTaxFocusTab('charges');
                     setDiscountTaxModalOpen(true);
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4 text-[#008C57]" />
+                  <Plus className="w-4 h-4 text-[#2878C0]" />
                   Add Other Charge
                 </button>
                 <div className="my-1 border-t border-slate-100" />
@@ -1966,9 +1968,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setCloseAfterPreview(false);
                     setPreviewVoucher(buildDraftPreviewVoucher());
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
-                  <Eye className="w-4 h-4 text-[#008C57]" />
+                  <Eye className="w-4 h-4 text-[#2878C0]" />
                   Invoice Preview
                 </button>
                 <button
@@ -1978,7 +1980,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPlusMenuOpen(false);
                     handleSaveInvoice('preview');
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-[#008C57] font-medium hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-[#2878C0] font-medium hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
                   <Eye className="w-4 h-4" />
                   Save &amp; Preview / WhatsApp
@@ -1990,9 +1992,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPlusMenuOpen(false);
                     handleSaveInvoice('pdf');
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
-                  <FileDown className="w-4 h-4 text-[#008C57]" />
+                  <FileDown className="w-4 h-4 text-[#2878C0]" />
                   Save &amp; Download PDF
                 </button>
                 <button
@@ -2002,9 +2004,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPlusMenuOpen(false);
                     handleSaveInvoice('print');
                   }}
-                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                 >
-                  <Printer className="w-4 h-4 text-[#008C57]" />
+                  <Printer className="w-4 h-4 text-[#2878C0]" />
                   Save &amp; Print
                 </button>
                 {calc.isCustomerCredit && calc.balanceDue > 0 && (
@@ -2015,7 +2017,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       setPlusMenuOpen(false);
                       handleSaveInvoice('receipt');
                     }}
-                    className="w-full px-3.5 py-2 text-left text-sm text-[#008C57] font-medium hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                    className="w-full px-3.5 py-2 text-left text-sm text-[#2878C0] font-medium hover:bg-sky-50 flex items-center gap-2 cursor-pointer"
                   >
                     <Wallet className="w-4 h-4" />
                     Save &amp; Receive Payment
@@ -2063,7 +2065,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               setDiscountTaxFocusTab('all');
               setDiscountTaxModalOpen(true);
             }}
-            className="px-3.5 sm:px-5 py-2 min-h-[40px] rounded-full bg-white border border-slate-200 shadow-sm text-[#008C57] font-bold text-xs sm:text-[15px] hover:bg-emerald-50/60 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3.5 sm:px-5 py-2 min-h-[40px] rounded-full bg-white border border-slate-200 shadow-sm text-[#2878C0] font-bold text-xs sm:text-[15px] hover:bg-sky-50/60 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Discount &amp; Tax</span>
             {hasActiveDiscountOrTax && (
@@ -2098,7 +2100,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
                   placeholder="Search customer by name, phone, email, or NTN..."
-                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded text-sm outline-none focus:border-[#008C57]"
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded text-sm outline-none focus:border-[#2878C0]"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -2109,7 +2111,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPartyAccountId('');
                     setCustomerModalOpen(false);
                   }}
-                  className="text-xs font-semibold text-[#008C57] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#2878C0] hover:underline cursor-pointer"
                 >
                   Select Cash Sale (Walk-in)
                 </button>
@@ -2132,7 +2134,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   setPartyAccountId('');
                   setCustomerModalOpen(false);
                 }}
-                className="w-full px-4 py-3 text-left hover:bg-emerald-50/50 flex items-center justify-between cursor-pointer"
+                className="w-full px-4 py-3 text-left hover:bg-sky-50/50 flex items-center justify-between cursor-pointer"
               >
                 <div>
                   <div className="text-sm font-semibold text-black">Cash Sale</div>
@@ -2147,7 +2149,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => openAddCustomerSheet('choose')}
-                    className="px-3 py-1.5 rounded-md bg-emerald-50 text-[#008C57] border border-emerald-200 font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-md bg-sky-50 text-[#2878C0] border border-sky-200 font-semibold cursor-pointer"
                   >
                     + Add Customer Manually or from Contacts
                   </button>
@@ -2162,7 +2164,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       setPartyAccountId(c.id);
                       setCustomerModalOpen(false);
                     }}
-                    className="w-full px-4 py-3 text-left hover:bg-emerald-50/50 flex items-center justify-between cursor-pointer"
+                    className="w-full px-4 py-3 text-left hover:bg-sky-50/50 flex items-center justify-between cursor-pointer"
                   >
                     <div className="min-w-0 pr-2">
                       <div className="text-sm font-medium text-black truncate">
@@ -2244,7 +2246,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
             <div className="bg-[#3F8FD4] text-white px-4 py-3 flex items-center justify-between shrink-0">
               <div className="min-w-0">
                 <h3 className="font-bold text-sm truncate">{selectedCustomer.name} — History</h3>
-                <p className="text-[11px] text-emerald-100">
+                <p className="text-[11px] text-sky-100">
                   Outstanding: {currency} {formatNumber(selectedCustomer.displayBalance)}{' '}
                   {selectedCustomer.balanceSide}
                   {Number(selectedCustomer.creditLimit || 0) > 0
@@ -2290,7 +2292,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               </div>
 
               <div>
-                <div className="font-bold text-[#008C57] mb-1.5">
+                <div className="font-bold text-[#2878C0] mb-1.5">
                   Unpaid / Partial Invoices ({customerHistory.openInvoices.length})
                 </div>
                 {customerHistory.openInvoices.length === 0 ? (
@@ -2320,7 +2322,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               </div>
 
               <div>
-                <div className="font-bold text-[#008C57] mb-1.5">
+                <div className="font-bold text-[#2878C0] mb-1.5">
                   Previous Transactions ({customerHistory.allCustomerInvoices.length})
                 </div>
                 {customerHistory.allCustomerInvoices.length === 0 ? (
@@ -2347,7 +2349,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               </div>
 
               <div>
-                <div className="font-bold text-[#008C57] mb-1.5">
+                <div className="font-bold text-[#2878C0] mb-1.5">
                   Recent Payments ({customerHistory.customerPayments.length})
                 </div>
                 {customerHistory.customerPayments.length === 0 ? (
@@ -2365,7 +2367,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             {pmt.reference ? ` · Ref: ${pmt.reference}` : ''}
                           </div>
                         </div>
-                        <div className="font-mono-num font-bold text-[#008C57]">
+                        <div className="font-mono-num font-bold text-[#2878C0]">
                           {formatCurrency(pmt.amount, currency)}
                         </div>
                       </div>
@@ -2403,7 +2405,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setPrimaryAccountId(acc.id);
                     setSalesAccountModalOpen(false);
                   }}
-                  className="w-full px-4 py-3 text-left hover:bg-emerald-50/50 flex items-center justify-between cursor-pointer"
+                  className="w-full px-4 py-3 text-left hover:bg-sky-50/50 flex items-center justify-between cursor-pointer"
                 >
                   <span className="text-sm font-medium text-black">{acc.name}</span>
                   {selectedSalesAccount?.id === acc.id && (
@@ -2444,7 +2446,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   className={`py-2 text-sm font-semibold cursor-pointer ${
                     itemKind === 'product'
                       ? 'bg-[#3F8FD4] text-white'
-                      : 'bg-white text-[#008C57]'
+                      : 'bg-white text-[#2878C0]'
                   }`}
                 >
                   Product
@@ -2459,7 +2461,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   className={`py-2 text-sm font-semibold cursor-pointer ${
                     itemKind === 'service'
                       ? 'bg-[#3F8FD4] text-white'
-                      : 'bg-white text-[#008C57]'
+                      : 'bg-white text-[#2878C0]'
                   }`}
                 >
                   Service
@@ -2477,21 +2479,21 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         value={productSearch}
                         onChange={(e) => setProductSearch(e.target.value)}
                         placeholder="Search product, SKU or barcode..."
-                        className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded text-sm outline-none focus:border-[#008C57]"
+                        className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded text-sm outline-none focus:border-[#2878C0]"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => setQuickAddProductOpen((v) => !v)}
-                      className="px-2.5 py-2 text-xs font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      className="px-2.5 py-2 text-xs font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <PackagePlus className="w-3.5 h-3.5" /> New
                     </button>
                   </div>
 
                   {quickAddProductOpen && (
-                    <div className="bg-emerald-50/70 border border-emerald-200 rounded p-3 space-y-2">
-                      <div className="text-xs font-bold text-[#008C57]">
+                    <div className="bg-sky-50/70 border border-sky-200 rounded p-3 space-y-2">
+                      <div className="text-xs font-bold text-[#2878C0]">
                         Create New Product
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2578,11 +2580,14 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             key={p.id}
                             type="button"
                             onClick={() => handleSelectProductInModal(p)}
-                            className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 hover:bg-emerald-50 cursor-pointer ${
-                              draftProductId === p.id ? 'bg-emerald-50 font-semibold' : ''
+                            className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 hover:bg-sky-50 cursor-pointer ${
+                              draftProductId === p.id ? 'bg-sky-50 font-semibold' : ''
                             }`}
                           >
-                            <div className="min-w-0">
+                            {p.imageUrl && (
+                              <img src={p.imageUrl} alt="" className="w-10 h-10 rounded object-cover border border-slate-200 shrink-0" />
+                            )}
+                            <div className="min-w-0 flex-1">
                               <div className="text-sm text-black truncate">{p.name}</div>
                               <div
                                 className={`text-[11px] ${
@@ -2596,7 +2601,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                                 Available Stock: {p.currentStock} {p.unit}
                               </div>
                             </div>
-                            <span className="font-mono-num text-sm text-[#008C57] shrink-0">
+                            <span className="font-mono-num text-sm text-[#2878C0] shrink-0">
                               {currency} {formatNumber(p.saleRate)}
                             </span>
                           </button>
@@ -2605,7 +2610,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setShowAllProductsInModal((v) => !v)}
-                            className="w-full px-3 py-2 text-xs font-semibold text-[#008C57] hover:bg-emerald-50/60 text-center cursor-pointer"
+                            className="w-full px-3 py-2 text-xs font-semibold text-[#2878C0] hover:bg-sky-50/60 text-center cursor-pointer"
                           >
                             {showAllProductsInModal
                               ? 'Show fewer products'
@@ -2621,7 +2626,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               {/* Item / Service Fields */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#008C57] mb-1">
+                  <label className="block text-xs font-semibold text-[#2878C0] mb-1">
                     {itemKind === 'service' ? 'Service Description *' : 'Product / Item Name *'}
                   </label>
                   <input
@@ -2633,13 +2638,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         ? 'e.g. Consulting / Delivery / Installation'
                         : 'Select above or type item name'
                     }
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 min-w-0">
                   <div className="min-w-0">
-                    <label className="block text-xs font-semibold text-[#008C57] mb-1">
+                    <label className="block text-xs font-semibold text-[#2878C0] mb-1">
                       Quantity
                     </label>
                     <NumericInput
@@ -2647,18 +2652,18 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       value={draftItemQty}
                       onValueChange={(raw) => setDraftItemQty(raw)}
                       placeholder="0"
-                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-xs font-semibold text-[#008C57] mb-1">
+                    <label className="block text-xs font-semibold text-[#2878C0] mb-1">
                       Unit
                     </label>
                     <input
                       list="hisabpro-units"
                       value={draftItemUnit}
                       onChange={(e) => setDraftItemUnit(e.target.value)}
-                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm outline-none focus:border-[#008C57]"
+                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm outline-none focus:border-[#2878C0]"
                     />
                     <datalist id="hisabpro-units">
                       {COMMON_UNITS.map((u) => (
@@ -2667,7 +2672,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     </datalist>
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-xs font-semibold text-[#008C57] mb-1 truncate">
+                    <label className="block text-xs font-semibold text-[#2878C0] mb-1 truncate">
                       Rate ({currency})
                     </label>
                     <NumericInput
@@ -2675,7 +2680,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       value={draftItemRate}
                       onValueChange={(raw) => setDraftItemRate(raw)}
                       placeholder="0.00"
-                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                      className="w-full min-w-0 border border-slate-300 rounded px-2 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                     />
                   </div>
                 </div>
@@ -2697,7 +2702,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="min-w-0">
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-[#008C57]">
+                      <label className="text-xs font-semibold text-[#2878C0]">
                         Item Discount
                       </label>
                       <div className="flex border border-slate-300 rounded overflow-hidden text-[10px]">
@@ -2732,7 +2737,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         value={draftItemDiscPct}
                         onValueChange={(raw) => setDraftItemDiscPct(raw)}
                         placeholder="0"
-                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                       />
                     ) : (
                       <NumericInput
@@ -2740,13 +2745,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         value={draftItemDiscFixed}
                         onValueChange={(raw) => setDraftItemDiscFixed(raw)}
                         placeholder="0.00"
-                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                       />
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#008C57] mb-1">
+                    <label className="block text-xs font-semibold text-[#2878C0] mb-1">
                       Item Tax Rate
                     </label>
                     <div className="relative">
@@ -2758,7 +2763,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           const tr = activeTaxes.find((x) => x.id === tid);
                           setDraftItemTaxRate(String(tr?.rate || 0));
                         }}
-                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm outline-none focus:border-[#008C57] appearance-none bg-white"
+                        className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm outline-none focus:border-[#2878C0] appearance-none bg-white"
                       >
                         <option value="">No Tax (0%)</option>
                         {activeTaxes.map((tr) => (
@@ -2774,7 +2779,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
                 <div className="bg-slate-50 border border-slate-200 rounded p-3 flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-semibold text-[#008C57]">Item Net Amount</div>
+                    <div className="text-xs font-semibold text-[#2878C0]">Item Net Amount</div>
                     <div className="text-[11px] text-slate-500">
                       {draftItemPreview.discAmt > 0 && `Disc: -${formatNumber(draftItemPreview.discAmt)} `}
                       {draftItemPreview.itemTaxRate > 0 &&
@@ -2794,7 +2799,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   type="button"
                   disabled={!draftItemName.trim() || draftItemPreview.qty <= 0}
                   onClick={() => handleSaveDraftItem(true)}
-                  className="px-4 py-2 text-sm font-semibold text-[#008C57] border border-[#008C57] rounded bg-white hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 text-sm font-semibold text-[#2878C0] border border-[#2878C0] rounded bg-white hover:bg-sky-50 disabled:opacity-50 cursor-pointer"
                 >
                   Add &amp; Next
                 </button>
@@ -2835,7 +2840,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               {/* 1. DISCOUNT */}
               <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#008C57]">Discount</span>
+                  <span className="text-sm font-bold text-[#2878C0]">Discount</span>
                   <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2848,8 +2853,8 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 </div>
 
                 {calc.itemDiscountTotal > 0 && (
-                  <div className="bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5 flex justify-between text-xs">
-                    <span className="text-[#008C57]">Item-wise Discounts Total</span>
+                  <div className="bg-sky-50 border border-sky-200 rounded px-2.5 py-1.5 flex justify-between text-xs">
+                    <span className="text-[#2878C0]">Item-wise Discounts Total</span>
                     <span className="font-mono-num font-semibold">
                       {currency} {formatNumber(calc.itemDiscountTotal)}
                     </span>
@@ -2894,7 +2899,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       placeholder="0"
                       className={`w-full border rounded px-2.5 py-1.5 text-sm font-mono-num outline-none ${
                         discountType === 'percent'
-                          ? 'border-[#008C57] bg-white'
+                          ? 'border-[#2878C0] bg-white'
                           : 'border-slate-200 bg-slate-50 text-slate-600'
                       }`}
                     />
@@ -2910,7 +2915,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       placeholder="0.00"
                       className={`w-full border rounded px-2.5 py-1.5 text-sm font-mono-num outline-none ${
                         discountType === 'fixed'
-                          ? 'border-[#008C57] bg-white'
+                          ? 'border-[#2878C0] bg-white'
                           : 'border-slate-200 bg-slate-50 text-slate-600'
                       }`}
                     />
@@ -2921,7 +2926,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               {/* 2. ADVANCED SALES TAX */}
               <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#008C57]">Sales Tax (GST)</span>
+                  <span className="text-sm font-bold text-[#2878C0]">Sales Tax (GST)</span>
                   <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
@@ -3055,7 +3060,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             if (num > 0 && !taxEnabled) setTaxEnabled(true);
                           }}
                           placeholder="0"
-                          className="w-full min-w-0 border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                          className="w-full min-w-0 border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                         />
                       </div>
                       <div className="min-w-0">
@@ -3080,7 +3085,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
                 {calc.taxBreakdown.length > 0 && (
                   <div className="border border-slate-200 rounded overflow-hidden">
-                    <div className="bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-[#008C57]">
+                    <div className="bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-[#2878C0]">
                       Tax Breakdown
                     </div>
                     <div className="divide-y divide-slate-100 text-xs">
@@ -3102,33 +3107,33 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               {/* 3. ADDITIONAL CHARGES */}
               <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-sm font-bold text-[#008C57]">Additional Charges</span>
+                  <span className="text-sm font-bold text-[#2878C0]">Additional Charges</span>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => addChargeRow('additional')}
-                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded cursor-pointer"
                     >
                       + Additional
                     </button>
                     <button
                       type="button"
                       onClick={() => addChargeRow('delivery')}
-                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded cursor-pointer"
                     >
                       + Delivery
                     </button>
                     <button
                       type="button"
                       onClick={() => addChargeRow('service')}
-                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded cursor-pointer"
                     >
                       + Service
                     </button>
                     <button
                       type="button"
                       onClick={() => addChargeRow('custom')}
-                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 text-[#008C57] border border-emerald-200 rounded cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-semibold bg-sky-50 text-[#2878C0] border border-sky-200 rounded cursor-pointer"
                     >
                       + Custom
                     </button>
@@ -3202,8 +3207,8 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               </div>
 
               {/* 4. LIVE CALCULATION SUMMARY */}
-              <div className="bg-white border border-emerald-200 rounded-md p-3.5 space-y-1.5 text-xs">
-                <div className="font-bold text-[#008C57] text-sm mb-1">Live Calculation Summary</div>
+              <div className="bg-white border border-sky-200 rounded-md p-3.5 space-y-1.5 text-xs">
+                <div className="font-bold text-[#2878C0] text-sm mb-1">Live Calculation Summary</div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Subtotal</span>
                   <span className="font-mono-num">{currency} {formatNumber(calc.grossSubtotal)}</span>

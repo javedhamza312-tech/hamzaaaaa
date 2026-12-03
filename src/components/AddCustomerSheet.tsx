@@ -477,7 +477,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       ? 'Confirm Contact Details'
                       : 'Add Customer Manually'}
               </h3>
-              <p className="text-[11px] text-emerald-100 truncate">
+              <p className="text-[11px] text-sky-100 truncate">
                 {step === 'contacts'
                   ? 'Select only the contacts you want to add'
                   : 'Saves directly to your business customer list'}
@@ -554,7 +554,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
           {step === 'contacts' && (
             <div className="space-y-3.5">
               {/* Primary Native/Browser Contact Picker Trigger */}
-              <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-sky-50/60 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-[#2878C0]">{capability.label}</div>
@@ -599,7 +599,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         value={contactSearch}
                         onChange={(e) => setContactSearch(e.target.value)}
                         placeholder="Search picked contacts..."
-                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md outline-none focus:border-[#008C57]"
+                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md outline-none focus:border-[#2878C0]"
                       />
                     </div>
                     <span className="text-[11px] font-semibold text-slate-600 whitespace-nowrap">
@@ -623,7 +623,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         return (
                           <div
                             key={contact.tempId}
-                            className="p-3 bg-white hover:bg-emerald-50/30 space-y-2"
+                            className="p-3 bg-white hover:bg-sky-50/30 space-y-2"
                           >
                             <div className="flex items-start gap-2.5">
                               <button
@@ -757,7 +757,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       placeholder={
                         'Paste contact name, phone, email, or address (or vCard text), e.g.\nBilal Traders\n+92 300 1234567\nbilal@example.com'
                       }
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-[#008C57]"
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-[#2878C0]"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <button
@@ -866,7 +866,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Full name or contact person"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -884,7 +884,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="+92 300 1234567"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -910,7 +910,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="WhatsApp number"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57] disabled:bg-slate-50 disabled:text-slate-500"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0] disabled:bg-slate-50 disabled:text-slate-500"
                   />
                 </div>
 
@@ -925,7 +925,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                       setConfirmDuplicateOverride(false);
                     }}
                     placeholder="customer@company.com"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -938,7 +938,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     placeholder="Company / Shop name"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -949,7 +949,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Street / Shop / Office address"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -960,7 +960,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="e.g. Lahore / Dubai"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -971,7 +971,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
                     placeholder="Country"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -984,7 +984,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={taxNumber}
                     onChange={(e) => setTaxNumber(e.target.value)}
                     placeholder="NTN / VAT / TRN / GST"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -995,7 +995,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   <select
                     value={paymentTerms}
                     onChange={(e) => setPaymentTerms(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:border-[#2878C0]"
                   >
                     {PAYMENT_TERMS_OPTIONS.map((term) => (
                       <option key={term} value={term}>
@@ -1014,7 +1014,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={openingBalance}
                     onValueChange={(raw) => setOpeningBalance(raw)}
                     placeholder="0"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -1027,7 +1027,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={creditLimit}
                     onValueChange={(raw) => setCreditLimit(raw)}
                     placeholder="0"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono-num outline-none focus:border-[#2878C0]"
                   />
                 </div>
 
@@ -1041,7 +1041,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={groupName}
                     onChange={(e) => setGroupName(e.target.value)}
                     placeholder="e.g., Retail, Wholesale, VIP, Corporate"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                   <datalist id="hisabpro-customer-groups">
                     <option value="Retail" />
@@ -1059,7 +1059,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Internal customer notes..."
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#008C57]"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2878C0]"
                   />
                 </div>
               </div>

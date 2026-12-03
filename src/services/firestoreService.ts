@@ -1624,7 +1624,7 @@ export async function saveProduct(
       unit: sanitizeStr(data.unit || 'Pcs', 20),
       secondaryUnit: sanitizeStr(data.secondaryUnit, 20),
       variant: sanitizeStr(data.variant, 80),
-      imageUrl: sanitizeStr(data.imageUrl, 1200),
+      imageUrl: sanitizeStr(data.imageUrl, 20000),
       purchaseRate: round2(Math.max(0, Number(data.purchaseRate) || 0)),
       saleRate: round2(Math.max(0, Number(data.saleRate) || 0)),
       wholesaleRate: round2(Math.max(0, Number(data.wholesaleRate) || 0)),

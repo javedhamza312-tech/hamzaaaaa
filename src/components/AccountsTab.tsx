@@ -777,40 +777,64 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               {filtered.map((acc) => {
                 const iconMeta = CATEGORY_ICON[acc.category];
                 const isSelected = acc.id === selectedAccountId;
+                const isParty = acc.category === 'Customers' || acc.category === 'Suppliers';
+                const owesUs = acc.category === 'Customers' && acc.balanceSide === 'Dr' && Math.abs(acc.netBalance) > 0.001;
+                const initials = acc.name
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((word) => Array.from(word)[0] || '')
+                  .join('')
+                  .toUpperCase();
                 return (
-                  <button
-                    key={acc.id}
-                    onClick={() => setSelectedAccountId(acc.id)}
-                    className={`w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer ${
-                      isSelected ? 'bg-emerald-50/70' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className={`w-8 h-8 rounded flex items-center justify-center shrink-0 ${iconMeta.color}`}>
-                        {iconMeta.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {t.categories[acc.category]}
-                          {acc.subGroup ? ` · ${acc.subGroup}` : ''}
-                          {acc.groupName ? ` (${acc.groupName})` : ''}
-                          {acc.phone ? ` · ${acc.phone}` : ''}
+                  <div key={acc.id} className={`flex items-center ${isSelected ? 'bg-sky-50' : ''}`}>
+                    <button
+                      onClick={() => setSelectedAccountId(acc.id)}
+                      className="flex-1 min-w-0 px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {isParty ? (
+                          <span className="w-11 h-11 rounded-full border-2 border-teal-500 text-teal-700 text-sm font-semibold flex items-center justify-center shrink-0">
+                            {initials}
+                          </span>
+                        ) : (
+                          <span className={`w-8 h-8 rounded flex items-center justify-center shrink-0 ${iconMeta.color}`}>
+                            {iconMeta.icon}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {isParty ? acc.phone || 'No phone saved' : t.categories[acc.category]}
+                            {!isParty && acc.subGroup ? ` · ${acc.subGroup}` : ''}
+                            {acc.groupName ? ` (${acc.groupName})` : ''}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                      <div className="text-right">
-                        <div className="text-sm font-semibold font-mono-num text-slate-900">
-                          {formatCurrency(acc.netBalance, currency)}
+                      <div className="flex items-center gap-2 shrink-0 ml-2">
+                        <div className="text-right">
+                          <div className={`text-sm font-semibold font-mono-num ${owesUs ? 'text-red-600' : 'text-slate-900'}`}>
+                            {formatCurrency(acc.netBalance, currency)}
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-500">
+                            {acc.balanceSide} · {acc.transactionCount} txns
+                          </div>
                         </div>
-                        <div className="text-[10px] font-semibold text-slate-500">
-                          {acc.balanceSide} · {acc.transactionCount} txns
-                        </div>
+                        {!owesUs && <ChevronRight className="w-4 h-4 text-slate-400" />}
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                    </div>
-                  </button>
+                    </button>
+                    {owesUs && (
+                      <a
+                        href={buildWhatsAppPartyReminderUrl(acc)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Send WhatsApp reminder to ${acc.name}`}
+                        title="WhatsApp reminder"
+                        className="mr-2.5 w-10 h-10 shrink-0 rounded-full bg-[#25D366] text-white flex items-center justify-center hover:brightness-95"
+                      >
+                        <MessageCircle className="w-5 h-5" />
+                      </a>
+                    )}
+                  </div>
                 );
               })}
             </div>

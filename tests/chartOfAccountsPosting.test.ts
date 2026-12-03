@@ -24,6 +24,7 @@ import {
   generateCashFlowStatement,
   generateFinancialReports,
 } from '../src/lib/accountingEngine.ts';
+import { buildInvoiceHistory } from '../src/lib/invoiceHistory.ts';
 import {
   SYSTEM_ACCOUNT_DEFINITIONS,
   findSystemAccount,
@@ -544,6 +545,19 @@ test('Payment terms → due date', () => {
   assert.equal(parsePaymentTermsDays(''), null);
   assert.equal(addDaysToIsoDate('2026-11-29', 30), '2026-12-29');
   assert.equal(addDaysToIsoDate('2026-02-20', 10), '2026-03-02');
+});
+test('Invoice history: created, payments in date order, then fully paid or cancelled', () => {
+  const invoice: any = { date: '2026-01-01', status: 'paid', createdAt: { toDate: () => new Date(0) } };
+  const payments: any[] = [
+    { date: '2026-01-05', amount: 60, paymentMethod: 'Bank' },
+    { date: '2026-01-02', amount: 40, paymentMethod: 'Cash' },
+  ];
+  const events = buildInvoiceHistory(invoice, payments);
+  assert.deepEqual(events.map((e) => e.kind), ['created', 'payment', 'payment', 'paid']);
+  assert.deepEqual(events.map((e) => e.amount), [undefined, 40, 60, undefined]);
+  assert.equal(events[3].date, '2026-01-05');
+  const cancelled = buildInvoiceHistory({ ...invoice, status: 'cancelled', cancelledReason: 'wrong' }, []);
+  assert.deepEqual(cancelled.map((e) => e.title), ['Invoice created', 'Cancelled: wrong']);
 });
 console.log(`All ${passed} checks passed (incl. payment terms).`);
 

@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   FileDown,
+  History,
   ImagePlus,
   Mail,
   MessageCircle,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCurrency, formatNumber, numberToWords } from '../lib/accountingEngine';
+import { buildInvoiceHistory } from '../lib/invoiceHistory';
 import {
   compressImageFileToDataUrl,
   getBusinessLogo,
@@ -87,6 +89,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   );
   const [copiedWa, setCopiedWa] = useState(false);
   const [sigPadOpen, setSigPadOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const qrUrl = useMemo(
     () => generateQrDataUrl(buildVoucherQrPayload(voucher, business), 120),
@@ -770,6 +773,33 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
           </div>
         </div>
 
+        {historyOpen && (
+          <div className="bg-white border-t border-slate-200 max-h-56 overflow-y-auto shrink-0 px-4 py-3 print:hidden" aria-label="Invoice history">
+            <h3 className="text-sm font-bold text-slate-900 mb-2">History of {voucher.voucherNumber}</h3>
+            <ol className="space-y-3">
+              {buildInvoiceHistory(voucher, voucherPayments).map((event, i) => (
+                <li key={i} className="flex gap-3">
+                  <span
+                    className={`mt-1 w-3.5 h-3.5 rounded-full shrink-0 ${
+                      { created: 'bg-slate-400', payment: 'bg-amber-400', refund: 'bg-orange-500', reversed: 'bg-red-400', paid: 'bg-green-600', cancelled: 'bg-red-600' }[event.kind]
+                    }`}
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm text-slate-900">
+                      {event.title}
+                      {event.amount !== undefined ? ` · ${formatCurrency(event.amount, currency)}` : ''}
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      {formatDate(event.date)}
+                      {event.recordedAt ? ` · entered ${event.recordedAt.toLocaleString()}` : ''}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
         {/* Action Toolbar */}
         <div className="bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
           <div className="flex items-center gap-2">
@@ -795,6 +825,14 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
             >
               <PenTool className="w-3.5 h-3.5 text-[#2878C0]" /> Signature
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((open) => !open)}
+              aria-expanded={historyOpen}
+              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+            >
+              <History className="w-3.5 h-3.5 text-[#2878C0]" /> History
             </button>
           </div>
 
