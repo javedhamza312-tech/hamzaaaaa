@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   FileText,
   Landmark,
+  BookUser,
   MessageCircle,
   Phone,
   Plus,
@@ -47,6 +48,8 @@ import {
   todayISO,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { AddCustomerSheet } from './AddCustomerSheet';
+import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
 
 interface AccountsTabProps {
   initialCategory?: string;
@@ -103,6 +106,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const [chequeFilter, setChequeFilter] = useState<'all' | 'pending' | 'cleared' | 'bounced'>('all');
 
   const [formOpen, setFormOpen] = useState(false);
+  const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  // Only some phone browsers (mainly Chrome on Android) let a website open the contact list.
+  const canPickContacts = useMemo(() => detectContactPickerCapability().mode !== 'unsupported', []);
   const [editingAccount, setEditingAccount] = useState<AccountWithBalance | null>(null);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<AccountCategory>('Customers');
@@ -321,6 +327,20 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     onAutoOpenConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenCreate]);
+
+  // Fills the form from one contact chosen by the user; nothing is saved until they press Save.
+  const fillFromPhoneContact = async () => {
+    setFormError(null);
+    const result = await requestAndPickContacts({ allowMultiple: false });
+    if (result.status === 'picked') {
+      const contact = result.contacts[0];
+      setName((current) => contact.name || current);
+      setPhone(contact.selectedPhone || contact.phones[0] || '');
+      setAddress((current) => [contact.address, contact.city].filter(Boolean).join(', ') || current);
+    } else if (result.status !== 'cancelled' && result.status !== 'empty') {
+      setFormError(result.message);
+    }
+  };
 
   const openEditModal = (acc: AccountWithBalance) => {
     setEditingAccount(acc);
@@ -720,6 +740,16 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             <Plus className="w-4 h-4" />
             Add Account
           </button>
+          {selectedCategory === 'Customers' && can('manageCustomers') && (
+            <button
+              type="button"
+              onClick={() => setContactSheetOpen(true)}
+              className="min-h-[40px] px-3.5 py-2 border border-[#087C46] text-[#087C46] text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <BookUser className="w-4 h-4" />
+              Phone Contacts
+            </button>
+          )}
         </div>
 
         {/* 9 Account Categories Filter */}
@@ -1464,6 +1494,21 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 </div>
               </div>
 
+              {(category === 'Customers' || category === 'Suppliers') &&
+                (canPickContacts ? (
+                  <button
+                    type="button"
+                    onClick={() => void fillFromPhoneContact()}
+                    className="w-full min-h-[40px] border border-[#087C46] text-[#087C46] rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <BookUser className="w-4 h-4" /> Choose from phone contacts
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    This browser cannot open phone contacts. On Android use Chrome; otherwise type the number.
+                  </p>
+                ))}
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
@@ -1525,6 +1570,22 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {contactSheetOpen && (
+        <AddCustomerSheet
+          uid={activeBusinessId}
+          currency={currency}
+          defaultCountry={business?.country || 'Pakistan'}
+          existingCustomers={accountsWithBalances.filter((a) => a.category === 'Customers')}
+          initialMode="contacts"
+          onClose={() => setContactSheetOpen(false)}
+          onCustomerCreated={() => setContactSheetOpen(false)}
+          onSelectExistingCustomer={(existing) => {
+            setContactSheetOpen(false);
+            setSelectedAccountId(existing.id);
+          }}
+        />
       )}
     </div>
   );
