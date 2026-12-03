@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { isActiveAccount } from '../lib/chartOfAccounts';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
   CheckCircle2,
@@ -200,11 +202,11 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
   const currency = business?.currency || 'PKR';
   const appCheck = useMemo(() => getAppCheckStatus(), []);
   const expenseAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Expense Accounts'),
+    () => accounts.filter((a) => isActiveAccount(a) && a.category === 'Expense Accounts'),
     [accounts]
   );
   const cashBankAccounts = useMemo(
-    () => accounts.filter((a) => a.category === 'Cash-in-hand' || a.category === 'Bank Accounts'),
+    () => accounts.filter((a) => isActiveAccount(a) && (a.category === 'Cash-in-hand' || a.category === 'Bank Accounts')),
     [accounts]
   );
   const activeSentInvites = useMemo(
@@ -365,6 +367,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
 
   const handleRemoveMember = async (m: BusinessMember) => {
     if (!activeBusinessId) return;
+    if (!(await confirmDelete(`Are you sure you want to remove ${m.displayName}?`))) return;
     setBusy(true);
     try {
       await removeTeamMember(activeBusinessId, m);
@@ -1173,7 +1176,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                         {can('manageSuppliers') && (
                           <button
                             type="button"
-                            onClick={() => void deleteSupplierRecord(activeBusinessId, s.supplierId)}
+                            onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteSupplierRecord(activeBusinessId, s.supplierId); })}
                             className="text-red-600 p-1 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1238,7 +1241,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     {can('manageInventory') && !w.isDefault && (
                       <button
                         type="button"
-                        onClick={() => void deleteWarehouse(activeBusinessId, w.id)}
+                        onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteWarehouse(activeBusinessId, w.id); })}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1460,7 +1463,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                             {can('manageExpenses') && can('deleteInvoices') && (
                               <button
                                 type="button"
-                                onClick={() => void deleteExpenseRecord(activeBusinessId, ex.id)}
+                                onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteExpenseRecord(activeBusinessId, ex.id); })}
                                 className="text-red-600 p-1 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1523,7 +1526,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     {can('manageBusiness') && (
                       <button
                         type="button"
-                        onClick={() => void deleteTaxProfile(activeBusinessId, tp.id)}
+                        onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteTaxProfile(activeBusinessId, tp.id); })}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

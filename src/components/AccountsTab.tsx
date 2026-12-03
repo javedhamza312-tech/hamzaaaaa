@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -123,6 +124,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const currency = business?.currency || 'PKR';
 
@@ -255,6 +257,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       .sort((a, b) => (a.chequeDate < b.chequeDate ? 1 : -1));
   }, [journalEntries, vouchers, chequeFilter]);
 
+  const listedAccounts = accountsWithBalances.filter((a) => a.isActive !== false);
+  const deletedCount = accountsWithBalances.length - listedAccounts.length;
+
   const availableGroups = useMemo(() => {
     const set = new Set<string>();
     for (const a of accountsWithBalances) {
@@ -267,6 +272,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return accountsWithBalances.filter((a) => {
+      if ((a.isActive === false) !== showDeleted) return false;
       if (selectedCategory !== 'All' && a.category !== selectedCategory) return false;
       if (groupFilter !== 'All' && (a.groupName || '').trim() !== groupFilter) return false;
       if (
@@ -279,7 +285,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       }
       return true;
     });
-  }, [accountsWithBalances, selectedCategory, groupFilter, search]);
+  }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted]);
 
   const selectedAccount = useMemo(
     () => accountsWithBalances.find((a) => a.id === selectedAccountId) || null,
@@ -461,39 +467,42 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       refuse('Only users with Manage Accounts permission can delete accounts.');
       return;
     }
-    if (acc.transactionCount > 0) {
-      refuse('Cannot delete an account with posted transactions. Use Deactivate instead — the history stays intact and the account is hidden from new entries.');
-      return;
-    }
-    const balance = acc.openingBalance ? ' Its opening balance will be removed too.' : '';
-    if (!window.confirm(`Delete "${acc.name}" permanently?${balance}`)) return;
+    if (!(await confirmDelete(`Are you sure you want to delete "${acc.name}"?`))) return;
     setBannerNotice(null);
     try {
-      await deleteAccount(activeBusinessId, acc.id);
+      // An account with entries cannot be erased without breaking the books, so it is only
+      // taken off the lists. An unused one is removed completely.
+      let erased = false;
+      if (acc.transactionCount === 0) {
+        try {
+          await deleteAccount(activeBusinessId, acc.id);
+          erased = true;
+        } catch (err) {
+          if (!(err instanceof Error && /cannot be deleted/.test(err.message))) throw err;
+        }
+      }
+      if (!erased) {
+        await setAccountActive(activeBusinessId, acc, false);
+        setBannerNotice(`"${acc.name}" deleted. Its old entries stay in reports.`);
+      }
       if (selectedAccountId === acc.id) setSelectedAccountId(null);
     } catch (err) {
-      const text = err instanceof Error && /cannot be deleted/.test(err.message) ? err.message : '';
-      refuse(text || getFriendlyErrorMessage(err, 'Failed to delete account.'));
+      refuse(getFriendlyErrorMessage(err, 'Failed to delete account.'));
     }
   };
 
-  const handleToggleActive = async (acc: AccountWithBalance) => {
+  const handleRestore = async (acc: AccountWithBalance) => {
     if (!activeBusinessId || acc.isSystem) return;
     if (!can('manageAccounts')) {
-      setBannerNotice('Only users with Manage Accounts permission can deactivate accounts.');
+      setBannerNotice('Only users with Manage Accounts permission can restore accounts.');
       return;
     }
-    const nextActive = acc.isActive === false;
     setBannerNotice(null);
     try {
-      await setAccountActive(activeBusinessId, acc, nextActive);
-      setBannerNotice(
-        nextActive
-          ? `"${acc.name}" reactivated.`
-          : `"${acc.name}" deactivated. Its history and balance are unchanged; it no longer appears in new entries.`
-      );
+      await setAccountActive(activeBusinessId, acc, true);
+      setBannerNotice(`"${acc.name}" restored.`);
     } catch (err) {
-      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to update account status.'));
+      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to restore account.'));
     }
   };
 
@@ -773,10 +782,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            All ({accountsWithBalances.length})
+            All ({listedAccounts.length})
           </button>
           {ACCOUNT_CATEGORIES.map((cat) => {
-            const count = accountsWithBalances.filter((a) => a.category === cat).length;
+            const count = listedAccounts.filter((a) => a.category === cat).length;
             return (
               <button
                 key={cat}
@@ -796,6 +805,19 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           })}
         </div>
       </div>
+
+      {(deletedCount > 0 || showDeleted) && (
+        <button
+          type="button"
+          onClick={() => {
+            setShowDeleted((v) => !v);
+            setSelectedAccountId(null);
+          }}
+          className="text-xs font-semibold text-slate-600 underline cursor-pointer"
+        >
+          {showDeleted ? 'Back to accounts' : `Show deleted (${deletedCount})`}
+        </button>
+      )}
 
       {/* Account List + Detail Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -908,18 +930,18 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 >
                   <Edit2 className="w-4 h-4" />
                 </button>
-                {!selectedAccount.isSystem && can('manageAccounts') && (
+                {!selectedAccount.isSystem && selectedAccount.isActive === false && can('manageAccounts') && (
                   <button
-                    onClick={() => void handleToggleActive(selectedAccount)}
+                    onClick={() => void handleRestore(selectedAccount)}
                     className="px-2 py-1 text-[11px] font-semibold text-slate-600 border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
-                    title={selectedAccount.isActive === false ? 'Reactivate account' : 'Deactivate account (keeps history)'}
+                    title="Restore account"
                   >
-                    {selectedAccount.isActive === false ? 'Reactivate' : 'Deactivate'}
+                    Restore
                   </button>
                 )}
-                {!selectedAccount.isSystem && (
+                {!selectedAccount.isSystem && selectedAccount.isActive !== false && (
                   <button
-                    onClick={() => handleDelete(selectedAccount)}
+                    onClick={() => void handleDelete(selectedAccount)}
                     className="p-2 text-red-600 hover:bg-red-50 rounded cursor-pointer"
                     title="Delete Account"
                   >

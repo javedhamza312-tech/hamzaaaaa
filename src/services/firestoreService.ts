@@ -1126,7 +1126,7 @@ export async function createAccount(
       );
     if (dup) {
       throw new Error(
-        `An account named "${dup.name}" already exists under ${data.category}${dup.isActive === false ? ' (inactive — reactivate it instead)' : ''}.`
+        `An account named "${dup.name}" already exists under ${data.category}${dup.isActive === false ? ' (deleted — restore it from "Show deleted" instead)' : ''}.`
       );
     }
   } catch (error) {

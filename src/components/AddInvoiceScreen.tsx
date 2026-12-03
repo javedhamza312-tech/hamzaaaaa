@@ -139,7 +139,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   }, [draftStorageKey]);
 
   const customerAccounts = useMemo(
-    () => accountsWithBalances.filter((a) => a.category === 'Customers'),
+    () => accountsWithBalances.filter((a) => isActiveAccount(a) && a.category === 'Customers'),
     [accountsWithBalances]
   );
   const salesAccounts = useMemo(

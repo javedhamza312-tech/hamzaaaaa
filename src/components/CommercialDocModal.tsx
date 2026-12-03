@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { isActiveAccount } from '../lib/chartOfAccounts';
 import {
   ArrowRightCircle,
   FileDown,
@@ -113,7 +114,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
   const isPurchaseOrder = docType === 'purchase_order';
   const activeTaxes = useMemo(() => taxRates.filter((t) => t.isActive), [taxRates]);
   const partyOptions = useMemo(
-    () => accounts.filter((a) => a.category === (isPurchaseOrder ? 'Suppliers' : 'Customers')),
+    () => accounts.filter((a) => isActiveAccount(a) && a.category === (isPurchaseOrder ? 'Suppliers' : 'Customers')),
     [accounts, isPurchaseOrder]
   );
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { confirmDelete } from '../lib/confirmDelete';
 import {
   Check,
   Edit2,
@@ -143,6 +144,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
 
   const handleDelete = async (tplId: string) => {
     if (!activeBusinessId || !can('manageBusiness')) return;
+    if (!(await confirmDelete())) return;
     await deleteInvoiceTemplate(activeBusinessId, tplId);
   };
 
