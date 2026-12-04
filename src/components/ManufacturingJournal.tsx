@@ -124,14 +124,17 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
   const totalCost = round2(componentsCost + expenseTotal);
 
   // Live cost of each produced line, shown once the lines are complete enough to calculate.
-  const preview = (() => {
+  const calculation = (() => {
     try {
       const { consumed: c, produced: p, expenses: x } = input();
-      return computeManufacturing(c, p, x.filter((e) => e.amount > 0)).produced;
+      return computeManufacturing(c, p, x.filter((e) => e.amount > 0));
     } catch {
-      return [];
+      return null;
     }
   })();
+  const preview = calculation?.produced || [];
+  const difference = calculation?.difference || 0;
+  const differenceText = `${formatNumber(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'} than cost`;
 
   const change = <T,>(setter: React.Dispatch<React.SetStateAction<T>>, next: React.SetStateAction<T>) => {
     dirty.current = true;
@@ -166,8 +169,9 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       return;
     }
     const data = input();
+    let valueGap = 0;
     try {
-      computeManufacturing(data.consumed, data.produced, data.expenses);
+      valueGap = computeManufacturing(data.consumed, data.produced, data.expenses).difference;
       if (data.expenses.some((e) => !e.accountId)) throw new Error('Select the account for every manufacturing expense.');
     } catch (err) {
       setError((err as Error).message);
@@ -181,6 +185,15 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       })
       .filter(Boolean);
     if (short.length && !(await confirmDelete(`Not enough stock of ${short.join(', ')}. Save anyway?`))) return;
+
+    if (
+      valueGap &&
+      !(await confirmDelete(
+        `Produced items are valued ${differenceText}. The difference goes to Inventory Adjustment. Save?`
+      ))
+    ) {
+      return;
+    }
 
     setBusy(true);
     setError('');
@@ -208,7 +221,6 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
         {rows.map((row, index) => {
           const product = products.find((p) => p.id === row.productId);
           const computed = preview[filledKeys.indexOf(row.key)];
-          const automatic = role === 'produced' && filled(rows).length < 2;
           const label = `${role === 'consumed' ? 'Consumed' : 'Produced'} item ${index + 1}`;
           return (
             <div key={row.key} className="flex items-center gap-2 px-3 py-3">
@@ -263,12 +275,12 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
                   />
                   <NumericInput
                     aria-label={`${label} rate`}
-                    placeholder={role === 'produced' && computed ? formatNumber(computed.unitCost) : 'Rate'}
-                    value={automatic ? (computed ? String(round2(computed.unitCost)) : '') : row.rate}
-                    readOnly={automatic}
+                    // Produced items: left empty, the rate is worked out from the cost (shown in grey).
+                    placeholder={role === 'produced' && computed ? String(round2(computed.unitCost)) : 'Rate'}
+                    value={row.rate}
                     preserveZero
-                    onValueChange={(raw) => !automatic && updateRow(setter, row.key, { rate: raw })}
-                    className={`${field} text-right ${automatic ? 'bg-slate-50 text-slate-600' : ''}`}
+                    onValueChange={(raw) => updateRow(setter, row.key, { rate: raw })}
+                    className={`${field} text-right`}
                   />
                 </div>
                 {product && (
@@ -490,7 +502,15 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
           </div>
 
           {heading('Produced Items')}
+          <p className="px-4 -mt-1 pb-2 text-[11px] text-slate-500">
+            Leave the rate empty to use the cost, or type your own rate.
+          </p>
           {itemRows(produced, setProduced, 'produced')}
+          {difference !== 0 && (
+            <p role="status" className="mx-3 mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+              Produced items are valued {differenceText}. This will be recorded in Inventory Adjustment.
+            </p>
+          )}
 
           <div className="bg-white mt-3 px-4 py-3">
             <input

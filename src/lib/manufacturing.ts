@@ -14,7 +14,7 @@ export interface ConsumedLine {
 export interface ProducedLine {
   productId: string;
   quantity: number;
-  /** Cost per unit typed by the user. Left out: the remaining cost is shared by quantity. */
+  /** Rate per unit typed by the user. Left out: the remaining cost is shared by quantity. */
   rate?: number;
   location?: string;
 }
@@ -23,6 +23,8 @@ export interface ManufacturingResult {
   componentsCost: number;
   expenseTotal: number;
   totalCost: number;
+  /** Value of the produced items minus their cost. Not zero only when every rate was typed. */
+  difference: number;
   consumed: (ConsumedLine & { value: number })[];
   produced: (ProducedLine & { value: number; unitCost: number })[];
 }
@@ -54,7 +56,7 @@ export function computeManufacturing(
   const expenseTotal = round2(expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0));
   const totalCost = round2(componentsCost + expenseTotal);
 
-  const typed = (p: ProducedLine) => p.rate !== undefined && p.rate !== null && produced.length > 1;
+  const typed = (p: ProducedLine) => p.rate !== undefined && p.rate !== null;
   const typedValue = round2(
     produced.filter(typed).reduce((s, p) => s + round2(round2(p.quantity) * Number(p.rate)), 0)
   );
@@ -62,11 +64,13 @@ export function computeManufacturing(
   const remaining = round2(totalCost - typedValue);
   // Rates are rounded for display, so allow a rounding difference.
   const tolerance = Math.max(1, totalCost * 0.0001);
-  if (remaining < -tolerance || (open.length === 0 && Math.abs(remaining) > tolerance)) {
+  // Items without a rate take what is left of the cost, so the typed ones cannot exceed it.
+  if (open.length > 0 && remaining < -tolerance) {
     throw new Error(
-      `The produced items are valued at ${typedValue}, but the total cost is ${totalCost}. Change the rates.`
+      `The typed rates give ${typedValue}, which is more than the total cost ${totalCost}. Lower them or type every rate.`
     );
   }
+  const snap = open.length === 0 && Math.abs(remaining) <= tolerance;
 
   const openQty = open.reduce((s, p) => s + round2(p.quantity), 0);
   let shared = 0;
@@ -76,8 +80,8 @@ export function computeManufacturing(
     let value: number;
     if (typed(p)) {
       value = round2(quantity * Number(p.rate));
-      // With every rate typed, the last line takes the rounding difference.
-      if (open.length === 0 && index === produced.length - 1) value = round2(value + remaining);
+      // A rounding difference is not a gain or loss; the last line takes it.
+      if (snap && index === produced.length - 1) value = round2(value + remaining);
     } else {
       openSeen += 1;
       value =
@@ -89,7 +93,8 @@ export function computeManufacturing(
     return { ...p, quantity, value, unitCost: round4(value / quantity) };
   });
 
-  return { componentsCost, expenseTotal, totalCost, consumed: used2, produced: result };
+  const difference = round2(result.reduce((s, p) => s + p.value, 0) - totalCost);
+  return { componentsCost, expenseTotal, totalCost, difference, consumed: used2, produced: result };
 }
 
 /** Cost per unit after adding (or, with negative quantity, taking back) stock at its own cost. */
