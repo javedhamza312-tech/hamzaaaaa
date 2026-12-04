@@ -5,6 +5,7 @@ import {
   FileText,
   Globe,
   Hash,
+  HelpCircle,
   History,
   ImagePlus,
   Lock,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
+import { HelpPanel } from './HelpPanel';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { ResetEntriesPanel } from './ResetEntriesPanel';
 import { useBook } from '../context/BookContext';
@@ -109,7 +111,7 @@ export const MoreTab: React.FC = () => {
   const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, logout, t } =
     useBook();
 
-  const [section, setSection] = useState<'business' | 'workspace' | 'taxes' | 'numbering' | 'audit'>(
+  const [section, setSection] = useState<'business' | 'workspace' | 'taxes' | 'numbering' | 'audit' | 'help'>(
     pendingInvites.length > 0 ? 'workspace' : 'business'
   );
 
@@ -400,6 +402,14 @@ export const MoreTab: React.FC = () => {
             <History className="w-3.5 h-3.5" /> Audit History
           </button>
         )}
+        <button
+          onClick={() => setSection('help')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            section === 'help' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          <HelpCircle className="w-3.5 h-3.5" /> Help &amp; Privacy
+        </button>
       </div>
 
       {section === 'workspace' && <BusinessSecurityPanel />}
@@ -1117,6 +1127,8 @@ export const MoreTab: React.FC = () => {
           )}
         </div>
       )}
+
+      {section === 'help' && <HelpPanel />}
 
       <DropboxBackupPanel />
 

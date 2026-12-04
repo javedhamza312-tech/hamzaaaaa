@@ -1,0 +1,85 @@
+import React from 'react';
+
+/** Keep these texts true to what the app does: update them when a feature changes. */
+const HELP: [string, string][] = [
+  [
+    'Make a sale or purchase',
+    'Use the + button on the Dashboard and choose what you want to record. Saved entries are listed in Transactions.',
+  ],
+  [
+    'Correct a wrong entry',
+    'Open it in Transactions and press “Cancel & Reverse”. Its effect on accounts and stock is reversed. Then enter it again correctly.',
+  ],
+  [
+    'Manufacturing',
+    'Dashboard + button, then Manufacturing Journal. Add the materials used and the item produced. Leave the produced rate empty to use the cost, or type your own rate. “Recipe” fills the materials from the last time you made the item. Reports has a Production Report.',
+  ],
+  [
+    'Print a cheque',
+    'In a payment, choose a bank account and enter the cheque number. Then open Accounts, Cheque Register, and press Print beside it. Test on plain paper before using a real cheque.',
+  ],
+  [
+    'Backup',
+    'More has a Backup card. “Download backup” saves a full copy of this business to your device. Keep a copy somewhere safe.',
+  ],
+  [
+    'Close a year',
+    'More, Business Settings, “Close Year & Lock Period”. Entries on or before the closing date are locked.',
+  ],
+  [
+    'Start again',
+    'The owner can use “Reset all entries” in More. It permanently deletes the transactions of the business after downloading a backup.',
+  ],
+];
+
+const PRIVACY: [string, string][] = [
+  [
+    'What is stored',
+    'Your sign-in details (such as email address or phone number) and the business records you enter: business profile, accounts, customers, suppliers, products, vouchers and their history.',
+  ],
+  [
+    'Where it is stored',
+    'In Google Firebase, which handles sign-in and the database. A copy is also kept in this browser so the app works without internet, so avoid using it on a device you do not trust.',
+  ],
+  [
+    'Who can see a business',
+    'Its owner and the team members who are invited to it, within the permissions of their role. Whoever manages the Firebase project of this website can also access the stored data.',
+  ],
+  [
+    'Phone contacts',
+    'The app reads only the contacts you pick yourself, and only when you ask to add one.',
+  ],
+  [
+    'Sharing',
+    'When you send something by WhatsApp or another app, that app receives what you send and its own privacy terms apply.',
+  ],
+  [
+    'Dropbox',
+    'Used only if you connect it. Backups go to the app’s own folder in your Dropbox. You can disconnect at any time.',
+  ],
+  [
+    'Deleting data',
+    '“Reset all entries” deletes transactions, but keeps accounts, customers, suppliers, products and settings. There is no button in the app to delete your sign-in account.',
+  ],
+];
+
+const Section: React.FC<{ title: string; rows: [string, string][] }> = ({ title, rows }) => (
+  <div className="bg-white border border-slate-200 rounded-md p-4">
+    <h3 className="text-sm font-bold text-slate-900 mb-1">{title}</h3>
+    <div className="divide-y divide-slate-100">
+      {rows.map(([heading, text]) => (
+        <details key={heading} className="py-2 text-xs">
+          <summary className="font-semibold text-slate-800 cursor-pointer">{heading}</summary>
+          <p className="mt-1 text-slate-600 leading-relaxed">{text}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+);
+
+export const HelpPanel: React.FC = () => (
+  <div className="space-y-3">
+    <Section title="Help" rows={HELP} />
+    <Section title="Privacy" rows={PRIVACY} />
+  </div>
+);
