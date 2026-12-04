@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -10,6 +10,7 @@ import {
   Calendar,
   ChevronRight,
   CircleDollarSign,
+  Factory,
   FileSpreadsheet,
   FileText,
   Landmark,
@@ -26,6 +27,9 @@ import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
 import { formatCurrency, formatNumber, generateFinancialReports } from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
+
+// Loaded when first opened, so the dashboard stays light.
+const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
 
 interface DashboardTabProps {
   onSelectAccountCategory: (cat: string) => void;
@@ -78,6 +82,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
+  const [manufacturingOpen, setManufacturingOpen] = useState(false);
+  const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const [chartWindow, setChartWindow] = useState<'weekly' | 'monthly'>('weekly');
   // Laptops have room for the summary straight away; phones open it with the button.
   const [showSummary, setShowSummary] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
@@ -386,6 +392,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       onClick: () => openVoucherModal('purchase'),
     },
     {
+      key: 'manufacturing',
+      label: 'Manufacturing Journal',
+      icon: <Factory className="w-5 h-5" />,
+      bgClass: 'bg-teal-600 hover:bg-teal-700 text-white',
+      allowed: canManufacture,
+      onClick: () => setManufacturingOpen(true),
+    },
+    {
       key: 'receipt_customer',
       label: t.dashboard.fabReceiptFromCustomer,
       icon: <CircleDollarSign className="w-5 h-5" />,
@@ -593,6 +607,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <Plus className={`w-3.5 h-3.5 ${qa.color}`} />
                   </button>
                 ))}
+                {canManufacture && (
+                  <button
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      setManufacturingOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#17251D] hover:bg-[#F5F8F6] flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Manufacturing Journal</span>
+                    <Plus className="w-3.5 h-3.5 text-teal-700" />
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -979,6 +1005,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </button>
           </div>
         </>
+      )}
+
+      {manufacturingOpen && (
+        <Suspense fallback={null}>
+          <ManufacturingJournal
+            onClose={(saved) => {
+              setManufacturingOpen(false);
+              // Show the saved journal in the list.
+              if (saved) navigateTransactions({ type: 'manufacturing' });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
