@@ -34,7 +34,7 @@ import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import {
   createAccount,
-  deleteAccount,
+  removeAccount,
   reconcileJournalEntries,
   setAccountActive,
   updateAccount,
@@ -475,19 +475,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     setRemoving((ids) => [...ids, acc.id]);
     setSelectedAccountId(null);
     try {
-      // An account with entries cannot be erased without breaking the books, so it is only
-      // taken off the lists. An unused one is removed completely.
-      let erased = false;
-      if (acc.transactionCount === 0) {
-        try {
-          await deleteAccount(activeBusinessId, acc.id);
-          erased = true;
-        } catch (err) {
-          if (!(err instanceof Error && /cannot be deleted/.test(err.message))) throw err;
-        }
-      }
-      if (!erased) {
-        await setAccountActive(activeBusinessId, acc, false);
+      if ((await removeAccount(activeBusinessId, acc, acc.transactionCount > 0)) === 'hidden') {
         setBannerNotice(`"${acc.name}" deleted. Its old entries stay in reports.`);
       }
     } catch (err) {

@@ -716,7 +716,7 @@ export const InventoryTab: React.FC = () => {
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => activeBusinessId && can('manageInventory') && void confirmDelete().then((yes) => { if (yes) void deleteProduct(activeBusinessId, p.id); })}
+                            onClick={() => activeBusinessId && can('manageInventory') && void confirmDelete().then((yes) => { if (yes) void deleteProduct(activeBusinessId, p.id).catch((err) => window.alert(getFriendlyErrorMessage(err, 'Could not delete. Please try again.'))); })}
                             className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
                             title="Delete Product"
                           >

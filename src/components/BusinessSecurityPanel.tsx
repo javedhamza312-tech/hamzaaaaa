@@ -42,6 +42,7 @@ import {
   createSupplierWithAccount,
   deleteExpenseRecord,
   deleteSupplierRecord,
+  removeAccount,
   deleteTaxProfile,
   deleteWarehouse,
   inviteTeamMember,
@@ -218,6 +219,21 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
     setNotice({ type: 'ok', msg });
     setTimeout(() => setNotice(null), 4000);
   };
+
+  /** Ask first, and show why when something cannot be deleted. */
+  const confirmAndDelete = async (remove: () => Promise<unknown>, question?: string) => {
+    if (!(await confirmDelete(question))) return;
+    try {
+      await remove();
+    } catch (err) {
+      window.alert(getFriendlyErrorMessage(err, 'Could not delete. Please try again.'));
+    }
+  };
+
+  // A supplier whose account was deleted but has old entries is kept in the books, not listed here.
+  const listedSuppliers = suppliers.filter(
+    (s) => accounts.find((a) => a.id === s.accountId)?.isActive !== false
+  );
 
   const showErr = (err: unknown, fallback: string) => {
     setNotice({ type: 'err', msg: getFriendlyErrorMessage(err, fallback) });
@@ -1094,7 +1110,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
           <div className="bg-white border border-slate-200 rounded-md p-2 flex flex-wrap gap-1.5">
             {(
               [
-                ['suppliers', `Suppliers (${suppliers.length})`, Truck],
+                ['suppliers', `Suppliers (${listedSuppliers.length})`, Truck],
                 ['warehouses', `Warehouses (${warehouses.length})`, Warehouse],
                 ['expenses', `Expenses (${expenses.length})`, Receipt],
                 ['taxProfiles', `Tax Profiles (${taxProfiles.length})`, Package],
@@ -1156,12 +1172,12 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 </form>
               )}
               <div className="divide-y divide-slate-100 border border-slate-200 rounded">
-                {suppliers.length === 0 ? (
+                {listedSuppliers.length === 0 ? (
                   <div className="p-4 text-center text-xs text-slate-500">
                     No dedicated supplier directory records yet.
                   </div>
                 ) : (
-                  suppliers.map((s) => (
+                  listedSuppliers.map((s) => (
                     <div key={s.supplierId} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
                       <div>
                         <span className="font-bold text-slate-900">{s.supplierName}</span>
@@ -1176,7 +1192,13 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                         {can('manageSuppliers') && (
                           <button
                             type="button"
-                            onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteSupplierRecord(activeBusinessId, s.supplierId); })}
+                            onClick={() =>
+                              void confirmAndDelete(async () => {
+                                const account = accounts.find((a) => a.id === s.accountId);
+                                if (account) await removeAccount(activeBusinessId, account);
+                                else await deleteSupplierRecord(activeBusinessId, s.supplierId);
+                              }, `Are you sure you want to delete "${s.supplierName}"?`)
+                            }
                             className="text-red-600 p-1 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1241,7 +1263,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     {can('manageInventory') && !w.isDefault && (
                       <button
                         type="button"
-                        onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteWarehouse(activeBusinessId, w.id); })}
+                        onClick={() => void confirmAndDelete(() => deleteWarehouse(activeBusinessId, w.id))}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1463,7 +1485,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                             {can('manageExpenses') && can('deleteInvoices') && (
                               <button
                                 type="button"
-                                onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteExpenseRecord(activeBusinessId, ex.id); })}
+                                onClick={() => void confirmAndDelete(() => deleteExpenseRecord(activeBusinessId, ex))}
                                 className="text-red-600 p-1 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
