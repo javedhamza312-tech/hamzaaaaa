@@ -1909,6 +1909,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 </button>
               </div>
             )}
+            {attachmentName && (
+              <p className="text-[11px] text-amber-700">Only the file name is saved. Keep the file itself with you.</p>
+            )}
           </section>
         </div>
 

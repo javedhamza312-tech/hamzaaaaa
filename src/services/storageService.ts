@@ -1,5 +1,6 @@
-import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from '../lib/firebase';
+import { getApp } from 'firebase/app';
+import { deleteObject, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
+import '../lib/firebase'; // initializes the app
 import { generateSafeId } from '../types/accounting';
 
 export type StorageAssetCategory =
@@ -101,7 +102,7 @@ export async function uploadBusinessStorageFile(params: {
     fileName: params.fileName,
   });
 
-  const objectRef = ref(storage, path);
+  const objectRef = ref(getStorage(getApp()), path);
   const metadata = {
     contentType: params.file.type || 'application/octet-stream',
     customMetadata: {
@@ -130,7 +131,7 @@ export async function uploadBusinessStorageFile(params: {
 export async function deleteStorageAssetByUrl(urlOrPath: string): Promise<void> {
   if (!urlOrPath) return;
   try {
-    const targetRef = ref(storage, urlOrPath);
+    const targetRef = ref(getStorage(getApp()), urlOrPath);
     await deleteObject(targetRef);
   } catch {
     // Non-fatal if already removed or external data URI

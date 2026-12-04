@@ -12,7 +12,6 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { Functions, getFunctions } from 'firebase/functions';
-import { FirebaseStorage, getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { AUTH_DOMAIN_OVERRIDE, USE_REDIRECT_SIGN_IN } from './authConfig';
 
@@ -55,7 +54,6 @@ if (USE_EMULATORS) {
   connectFirestoreEmulator(db, '127.0.0.1', 8089);
 }
 export const googleAuthProvider = new GoogleAuthProvider();
-export const storage: FirebaseStorage = getStorage(app);
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 const functionsRegion = metaEnv?.VITE_FIREBASE_FUNCTIONS_REGION?.trim() || 'us-central1';

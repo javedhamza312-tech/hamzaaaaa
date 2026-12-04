@@ -829,6 +829,14 @@ export interface ProductInventoryValuation {
   selectedValue: number;
 }
 
+/** Opening stock keeps its original cost when later manufacturing changes the item's average cost. */
+function openingRate(product: Product, movements: StockMovement[]): number {
+  const own = movements.filter((m) => m.productId === product.id);
+  const manufactured = own.some((m) => (m.notes || '').startsWith('Manufactured '));
+  const opening = manufactured ? own.find((m) => m.voucherNumber === 'OPENING') : undefined;
+  return Number(opening ? opening.rate : product.purchaseRate) || 0;
+}
+
 export function computeInventoryValuation(
   products: Product[],
   stockMovements: StockMovement[],
@@ -854,12 +862,13 @@ export function computeInventoryValuation(
     // FIFO layers built chronologically from opening stock + incoming layers - outgoing sales/out/damaged
     const layers: Array<{ qty: number; rate: number }> = [];
     if (p.openingStock > 0) {
-      layers.push({ qty: Number(p.openingStock), rate: Number(p.purchaseRate) || 0 });
+      layers.push({ qty: Number(p.openingStock), rate: openingRate(p, movementsByProduct.get(p.id) || []) });
     }
     const moves = [...(movementsByProduct.get(p.id) || [])].sort((a, b) => a.date.localeCompare(b.date));
     for (const mv of moves) {
       const q = Math.abs(Number(mv.quantity) || 0);
-      if (q <= 0) continue;
+      // The opening movement is the opening layer added above.
+      if (q <= 0 || (mv.voucherNumber === 'OPENING' && p.openingStock > 0)) continue;
       const isInbound =
         mv.movementType === 'in' ||
         mv.movementType === 'purchase' ||
@@ -1391,7 +1400,7 @@ export function generateFinancialReports(params: {
   const trialTotalCredit = round2(trialBalance.reduce((s, r) => addMoney(s, r.credit), 0));
 
   const openingStockValue = round2(
-    products.reduce((s, p) => addMoney(s, p.openingStock * p.purchaseRate), 0)
+    products.reduce((s, p) => addMoney(s, p.openingStock * openingRate(p, stockMovements)), 0)
   );
 
   const valuation = computeInventoryValuation(products, stockMovements, valuationMethod);

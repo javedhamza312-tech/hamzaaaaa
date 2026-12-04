@@ -28,6 +28,19 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          // Libraries change rarely: separate files stay cached on the visitor's device between releases.
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: /node_modules[\/](react|react-dom|scheduler)[\/]/ },
+              { name: 'vendor-firebase', test: /node_modules[\/](@firebase|firebase)[\/](app|app-check|auth|firestore|functions|util|logger|component|webchannel-wrapper|idb)[\/]|node_modules[\/](@grpc|idb)[\/]/ },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
