@@ -325,6 +325,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         : ''
   );
   const [narration, setNarration] = useState(seedVoucher?.narration || '');
+  const [chequeNumber, setChequeNumber] = useState(prefill?.editDraft?.chequeNumber || '');
+  const [chequeDate, setChequeDate] = useState(prefill?.editDraft?.chequeDate || '');
   const [warehouseName, setWarehouseName] = useState(
     seedVoucher?.warehouseName || prefill?.linkedVoucher?.warehouseName || ''
   );
@@ -587,6 +589,12 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       const primaryAccount = accounts.find((a) => a.id === effectivePrimaryAccountId) || null;
       const paymentAccount = accounts.find((a) => a.id === effectivePaymentAccountId) || null;
 
+      // A cheque number turns a bank receipt or payment into a cheque for the Cheque Register.
+      const cheque =
+        (type === 'receipt' || type === 'payment') && paymentAccount?.category === 'Bank Accounts'
+          ? chequeNumber.trim()
+          : '';
+
       const saved = await postVoucher(uid, {
         voucherType: type,
         voucherNumber,
@@ -607,8 +615,9 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         otherChargeLabel: finalOther > 0 ? otherChargeLabel : '',
         grandTotal: finalTotal,
         paidAmount: finalPaid,
-        paymentMethod,
+        paymentMethod: cheque ? 'Cheque' : paymentMethod,
         paymentAccountName: paymentAccount?.name || '',
+        ...(cheque ? { chequeNumber: cheque, chequeDate: chequeDate || date } : {}),
         narration,
         accounts,
         products,
@@ -1379,6 +1388,30 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                 </div>
               )}
 
+              {(type === 'receipt' || type === 'payment') &&
+                accounts.find((a) => a.id === effectivePaymentAccountId)?.category === 'Bank Accounts' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Cheque No. (if by cheque)
+                      <input
+                        value={chequeNumber}
+                        maxLength={60}
+                        onChange={(e) => setChequeNumber(e.target.value)}
+                        className="mt-1 block w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Cheque Date
+                      <input
+                        type="date"
+                        value={chequeDate || date}
+                        onChange={(e) => setChequeDate(e.target.value)}
+                        className="mt-1 block w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                      />
+                    </label>
+                  </div>
+                )}
+
               {!isExpenseMode && (type === 'receipt' || type === 'payment') && unpaidLinkedVouchers.length > 0 && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1421,7 +1454,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     value={narration}
                     onChange={(e) => setNarration(e.target.value)}
                     className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                    placeholder="Cheque # / Reference / Memo"
+                    placeholder="Reference / Memo"
                   />
                 </div>
               </div>

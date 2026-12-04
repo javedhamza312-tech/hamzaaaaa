@@ -51,6 +51,7 @@ import {
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { PartyActivity } from './PartyActivity';
+import { ChequePrintModal } from './ChequePrintModal';
 import { voucherLabel } from '../lib/manufacturing';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
 
@@ -107,6 +108,12 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
   // Cheque Register state
   const [chequeFilter, setChequeFilter] = useState<'all' | 'pending' | 'cleared' | 'bounced'>('all');
+  const [printingCheque, setPrintingCheque] = useState<{
+    voucherNumber: string;
+    partyName: string;
+    amount: number;
+    chequeDate: string;
+  } | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
@@ -202,6 +209,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         accountName: string;
         amount: number;
         entryIds: string[];
+        /** Money leaves the bank: a cheque we write and can print. */
+        outgoing: boolean;
       }
     >();
 
@@ -219,8 +228,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       const amt = round2(Math.max(Number(je.debit) || 0, Number(je.credit) || 0));
       const status =
         je.chequeStatus || v?.chequeStatus || 'pending';
+      const paysOut = je.accountCategory === 'Bank Accounts' && Number(je.credit) > 0 && v?.status !== 'cancelled';
       if (existing) {
         existing.entryIds.push(je.id);
+        existing.outgoing = existing.outgoing || paysOut;
       } else {
         byVoucherOrEntry.set(key, {
           key,
@@ -234,6 +245,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           accountName: je.accountName,
           amount: amt || Number(v?.grandTotal || 0),
           entryIds: [je.id],
+          outgoing: paysOut,
         });
       }
     }
@@ -253,6 +265,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         accountName: v.paymentAccountName || 'Bank / Cash',
         amount: v.paidAmount || v.grandTotal || 0,
         entryIds: [],
+        outgoing: v.status !== 'cancelled' && (v.voucherType === 'payment' || v.voucherType === 'purchase'),
       });
     }
 
@@ -1392,6 +1405,15 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
+                          {row.outgoing && (
+                            <button
+                              type="button"
+                              onClick={() => setPrintingCheque(row)}
+                              className="px-2 py-1 border border-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              Print
+                            </button>
+                          )}
                           {row.chequeStatus !== 'cleared' && (
                             <button
                               type="button"
@@ -1434,6 +1456,17 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {printingCheque && (
+        <ChequePrintModal
+          voucherNumber={printingCheque.voucherNumber}
+          payee={printingCheque.partyName}
+          amount={printingCheque.amount}
+          date={printingCheque.chequeDate}
+          currency={currency}
+          onClose={() => setPrintingCheque(null)}
+        />
       )}
 
       {/* Add / Edit Account Modal */}
