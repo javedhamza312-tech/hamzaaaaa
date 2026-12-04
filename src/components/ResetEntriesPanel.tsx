@@ -59,6 +59,12 @@ export const ResetEntriesPanel: React.FC = () => {
           business. Accounts, customers, suppliers, products, quotations, orders and settings stay. Stock goes back to
           opening stock.
         </p>
+        {business?.closedThroughDate && (
+          <p className="mt-2 text-xs font-semibold text-red-700">
+            The books are closed through {business.closedThroughDate}. Reset also deletes the entries of that closed
+            period and opens the books again.
+          </p>
+        )}
       </div>
 
       {!open ? (

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
-import { confirmDelete } from '../lib/confirmDelete';
+import { confirmAndDelete } from '../lib/confirmDelete';
 import {
   AlertCircle,
   Bell,
@@ -443,7 +443,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                         )}
                         <button
                           type="button"
-                          onClick={() => activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteRecurringRule(activeBusinessId, rule.id); })}
+                          onClick={() => activeBusinessId && void confirmAndDelete(() => deleteRecurringRule(activeBusinessId, rule.id))}
                           title="Delete Rule"
                           className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
                         >

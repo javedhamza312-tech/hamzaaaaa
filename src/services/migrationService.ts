@@ -552,6 +552,15 @@ export async function restoreBusinessFromBackupJson(
   let restoredCount = 0;
   let skippedCount = 0;
   const countsByCollection: Record<string, number> = {};
+  // A closed period refuses entries; say so before anything is half restored.
+  const closedNow = String((await getDoc(doc(db, 'businesses', targetBusinessId))).data()?.closedThroughDate || '');
+  if (closedNow) {
+    const present = new Set((await fetchTenantDocs(targetBusinessId, 'journalEntries', user.uid)).map((d) => d.ref.id));
+    const entries = (collections.journalEntries as { id?: string; date?: string }[] | undefined) || [];
+    if (entries.some((e) => !present.has(String(e.id)) && String(e.date) <= closedNow)) {
+      throw new Error(`The books are closed through ${closedNow}, and this backup would add entries inside that period.`);
+    }
+  }
   // Right after a reset the books are empty; only then may stock and balances be taken from the backup.
   const booksWereEmpty = (await fetchTenantDocs(targetBusinessId, 'vouchers', user.uid)).length === 0;
 
@@ -632,6 +641,11 @@ export async function restoreBusinessFromBackupJson(
 
   if (booksWereEmpty && countsByCollection.vouchers) {
     await restoreBalances(user.uid, targetBusinessId, parsed.business, collections);
+    // Close the period again only after its entries are back.
+    const closed = String((parsed.business as { closedThroughDate?: string } | undefined)?.closedThroughDate || '');
+    if (closed) {
+      await updateDoc(doc(db, 'businesses', targetBusinessId), { closedThroughDate: closed, updatedAt: serverTimestamp() });
+    }
   }
 
   if (restoredCount > 0) {

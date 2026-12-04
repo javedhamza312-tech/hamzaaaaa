@@ -17,6 +17,7 @@ import {
 import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
+import { paidAfterRemoving } from '../lib/settlement';
 import { ROLE_PERMISSION_PRESETS, normalizeRolePermissions } from '../lib/rbac';
 import {
   Account,
@@ -107,11 +108,12 @@ async function queryBusinessSubDocs(
 async function queryVoucherDocs(
   businessId: string,
   subCol: string,
-  voucherId: string
+  voucherId: string,
+  idField = 'voucherId'
 ): Promise<QueryDocumentSnapshot[]> {
   const colRef = collection(db, 'businesses', businessId, subCol);
   const ofVoucher = (field: string) =>
-    getDocs(query(colRef, where(field, '==', businessId), where('voucherId', '==', voucherId)));
+    getDocs(query(colRef, where(field, '==', businessId), where(idField, '==', voucherId)));
   const byBiz = ofVoucher('businessId');
   // Personal workspaces can contain legacy docs stamped only with the owner's userId.
   const byUser = businessId.startsWith('biz_') ? null : ofVoucher('userId').catch(() => null);
@@ -1306,11 +1308,24 @@ export async function updateAccount(
   if (current.isSystem && data.category && data.category !== current.category) {
     throw new Error(`"${current.name}" is a system ledger account; its category cannot be changed.`);
   }
+  const openingBalance = round2(Math.max(0, Number(data.openingBalance) || 0));
+  const changesBooks =
+    openingBalance !== round2(Number(current.openingBalance) || 0) ||
+    (openingBalance !== 0 && (data.openingType || 'Dr') !== current.openingType) ||
+    Boolean(data.category && !current.isSystem && data.category !== current.category);
+  if (changesBooks) {
+    const closed = String((await getDoc(doc(db, 'businesses', uid))).data()?.closedThroughDate || '');
+    if (closed) {
+      throw new Error(
+        `The books are closed through ${closed}. Opening balance and category of an account cannot be changed now.`
+      );
+    }
+  }
   try {
     const clean: Record<string, unknown> = {
       name: cleanName,
       category: current.isSystem ? current.category : data.category || current.category,
-      openingBalance: round2(Math.max(0, Number(data.openingBalance) || 0)),
+      openingBalance,
       openingType: data.openingType || 'Dr',
       phone: sanitizeStr(data.phone, 30),
       address: sanitizeStr(data.address, 250),
@@ -1762,7 +1777,6 @@ export async function saveProduct(
         wholesaleRate: productPayload.wholesaleRate,
         taxRateId: productPayload.taxRateId,
         openingStock: productPayload.openingStock,
-        currentStock: productPayload.currentStock,
         minStock: productPayload.minStock,
         maxStock: productPayload.maxStock,
         batchNumber: productPayload.batchNumber,
@@ -2052,6 +2066,13 @@ function resolvePaymentMethod(
   return paymentAccount?.category === 'Bank Accounts' ? 'Bank Transfer' : 'Cash';
 }
 
+/** One document holds at most 50 lines; more would be cut off while totals and stock count them all. */
+function assertLineLimit(lines: unknown[] | undefined): void {
+  if (lines && lines.length > 50) {
+    throw new Error(`A document can have at most 50 lines (this one has ${lines.length}). Split it into two.`);
+  }
+}
+
 export async function postVoucher(
   uid: string,
   params: {
@@ -2183,6 +2204,9 @@ export async function postVoucher(
   if (!cleanVoucherNumber) {
     throw new Error('Voucher / Invoice number is required.');
   }
+  assertLineLimit(items);
+  // The year-closing entry is built by the app and may cover more accounts.
+  if (!allowClosedPeriod) assertLineLimit(manualLines);
 
   if (!isDraft && !allowClosedPeriod && business?.closedThroughDate && date <= business.closedThroughDate) {
     throw new Error(
@@ -2886,9 +2910,11 @@ export async function updateVoucherWorkflowStatus(
 async function assertOpenPeriod(businessId: string, date: string): Promise<void> {
   const snap = await getDoc(doc(db, 'businesses', businessId));
   const closed = String(snap.data()?.closedThroughDate || '');
-  if (closed && date <= closed) {
-    throw new Error(`The books are closed through ${closed}. An entry dated ${date} cannot be added, cancelled or deleted.`);
-  }
+  if (closed && date <= closed) throw closedPeriodError(closed, date);
+}
+
+function closedPeriodError(closed: string, date: string): Error {
+  return new Error(`The books are closed through ${closed}. An entry dated ${date} cannot be added, cancelled or deleted.`);
 }
 
 /** Expense records that were posted to the ledger by this voucher. */
@@ -2900,224 +2926,204 @@ async function expensesOfVoucher(businessId: string, voucher: Voucher): Promise<
 export async function cancelVoucherWithReversal(
   uid: string,
   voucher: Voucher,
-  products: Product[],
-  allVouchers: Voucher[],
   reason: string
 ): Promise<void> {
   if (voucher.status === 'cancelled') return;
-  if (voucher.status !== 'draft' && !voucher.isDraft) await assertOpenPeriod(uid, voucher.date);
+  await reverseVoucher(uid, voucher.id, { reason: sanitizeStr(reason || 'Cancelled by user', 300) });
+}
+
+export async function deleteVoucherAndReverse(uid: string, voucher: Voucher): Promise<void> {
+  await reverseVoucher(uid, voucher.id, null);
+}
+
+/**
+ * Cancels (`cancel` given) or deletes a voucher. Everything it changes is read inside the
+ * transaction, so two people acting on the same records cannot reverse twice or undo each other's stock.
+ */
+async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: string } | null): Promise<void> {
   const actorUid = getActorUid(uid);
-
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
   try {
-    const batch = writeBatch(db);
-    const cleanReason = sanitizeStr(reason || 'Cancelled by user', 300);
+    await runTransaction(db, async (tx) => {
+      // PHASE 1: ALL READS BEFORE WRITES
+      const snap = await tx.get(voucherRef);
+      if (!snap.exists()) {
+        if (cancel) throw new Error('This voucher was already deleted. Refresh and check.');
+        return;
+      }
+      const voucher = { ...(snap.data() as Voucher), id: voucherId };
+      const cancelled = voucher.status === 'cancelled';
+      if (cancel && cancelled) return;
+      const draft = voucher.status === 'draft' || Boolean(voucher.isDraft);
 
-    if (voucher.status === 'draft' || voucher.isDraft) {
-      batch.update(doc(db, 'businesses', uid, 'vouchers', voucher.id), {
-        status: 'cancelled',
-        workflowStatus: 'cancelled',
-        remainingAmount: 0,
-        cancelledReason: cleanReason,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const [jrDocs, smDocs] = await Promise.all([
-        queryVoucherDocs(uid, 'journalEntries', voucher.id),
-        queryVoucherDocs(uid, 'stockMovements', voucher.id),
+      const bizSnap = await tx.get(doc(db, 'businesses', uid));
+      const closed = String(bizSnap.data()?.closedThroughDate || '');
+      if (!draft && closed && voucher.date <= closed) throw closedPeriodError(closed, voucher.date);
+      // A reversal is dated today, unless today itself is inside the closed period.
+      const reversalDate = closed && todayISO() <= closed ? voucher.date : todayISO();
+
+      const childNames = cancel
+        ? draft
+          ? []
+          : ['stockMovements', 'journalEntries']
+        : ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'];
+      const [expenses, ...children] = await Promise.all([
+        expensesOfVoucher(uid, voucher),
+        ...childNames.map((name) => queryVoucherDocs(uid, name, voucherId)),
       ]);
-      jrDocs.forEach((d) => {
-        const je = d.data() as JournalEntry;
-        if (je.voucherId !== voucher.id) return;
-        const revId = generateSafeId('jr');
-        batch.set(doc(db, 'businesses', uid, 'journalEntries', revId), {
-          id: revId,
-          userId: actorUid,
-          businessId: uid,
-          voucherId: voucher.id,
-          voucherNumber: voucher.voucherNumber,
-          voucherType: voucher.voucherType,
-          date: todayISO(),
-          accountId: je.accountId,
-          accountName: sanitizeStr(je.accountName, 120),
-          accountCategory: je.accountCategory,
-          debit: round2(je.credit || 0),
-          credit: round2(je.debit || 0),
-          narration: sanitizeStr(`REVERSAL #${voucher.voucherNumber}: ${cleanReason}`, 300),
-          createdAt: serverTimestamp(),
-        });
-      });
+      const childDocs = (name: string) => children[childNames.indexOf(name)] || [];
 
-      const reverseDeltas = new Map<string, number>();
+      // Cancelling already put stock and invoice balances back; deleting must not do it again.
+      const reverse = !cancelled && !draft;
+      const stockMoves = reverse
+        ? childDocs('stockMovements')
+            .map((d) => d.data() as StockMovement)
+            .map((mv) => {
+              let delta = 0;
+              if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') delta = Math.abs(mv.quantity);
+              else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') delta = -Math.abs(mv.quantity);
+              return { mv, delta };
+            })
+            .filter((m) => m.delta !== 0)
+        : [];
 
-      smDocs.forEach((d) => {
-        const mv = d.data() as StockMovement;
-        if (mv.voucherId !== voucher.id) return;
-        let rev = 0;
-        let revMovementType: StockMovement['movementType'] = 'adjustment';
-        if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') {
-          rev = Math.abs(mv.quantity);
-          revMovementType = 'in';
-        } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') {
-          rev = -Math.abs(mv.quantity);
-          revMovementType = 'out';
+      const deltas = new Map<string, number>();
+      stockMoves.forEach(({ mv, delta }) =>
+        deltas.set(mv.productId, round2((deltas.get(mv.productId) || 0) + delta))
+      );
+      const productSnaps = await Promise.all(
+        Array.from(deltas.keys()).map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))
+      );
+
+      let linkedUpdate: { ref: ReturnType<typeof doc>; paid: number; total: number } | null = null;
+      if (reverse && voucher.linkedVoucherId) {
+        const linkedRef = doc(db, 'businesses', uid, 'vouchers', voucher.linkedVoucherId);
+        const linkedSnap = await tx.get(linkedRef);
+        const linked = linkedSnap.exists()
+          ? { ...(linkedSnap.data() as Voucher), id: voucher.linkedVoucherId }
+          : null;
+        if (linked && linked.status !== 'cancelled') {
+          const [others, direct] = await Promise.all([
+            queryVoucherDocs(uid, 'vouchers', linked.id, 'linkedVoucherId'),
+            queryVoucherDocs(uid, 'payments', linked.id),
+          ]);
+          linkedUpdate = {
+            ref: linkedRef,
+            total: linked.grandTotal,
+            paid: paidAfterRemoving(
+              linked,
+              voucher,
+              others.map((d) => ({ ...(d.data() as Voucher), id: d.id })),
+              direct.map((d) => d.data() as PaymentRecord)
+            ),
+          };
         }
-        if (rev !== 0) {
-          reverseDeltas.set(mv.productId, round2((reverseDeltas.get(mv.productId) || 0) + rev));
+      }
+
+      // PHASE 2: ATOMIC WRITES
+      if (cancel) {
+        childDocs('journalEntries').forEach((d) => {
+          const je = d.data() as JournalEntry;
+          const revId = generateSafeId('jr');
+          tx.set(doc(db, 'businesses', uid, 'journalEntries', revId), {
+            id: revId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            voucherNumber: voucher.voucherNumber,
+            voucherType: voucher.voucherType,
+            date: reversalDate,
+            accountId: je.accountId,
+            accountName: sanitizeStr(je.accountName, 120),
+            accountCategory: je.accountCategory,
+            debit: round2(je.credit || 0),
+            credit: round2(je.debit || 0),
+            narration: sanitizeStr(`REVERSAL #${voucher.voucherNumber}: ${cancel.reason}`, 300),
+            createdAt: serverTimestamp(),
+          });
+        });
+        stockMoves.forEach(({ mv, delta }) => {
           const revMvId = generateSafeId('stk');
-          batch.set(doc(db, 'businesses', uid, 'stockMovements', revMvId), {
+          tx.set(doc(db, 'businesses', uid, 'stockMovements', revMvId), {
             id: revMvId,
             userId: actorUid,
             businessId: uid,
             productId: mv.productId,
             productName: sanitizeStr(mv.productName, 120),
-            movementType: revMovementType,
+            movementType: delta > 0 ? 'in' : 'out',
             quantity: round2(Math.abs(mv.quantity)),
             rate: round2(mv.rate),
-            voucherId: voucher.id,
+            voucherId,
             voucherNumber: voucher.voucherNumber,
             fromLocation: '',
             toLocation: sanitizeStr(mv.toLocation || 'Main Warehouse', 80),
-            date: todayISO(),
-            notes: sanitizeStr(`Cancelled #${voucher.voucherNumber}: ${cleanReason}`, 300),
+            date: reversalDate,
+            notes: sanitizeStr(`Cancelled #${voucher.voucherNumber}: ${cancel.reason}`, 300),
             createdAt: serverTimestamp(),
           });
-        }
-      });
-
-      for (const [prodId, rev] of reverseDeltas.entries()) {
-        const prod = products.find((p) => p.id === prodId);
-        if (prod) {
-          batch.update(doc(db, 'businesses', uid, 'products', prodId), {
-            currentStock: round2(prod.currentStock + rev),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        });
+        tx.update(voucherRef, {
+          status: 'cancelled',
+          workflowStatus: 'cancelled',
+          remainingAmount: 0,
+          cancelledReason: cancel.reason,
+          updatedAt: serverTimestamp(),
+        });
+        // A cancelled expense must also stop counting in the expense list and reports.
+        expenses.forEach((expense) =>
+          tx.update(expense.ref, { status: 'rejected', voucherId: '', voucherNumber: '', updatedAt: serverTimestamp() })
+        );
+      } else {
+        children.forEach((docs) => docs.forEach((d) => tx.delete(d.ref)));
+        expenses.forEach((expense) => tx.delete(expense.ref));
+        tx.delete(voucherRef);
       }
 
-      batch.update(doc(db, 'businesses', uid, 'vouchers', voucher.id), {
-        status: 'cancelled',
-        workflowStatus: 'cancelled',
-        remainingAmount: 0,
-        cancelledReason: cleanReason,
-        updatedAt: serverTimestamp(),
+      productSnaps.forEach((product) => {
+        if (!product.exists()) return;
+        tx.update(product.ref, {
+          currentStock: round2((Number((product.data() as Product).currentStock) || 0) + (deltas.get(product.id) || 0)),
+          updatedAt: serverTimestamp(),
+        });
       });
 
-      if (voucher.linkedVoucherId) {
-        const linked = allVouchers.find((v) => v.id === voucher.linkedVoucherId);
-        if (linked && linked.status !== 'cancelled') {
-          const newPaid = round2(Math.max(0, linked.paidAmount - voucher.grandTotal));
-          const newRem = round2(Math.max(0, linked.grandTotal - newPaid));
-          const newStatus: Voucher['status'] =
-            newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
-          batch.update(doc(db, 'businesses', uid, 'vouchers', linked.id), {
-            paidAmount: newPaid,
-            remainingAmount: newRem,
-            status: newStatus,
-            workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
-            updatedAt: serverTimestamp(),
-          });
-        }
+      if (linkedUpdate) {
+        const remaining = round2(Math.max(0, linkedUpdate.total - linkedUpdate.paid));
+        const status: Voucher['status'] = remaining <= 0.001 ? 'paid' : linkedUpdate.paid > 0 ? 'partial' : 'unpaid';
+        tx.update(linkedUpdate.ref, {
+          paidAmount: linkedUpdate.paid,
+          remainingAmount: remaining,
+          status,
+          workflowStatus: status === 'paid' ? 'paid' : status === 'partial' ? 'partial' : 'issued',
+          updatedAt: serverTimestamp(),
+        });
       }
-    }
 
-    // A cancelled expense must also stop counting in the expense list and reports.
-    for (const expense of await expensesOfVoucher(uid, voucher)) {
-      batch.update(expense.ref, { status: 'rejected', voucherId: '', voucherNumber: '', updatedAt: serverTimestamp() });
-    }
-
-    const logId = generateSafeId('log');
-    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
-      id: logId,
-      userId: actorUid,
-      businessId: uid,
-      action: `CANCEL_${voucher.voucherType.toUpperCase()}`,
-      entityType: 'Voucher',
-      entityId: voucher.id,
-      summary: sanitizeStr(`Cancelled & reversed #${voucher.voucherNumber}: ${cleanReason}`, 300),
-      createdAt: serverTimestamp(),
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: `${cancel ? 'CANCEL' : 'DELETE'}_${voucher.voucherType.toUpperCase()}`,
+        entityType: 'Voucher',
+        entityId: voucherId,
+        summary: sanitizeStr(
+          cancel
+            ? `Cancelled & reversed #${voucher.voucherNumber}: ${cancel.reason}`
+            : `Deleted & reversed ${voucher.voucherType} #${voucher.voucherNumber}`,
+          300
+        ),
+        createdAt: serverTimestamp(),
+      });
     });
-
-    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/vouchers/${voucher.id}`);
-  }
-}
-
-export async function deleteVoucherAndReverse(
-  uid: string,
-  voucher: Voucher,
-  products: Product[],
-  allVouchers: Voucher[]
-): Promise<void> {
-  if (voucher.status !== 'draft' && !voucher.isDraft) await assertOpenPeriod(uid, voucher.date);
-  const actorUid = getActorUid(uid);
-  try {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, 'businesses', uid, 'vouchers', voucher.id));
-    (await expensesOfVoucher(uid, voucher)).forEach((expense) => batch.delete(expense.ref));
-
-    const [smDocs, ...children] = await Promise.all(
-      ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'].map((subCol) =>
-        queryVoucherDocs(uid, subCol, voucher.id)
-      )
+    // Business-rule errors thrown inside the transaction carry a readable message; keep it.
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
+    handleFirestoreError(
+      error,
+      cancel ? OperationType.UPDATE : OperationType.DELETE,
+      `businesses/${uid}/vouchers/${voucherId}`
     );
-    children.forEach((docs) => docs.forEach((d) => batch.delete(d.ref)));
-    const reverseDeltas = new Map<string, number>();
-
-    smDocs.forEach((d) => {
-      const mv = d.data() as StockMovement;
-      if (mv.voucherId !== voucher.id) return;
-      batch.delete(d.ref);
-      // Cancelling already put the stock back; reversing again would count it twice.
-      if (voucher.status === 'cancelled') return;
-      let rev = 0;
-      if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') rev = Math.abs(mv.quantity);
-      else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') rev = -Math.abs(mv.quantity);
-      reverseDeltas.set(mv.productId, round2((reverseDeltas.get(mv.productId) || 0) + rev));
-    });
-
-    for (const [prodId, rev] of reverseDeltas.entries()) {
-      const prod = products.find((p) => p.id === prodId);
-      if (prod) {
-        batch.update(doc(db, 'businesses', uid, 'products', prodId), {
-          currentStock: round2(prod.currentStock + rev),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    if (voucher.linkedVoucherId && voucher.status !== 'cancelled') {
-      const linked = allVouchers.find((v) => v.id === voucher.linkedVoucherId);
-      if (linked && linked.status !== 'cancelled') {
-        const newPaid = round2(Math.max(0, linked.paidAmount - voucher.grandTotal));
-        const newRem = round2(Math.max(0, linked.grandTotal - newPaid));
-        const newStatus: Voucher['status'] =
-          newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
-        batch.update(doc(db, 'businesses', uid, 'vouchers', linked.id), {
-          paidAmount: newPaid,
-          remainingAmount: newRem,
-          status: newStatus,
-          workflowStatus: newStatus === 'paid' ? 'paid' : newStatus === 'partial' ? 'partial' : 'issued',
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    const logId = generateSafeId('log');
-    batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
-      id: logId,
-      userId: actorUid,
-      businessId: uid,
-      action: `DELETE_${voucher.voucherType.toUpperCase()}`,
-      entityType: 'Voucher',
-      entityId: voucher.id,
-      summary: sanitizeStr(`Deleted & reversed ${voucher.voucherType} #${voucher.voucherNumber}`, 300),
-      createdAt: serverTimestamp(),
-    });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/vouchers/${voucher.id}`);
   }
 }
 
@@ -3648,6 +3654,7 @@ export async function saveCommercialDocument(
     business: BusinessProfile;
   }
 ): Promise<CommercialDocument> {
+  assertLineLimit(params.items);
   const { id: existingId, docType, business } = params;
   const colName = commercialCollectionName(docType);
   const docId = existingId || generateSafeId(docType.slice(0, 3));
@@ -4035,6 +4042,7 @@ export async function saveRecurringRule(
     business: BusinessProfile;
   }
 ): Promise<RecurringInvoiceRule> {
+  assertLineLimit(params.items);
   const ruleId = params.id || generateSafeId('rec');
   const ruleRef = doc(db, 'businesses', uid, 'recurringInvoices', ruleId);
   const cleanNo = sanitizeStr(params.ruleNumber, 50);
@@ -4772,7 +4780,7 @@ export async function deleteExpenseRecord(businessId: string, expense: ExpenseRe
     const snap = await getDoc(doc(db, 'businesses', businessId, 'vouchers', expense.voucherId));
     const voucher = snap.exists() ? (snap.data() as Voucher) : null;
     if (voucher && voucher.status !== 'cancelled') {
-      await cancelVoucherWithReversal(businessId, voucher, [], [], 'Expense deleted');
+      await cancelVoucherWithReversal(businessId, voucher, 'Expense deleted');
     }
   }
   try {
@@ -4848,6 +4856,12 @@ export async function closeFinancialYear(
   }
 ): Promise<{ netProfit: number; closingVoucherNumber: string }> {
   const { closingDate, equityAccount, accounts, journalEntries, business } = params;
+  if (!closingDate || closingDate > todayISO()) {
+    throw new Error('The closing date cannot be in the future.');
+  }
+  if (business.closedThroughDate && closingDate <= business.closedThroughDate) {
+    throw new Error(`The books are already closed through ${business.closedThroughDate}.`);
+  }
   const pnlLines: JournalLineInput[] = [];
   let totalCreditsToClose = 0;
   let totalDebitsToClose = 0;

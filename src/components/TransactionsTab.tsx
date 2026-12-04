@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { confirmDelete } from '../lib/confirmDelete';
+import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowRightCircle,
   Ban,
@@ -310,6 +310,17 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     }
   };
 
+  /** Payments recorded after the invoice are separate entries and are not reversed with it. */
+  const paymentsNote = (v: Voucher) => {
+    if (v.voucherType !== 'sales' && v.voucherType !== 'purchase') return '';
+    const count = vouchers.filter(
+      (x) => x.linkedVoucherId === v.id && x.status !== 'cancelled' && (x.voucherType === 'receipt' || x.voucherType === 'payment')
+    ).length;
+    return count
+      ? `${count} payment(s) recorded against this invoice will stay in the party's account as advance. Cancel them too if the money was not really paid.`
+      : '';
+  };
+
   const handleConfirmCancel = async () => {
     if (!activeBusinessId || !cancelTarget) return;
     if (!can('deleteInvoices')) {
@@ -319,13 +330,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     setBusyId(cancelTarget.id);
     setFeedback(null);
     try {
-      await cancelVoucherWithReversal(
-        activeBusinessId,
-        cancelTarget,
-        products,
-        vouchers,
-        cancelReason.trim() || 'Cancelled by user'
-      );
+      await cancelVoucherWithReversal(activeBusinessId, cancelTarget, cancelReason.trim() || 'Cancelled by user');
       setFeedback({
         type: 'ok',
         msg: `Cancelled & reversed #${cancelTarget.voucherNumber}. To remove it permanently, press Delete.`,
@@ -349,11 +354,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       setFeedback({ type: 'err', msg: 'You do not have permission to delete invoices.' });
       return;
     }
-    if (!(await confirmDelete(`Are you sure you want to delete #${v.voucherNumber}?`))) return;
+    if (!(await confirmDelete(`Are you sure you want to delete #${v.voucherNumber}? ${paymentsNote(v)}`.trim()))) return;
     setBusyId(v.id);
     setFeedback(null);
     try {
-      await deleteVoucherAndReverse(activeBusinessId, v, products, vouchers);
+      await deleteVoucherAndReverse(activeBusinessId, v);
       setSelectedVoucher(null);
       setFeedback({ type: 'ok', msg: `Deleted #${v.voucherNumber}.` });
     } catch (err) {
@@ -1036,7 +1041,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               <button
                                 type="button"
                                 onClick={() =>
-                                  activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id); })
+                                  activeBusinessId && void confirmAndDelete(() => deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id))
                                 }
                                 title="Delete"
                                 className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
@@ -1382,6 +1387,9 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   className="w-full border border-slate-300 rounded px-2.5 py-1.5"
                 />
               </div>
+              {paymentsNote(cancelTarget) && (
+                <p className="text-xs font-semibold text-amber-700">{paymentsNote(cancelTarget)}</p>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
