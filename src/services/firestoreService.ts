@@ -107,6 +107,21 @@ async function mayChangeItemCost(
   );
 }
 
+/** The rules let only people who record payments mark a payment record as reversed. */
+async function mayMarkPaymentReversed(
+  tx: Transaction,
+  businessId: string,
+  business: Record<string, unknown> | undefined
+): Promise<boolean> {
+  const actor = getActorUid(businessId);
+  if (actor === businessId || actor === String(business?.ownerId || business?.userId || '')) return true;
+  const member = (await tx.get(doc(db, 'businesses', businessId, 'members', actor))).data();
+  return (
+    member?.status === 'active' &&
+    (member.role === 'Owner' || member.role === 'Admin' || member.permissions?.recordPayments === true)
+  );
+}
+
 async function queryBusinessSubDocs(
   businessId: string,
   subCol: string
@@ -3014,7 +3029,7 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       const childNames = cancel
         ? draft
           ? []
-          : ['stockMovements', 'journalEntries']
+          : ['stockMovements', 'journalEntries', 'payments']
         : ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'];
       const [expenses, ...children] = await Promise.all([
         expensesOfVoucher(uid, voucher),
@@ -3080,8 +3095,14 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
         }
       }
 
+      // Money records of a cancelled voucher must not be refundable a second time.
+      const paymentsToMark =
+        cancel && !draft ? childDocs('payments').filter((d) => !d.data().isReversed) : [];
+      const markPayments = paymentsToMark.length > 0 && (await mayMarkPaymentReversed(tx, uid, bizSnap.data()));
+
       // PHASE 2: ATOMIC WRITES
       if (cancel) {
+        if (markPayments) paymentsToMark.forEach((d) => tx.update(d.ref, { isReversed: true }));
         childDocs('journalEntries').forEach((d) => {
           const je = d.data() as JournalEntry;
           const revId = generateSafeId('jr');
@@ -3433,6 +3454,9 @@ export async function recordInvoicePayment(
         paymentMethod: resolvedMethod,
         paymentAccountName: sanitizeStr(paymentAccount.name, 120),
         paymentReference: sanitizeStr(reference, 100),
+        ...(resolvedMethod === 'Cheque'
+          ? { chequeNumber: sanitizeStr(reference, 60), chequeDate: date, chequeStatus: 'pending' }
+          : {}),
         grandTotal: cleanAmt,
         paidAmount: cleanAmt,
         remainingAmount: 0,
@@ -3461,6 +3485,9 @@ export async function recordInvoicePayment(
           accountCategory: jl.accountCategory,
           debit: round2(jl.debit),
           credit: round2(jl.credit),
+          ...(resolvedMethod === 'Cheque' && jl.accountCategory === 'Bank Accounts'
+            ? { chequeNumber: sanitizeStr(reference, 60), chequeDate: date, chequeStatus: 'pending' }
+            : {}),
           narration: sanitizeStr(jl.narration, 300),
           createdAt: serverTimestamp(),
         });
@@ -3559,6 +3586,13 @@ export async function refundPaymentRecord(
       const invSnap = await tx.get(invRef);
       if (!invSnap.exists()) throw new Error('Linked invoice not found.');
       const liveInv = invSnap.data() as Voucher;
+      // Cancelling a voucher already took its money back; refunding it too would do that twice.
+      const source = payment.voucherId
+        ? await tx.get(doc(db, 'businesses', uid, 'vouchers', payment.voucherId))
+        : null;
+      if (source?.data()?.status === 'cancelled') {
+        throw new Error('This payment was already reversed when its voucher was cancelled.');
+      }
 
       const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
       const vNo = formatDocSequenceNumber(liveBiz, refundVoucherType);
@@ -3678,6 +3712,7 @@ export async function refundPaymentRecord(
       });
     });
   } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/payments/${refundPmtId}`);
   }
 }

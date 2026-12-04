@@ -16,7 +16,7 @@ const HELP: [string, string][] = [
   ],
   [
     'Print a cheque',
-    'In a payment, choose a bank account and enter the cheque number. Then open Accounts, Cheque Register, and press Print beside it. Test on plain paper before using a real cheque.',
+    'In a payment, choose a bank account and enter the cheque number. Then open Accounts, Cheque Register, and press Print beside it. Test on plain paper before using a real cheque. If a cheque bounces, press Bounce there: a receipt or payment is reversed, so the amount is due again.',
   ],
   [
     'Backup',
