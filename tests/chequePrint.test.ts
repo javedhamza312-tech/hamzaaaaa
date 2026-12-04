@@ -15,7 +15,16 @@ assert.equal(buildChequePdf(good).getNumberOfPages(), 1);
 assert.ok(buildChequePdf({ ...good, amount: 987654321.65 }));
 assert.throws(() => buildChequePdf({ ...good, amount: 987654321987.65 }), /too long/);
 assert.throws(() => buildChequePdf({ ...good, payee: '  ' }), /name/);
+// Urdu names are drawn by the browser and placed as a picture; without one they are refused.
 assert.throws(() => buildChequePdf({ ...good, payee: 'علی' }), /English/);
+const pixel =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+let drawn = '';
+buildChequePdf({ ...good, payee: 'علی ٹریڈرز' }, { x: 0, y: 0 }, (text) => {
+  drawn = text;
+  return { dataUrl: pixel, width: 200, height: 10 };
+});
+assert.equal(drawn, 'علی ٹریڈرز');
 assert.throws(() => buildChequePdf({ ...good, amount: 0 }), /amount/);
 assert.throws(() => buildChequePdf({ ...good, date: '' }), /date/);
 

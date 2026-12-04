@@ -25,7 +25,12 @@ import {
   X,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
-import { compressImageFileToDataUrl, setBusinessLogo } from '../lib/brandingStorage';
+import {
+  compressImageFileToDataUrl,
+  compressImageToLength,
+  PROFILE_IMAGE_MAX_LENGTH,
+  setBusinessLogo,
+} from '../lib/brandingStorage';
 import { formatCurrency } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { getAppCheckStatus } from '../lib/firebase';
@@ -62,7 +67,6 @@ import {
   restoreBusinessFromBackupJson,
   runNonDestructiveMigration,
 } from '../services/migrationService';
-import { uploadBusinessStorageFile } from '../services/storageService';
 import {
   BUSINESS_ROLES,
   BusinessInvitation,
@@ -297,24 +301,12 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
     if (!user) return;
     setBusy(true);
     try {
-      try {
-        const res = await uploadBusinessStorageFile({
-          category: 'user_avatar',
-          file,
-          fileName: file.name,
-          uid: user.uid,
-        });
-        setProfAvatar(res.downloadUrl);
-        await syncUserProfile(user.uid, { profileImage: res.downloadUrl });
-        showOk('Profile image uploaded to Firebase Storage.');
-      } catch {
-        const dataUrl = await compressImageFileToDataUrl(file, 160);
-        setProfAvatar(dataUrl);
-        await syncUserProfile(user.uid, { profileImage: dataUrl });
-        showOk('Profile image saved.');
-      }
+      const dataUrl = await compressImageToLength(file, PROFILE_IMAGE_MAX_LENGTH);
+      await syncUserProfile(user.uid, { profileImage: dataUrl });
+      setProfAvatar(dataUrl);
+      showOk('Profile image saved.');
     } catch (err) {
-      showErr(err, 'Unable to upload avatar image.');
+      showErr(err, 'Unable to save the profile image.');
     } finally {
       setBusy(false);
     }
@@ -594,27 +586,14 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
     }
   };
 
-  const handleLogoUploadToStorage = async (file: File) => {
+  const handleLogoUpload = async (file: File) => {
     if (!activeBusinessId || !user) return;
     setBusy(true);
     try {
-      let url = '';
-      try {
-        const up = await uploadBusinessStorageFile({
-          category: 'business_logo',
-          file,
-          fileName: file.name,
-          uid: user.uid,
-          businessId: activeBusinessId,
-        });
-        url = up.downloadUrl;
-      } catch {
-        url = await compressImageFileToDataUrl(file, 160);
-      }
-      setBusinessLogo(activeBusinessId, url);
-      showOk('Logo updated.');
+      setBusinessLogo(activeBusinessId, await compressImageFileToDataUrl(file, 160));
+      showOk('Logo saved on this device.');
     } catch (err) {
-      showErr(err, 'Failed to upload business logo.');
+      showErr(err, 'Failed to save the business logo.');
     } finally {
       setBusy(false);
     }
@@ -708,14 +687,14 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
               {can('manageBusiness') && (
                 <label className="px-3 py-1.5 border border-emerald-200 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                   <ImagePlus className="w-3.5 h-3.5" />
-                  <span>Upload Cloud Logo</span>
+                  <span>Upload Logo</span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) void handleLogoUploadToStorage(f);
+                      if (f) void handleLogoUpload(f);
                       e.target.value = '';
                     }}
                   />

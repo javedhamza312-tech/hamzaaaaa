@@ -123,3 +123,36 @@ export function compressProductThumbDataUrl(file: File): Promise<string> {
   });
 }
 
+
+/** The longest picture the user profile accepts (see firestore.rules). */
+export const PROFILE_IMAGE_MAX_LENGTH = 1200;
+
+/**
+ * A small square-bounded picture whose data URL fits `maxLength` characters. Cutting a longer
+ * data URL short would store a broken picture, so it is made smaller until it fits whole.
+ */
+export async function compressImageToLength(file: File, maxLength: number): Promise<string> {
+  const source = await createImageBitmap(file).catch(() => {
+    throw new Error('Invalid image file');
+  });
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas context unavailable');
+  for (const size of [64, 48, 40, 32, 24]) {
+    const scale = Math.min(1, size / Math.max(source.width, source.height));
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    // JPEG has no transparency: a white background instead of black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.8, 0.6, 0.4]) {
+      // Browsers without WebP return a PNG here, which is far longer: then JPEG is used.
+      for (const type of ['image/webp', 'image/jpeg']) {
+        const url = canvas.toDataURL(type, quality);
+        if (url.startsWith(`data:${type}`) && url.length <= maxLength) return url;
+      }
+    }
+  }
+  throw new Error('This picture is too detailed to save. Choose a simpler one.');
+}

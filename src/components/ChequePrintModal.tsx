@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Printer, X } from 'lucide-react';
-import { buildChequePdf, chequeWords, loadChequeOffset, saveChequeOffset } from '../lib/chequePrint';
+import { buildChequePdf, chequeWords, loadChequeOffset, PAYEE_FONT, saveChequeOffset } from '../lib/chequePrint';
 import { NumericInput } from './NumericInput';
 
 interface Props {
@@ -27,10 +27,12 @@ export const ChequePrintModal: React.FC<Props> = (props) => {
   const value = Number(amount) || 0;
   const input = 'mt-1 block w-full border border-slate-300 rounded px-2.5 py-2 text-sm';
 
-  const download = () => {
+  const download = async () => {
     setError('');
     const shift = { x: Number(offset.x) || 0, y: Number(offset.y) || 0 };
     try {
+      // An Urdu name is drawn with a web font: wait for it, or the first print uses a fallback.
+      await document.fonts?.load(PAYEE_FONT, payee).catch(() => undefined);
       const doc = buildChequePdf({ payee, amount: value, date, currency: props.currency, accountPayeeOnly }, shift);
       saveChequeOffset(shift);
       doc.save(`Cheque_${props.voucherNumber.replace(/[^\w-]+/g, '_')}.pdf`);
@@ -105,7 +107,7 @@ export const ChequePrintModal: React.FC<Props> = (props) => {
           )}
           <button
             type="button"
-            onClick={download}
+            onClick={() => void download()}
             className="w-full min-h-[40px] bg-[#087C46] text-white font-bold rounded flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Download cheque PDF
