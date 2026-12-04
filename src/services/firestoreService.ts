@@ -62,6 +62,7 @@ import {
   buildVoucherJournalLines,
   computeAvailablePartyCredit,
   computeWarehouseStock,
+  defaultWarehouseName,
   dueRecurringDates,
   buildCashClosingLines,
   computeCashClosing,
@@ -1376,6 +1377,27 @@ export async function deleteAccount(uid: string, accountId: string): Promise<voi
   }
 }
 
+/**
+ * Deleting an account: an unused one is erased. One with entries cannot be erased without breaking
+ * the books, so it is only taken off the lists.
+ */
+export async function removeAccount(
+  businessId: string,
+  account: Account,
+  hasEntries = false
+): Promise<'erased' | 'hidden'> {
+  if (!hasEntries) {
+    try {
+      await deleteAccount(businessId, account.id);
+      return 'erased';
+    } catch (error) {
+      if (!(error instanceof Error && /cannot be deleted/.test(error.message))) throw error;
+    }
+  }
+  await setAccountActive(businessId, account, false);
+  return 'hidden';
+}
+
 export interface CreateCustomerInput {
   customerName: string;
   businessName?: string;
@@ -1763,8 +1785,18 @@ export async function saveProduct(
 }
 
 export async function deleteProduct(uid: string, productId: string): Promise<void> {
+  const ofProduct = async (subCol: string) =>
+    (await queryBusinessSubDocs(uid, subCol)).filter((d) => d.data().productId === productId);
+  const [movements, invoiceLines] = await Promise.all([ofProduct('stockMovements'), ofProduct('invoiceItems')]);
+  // Opening stock belongs to the product itself; anything else is history that must keep its product.
+  if (invoiceLines.length > 0 || movements.some((d) => d.data().voucherNumber !== 'OPENING')) {
+    throw new Error('This product has sales, purchase or stock history, so it cannot be deleted.');
+  }
   try {
-    await deleteDoc(doc(db, 'businesses', uid, 'products', productId));
+    const batch = writeBatch(db);
+    movements.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'businesses', uid, 'products', productId));
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/products/${productId}`);
   }
@@ -2850,6 +2882,21 @@ export async function updateVoucherWorkflowStatus(
  * Cancels a posted invoice/voucher by writing exact reversing double-entry journal lines and reversing stock movements.
  * Maintains audit immutability — does not silently destroy posted history.
  */
+/** Entries dated inside a closed financial year stay as they are. */
+async function assertOpenPeriod(businessId: string, date: string): Promise<void> {
+  const snap = await getDoc(doc(db, 'businesses', businessId));
+  const closed = String(snap.data()?.closedThroughDate || '');
+  if (closed && date <= closed) {
+    throw new Error(`The books are closed through ${closed}. An entry dated ${date} cannot be added, cancelled or deleted.`);
+  }
+}
+
+/** Expense records that were posted to the ledger by this voucher. */
+async function expensesOfVoucher(businessId: string, voucher: Voucher): Promise<QueryDocumentSnapshot[]> {
+  if (voucher.voucherType !== 'payment') return [];
+  return queryVoucherDocs(businessId, 'expenses', voucher.id);
+}
+
 export async function cancelVoucherWithReversal(
   uid: string,
   voucher: Voucher,
@@ -2858,6 +2905,7 @@ export async function cancelVoucherWithReversal(
   reason: string
 ): Promise<void> {
   if (voucher.status === 'cancelled') return;
+  if (voucher.status !== 'draft' && !voucher.isDraft) await assertOpenPeriod(uid, voucher.date);
   const actorUid = getActorUid(uid);
 
   try {
@@ -2972,6 +3020,11 @@ export async function cancelVoucherWithReversal(
       }
     }
 
+    // A cancelled expense must also stop counting in the expense list and reports.
+    for (const expense of await expensesOfVoucher(uid, voucher)) {
+      batch.update(expense.ref, { status: 'rejected', voucherId: '', voucherNumber: '', updatedAt: serverTimestamp() });
+    }
+
     const logId = generateSafeId('log');
     batch.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
       id: logId,
@@ -2996,10 +3049,12 @@ export async function deleteVoucherAndReverse(
   products: Product[],
   allVouchers: Voucher[]
 ): Promise<void> {
+  if (voucher.status !== 'draft' && !voucher.isDraft) await assertOpenPeriod(uid, voucher.date);
   const actorUid = getActorUid(uid);
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'businesses', uid, 'vouchers', voucher.id));
+    (await expensesOfVoucher(uid, voucher)).forEach((expense) => batch.delete(expense.ref));
 
     const [smDocs, ...children] = await Promise.all(
       ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'].map((subCol) =>
@@ -3199,6 +3254,7 @@ export async function recordInvoicePayment(
     business,
   } = params;
 
+  await assertOpenPeriod(uid, date);
   const cleanAmt = round2(Number(amount) || 0);
   if (cleanAmt <= 0) {
     throw new Error('Payment amount must be greater than zero.');
@@ -4365,6 +4421,22 @@ export async function saveWarehouse(
 }
 
 export async function deleteWarehouse(businessId: string, warehouseId: string): Promise<void> {
+  const [warehouseDocs, productDocs, movementDocs] = await Promise.all(
+    ['warehouses', 'products', 'stockMovements'].map((subCol) => queryBusinessSubDocs(businessId, subCol))
+  );
+  const warehouses = warehouseDocs.map((d) => d.data() as WarehouseRecord);
+  const name = (warehouseDocs.find((d) => d.id === warehouseId)?.data() as WarehouseRecord | undefined)?.name;
+  const movements = movementDocs.map((d) => d.data() as StockMovement);
+  const home = defaultWarehouseName(warehouses);
+  const holdsStock =
+    !!name &&
+    productDocs.some((d) => {
+      const stock = computeWarehouseStock({ product: d.data() as Product, movements, defaultWarehouse: home });
+      return Math.abs(stock.get(name) || 0) > 0.001;
+    });
+  if (holdsStock) {
+    throw new Error(`"${name}" still has stock. Transfer or sell the stock before deleting this warehouse.`);
+  }
   try {
     await deleteDoc(doc(db, 'businesses', businessId, 'warehouses', warehouseId));
   } catch (error) {
@@ -4399,6 +4471,7 @@ export async function recordExpense(
   const actorUid = getActorUid(businessId);
   const resolvedStatus = input.status || 'paid';
   const shouldPostLedger = resolvedStatus === 'paid';
+  if (shouldPostLedger) await assertOpenPeriod(businessId, input.date || todayISO());
   const voucherId = shouldPostLedger ? generateSafeId('vch') : '';
   const vNo = shouldPostLedger ? `EXP-${Date.now().toString().slice(-5)}` : '';
 
@@ -4557,6 +4630,7 @@ export async function updateExpenseStatus(
   accounts: Account[]
 ): Promise<void> {
   const actorUid = getActorUid(businessId);
+  if (nextStatus === 'paid' && !expense.voucherId) await assertOpenPeriod(businessId, expense.date || todayISO());
   try {
     const batch = writeBatch(db);
     const expRef = doc(db, 'businesses', businessId, 'expenses', expense.id);
@@ -4691,11 +4765,20 @@ export async function updateExpenseStatus(
   }
 }
 
-export async function deleteExpenseRecord(businessId: string, expenseId: string): Promise<void> {
+/** Reverses the expense in the ledger (if it was posted) before removing it from the list. */
+export async function deleteExpenseRecord(businessId: string, expense: ExpenseRecord): Promise<void> {
+  await assertOpenPeriod(businessId, expense.date);
+  if (expense.voucherId) {
+    const snap = await getDoc(doc(db, 'businesses', businessId, 'vouchers', expense.voucherId));
+    const voucher = snap.exists() ? (snap.data() as Voucher) : null;
+    if (voucher && voucher.status !== 'cancelled') {
+      await cancelVoucherWithReversal(businessId, voucher, [], [], 'Expense deleted');
+    }
+  }
   try {
-    await deleteDoc(doc(db, 'businesses', businessId, 'expenses', expenseId));
+    await deleteDoc(doc(db, 'businesses', businessId, 'expenses', expense.id));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/expenses/${expenseId}`);
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/expenses/${expense.id}`);
   }
 }
 
