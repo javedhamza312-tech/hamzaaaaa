@@ -18,6 +18,13 @@ import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
 import { paidAfterRemoving } from '../lib/settlement';
+import {
+  averageCost,
+  computeManufacturing,
+  isManufacturing,
+  type ConsumedLine,
+  type ProducedLine,
+} from '../lib/manufacturing';
 import { ROLE_PERMISSION_PRESETS, normalizeRolePermissions } from '../lib/rbac';
 import {
   Account,
@@ -2980,8 +2987,13 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
             .map((d) => d.data() as StockMovement)
             .map((mv) => {
               let delta = 0;
-              if (mv.movementType === 'sale' || mv.movementType === 'purchase_return') delta = Math.abs(mv.quantity);
-              else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return') delta = -Math.abs(mv.quantity);
+              // Manufacturing records plain in/out: materials come back, finished goods leave.
+              const mfg = isManufacturing(voucher);
+              if (mv.movementType === 'sale' || mv.movementType === 'purchase_return' || (mfg && mv.movementType === 'out')) {
+                delta = Math.abs(mv.quantity);
+              } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return' || (mfg && mv.movementType === 'in')) {
+                delta = -Math.abs(mv.quantity);
+              }
               return { mv, delta };
             })
             .filter((m) => m.delta !== 0)
@@ -3081,8 +3093,22 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
 
       productSnaps.forEach((product) => {
         if (!product.exists()) return;
+        const live = product.data() as Product;
+        // Take manufactured goods back out at the cost they came in with.
+        let held = Number(live.currentStock) || 0;
+        let rate = Number(live.purchaseRate) || 0;
+        let revalued = false;
+        if (isManufacturing(voucher)) {
+          for (const { mv } of stockMoves) {
+            if (mv.productId !== product.id || mv.movementType !== 'in') continue;
+            rate = averageCost(held, rate, -Math.abs(mv.quantity), Number(mv.rate) || 0);
+            held -= Math.abs(mv.quantity);
+            revalued = true;
+          }
+        }
         tx.update(product.ref, {
-          currentStock: round2((Number((product.data() as Product).currentStock) || 0) + (deltas.get(product.id) || 0)),
+          currentStock: round2((Number(live.currentStock) || 0) + (deltas.get(product.id) || 0)),
+          ...(revalued ? { purchaseRate: rate } : {}),
           updatedAt: serverTimestamp(),
         });
       });
@@ -5129,4 +5155,227 @@ export async function postCashClosing(
     idempotencyKey: `cls_${cashAccount.id}_${stamp}`,
   });
   return { summary, difference, voucher };
+}
+
+/**
+ * Consumes raw materials and adds the finished goods at their cost, in one transaction.
+ * Stored as a journal voucher marked `convertedFromType: 'manufacturing'`.
+ */
+export async function postManufacturingJournal(
+  uid: string,
+  input: {
+    /** Same id on a retry, so a double click cannot manufacture twice. */
+    voucherId: string;
+    voucherNumber: string;
+    date: string;
+    consumed: ConsumedLine[];
+    produced: ProducedLine[];
+    expenses: { accountId: string; amount: number }[];
+    narration?: string;
+    accounts: Account[];
+  }
+): Promise<void> {
+  const voucherNumber = sanitizeStr(input.voucherNumber, 50);
+  if (!voucherNumber) throw new Error('Manufacturing journal number is required.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error('Select the voucher date.');
+  const { accounts, date, expenses } = input;
+  const result = computeManufacturing(input.consumed, input.produced, expenses);
+  assertLineLimit([...result.consumed, ...result.produced]);
+  if (expenses.length > 20) throw new Error('At most 20 expense lines.');
+
+  const journals = await queryBusinessSubDocs(uid, 'vouchers');
+  if (
+    journals.some((d) => {
+      const v = d.data() as Voucher;
+      return (
+        d.id !== input.voucherId &&
+        v.voucherType === 'journal' &&
+        v.status !== 'cancelled' &&
+        (v.voucherNumber || '').toLowerCase() === voucherNumber.toLowerCase()
+      );
+    })
+  ) {
+    throw new Error(`Number "${voucherNumber}" is already used. Choose another.`);
+  }
+
+  const actorUid = getActorUid(uid);
+  const voucherId = input.voucherId;
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
+  const ids = Array.from(new Set([...result.consumed, ...result.produced].map((l) => l.productId)));
+
+  try {
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(voucherRef)).exists()) return;
+      const closed = String((await tx.get(doc(db, 'businesses', uid))).data()?.closedThroughDate || '');
+      if (closed && date <= closed) throw closedPeriodError(closed, date);
+
+      const products = new Map<string, Product>();
+      for (const snap of await Promise.all(ids.map((id) => tx.get(doc(db, 'businesses', uid, 'products', id))))) {
+        if (!snap.exists()) throw new Error('One of the items no longer exists. Refresh and try again.');
+        products.set(snap.id, snap.data() as Product);
+      }
+
+      // Inventory changes by what goes in minus what the used materials were carried at.
+      const bookCost = round2(
+        result.consumed.reduce((s, c) => s + round2(c.quantity * (Number(products.get(c.productId)!.purchaseRate) || 0)), 0)
+      );
+      const difference = round2(result.componentsCost - bookCost);
+      const inventoryChange = round2(result.expenseTotal + difference);
+
+      const lines: JournalLineInput[] = [];
+      const addLine = (account: Account, amount: number, narration: string) => {
+        if (Math.abs(amount) < 0.005) return;
+        lines.push({
+          accountId: account.id,
+          accountName: account.name,
+          accountCategory: account.category,
+          debit: amount > 0 ? round2(amount) : 0,
+          credit: amount < 0 ? round2(-amount) : 0,
+          narration,
+        });
+      };
+      const sysAccount = (code: 'INVENTORY_MAIN' | 'INVENTORY_ADJ') => {
+        const account = findSystemAccount(accounts, code);
+        if (!account) throw new Error('The stock accounts are missing. Open Accounts and repair the chart of accounts.');
+        return account;
+      };
+      if (Math.abs(inventoryChange) >= 0.005) addLine(sysAccount('INVENTORY_MAIN'), inventoryChange, 'Manufactured stock at cost');
+      if (Math.abs(difference) >= 0.005) addLine(sysAccount('INVENTORY_ADJ'), -difference, 'Material rate difference');
+      for (const expense of expenses) {
+        const account = accounts.find((a) => a.id === expense.accountId);
+        if (!account) throw new Error('Select the account for every manufacturing expense.');
+        if (!isActiveAccount(account)) throw new Error(`Account "${account.name}" is inactive.`);
+        addLine(account, -round2(expense.amount), 'Manufacturing expense');
+      }
+      const journalLines = lines.length > 0 ? assertBalancedLines(lines) : [];
+
+      const itemOf = (role: 'consumed' | 'produced', productId: string, quantity: number, rate: number, value: number, location?: string) => {
+        const product = products.get(productId)!;
+        return {
+          role,
+          productId,
+          name: sanitizeStr(product.name, 120),
+          itemType: 'product' as const,
+          unit: sanitizeStr(product.unit || 'Pcs', 20),
+          quantity,
+          rate,
+          location: sanitizeStr(location || product.location || 'Main Warehouse', 80),
+          discountPercent: 0,
+          discountAmount: 0,
+          taxRateId: '',
+          taxName: '',
+          taxRate: 0,
+          taxAmount: 0,
+          lineTotal: value,
+        };
+      };
+      const items = [
+        ...result.consumed.map((c) => itemOf('consumed', c.productId, c.quantity, Number(c.rate) || 0, c.value, c.location)),
+        ...result.produced.map((p) => itemOf('produced', p.productId, p.quantity, p.unitCost, p.value, p.location)),
+      ];
+
+      // PHASE 2: WRITES
+      tx.set(voucherRef, {
+        id: voucherId,
+        userId: actorUid,
+        businessId: uid,
+        voucherType: 'journal',
+        convertedFromType: 'manufacturing',
+        voucherNumber,
+        date,
+        partyName: 'Manufacturing Journal',
+        items,
+        journalLines,
+        subtotal: result.componentsCost,
+        otherCharges: result.expenseTotal,
+        otherChargeLabel: 'Manufacturing Expenses',
+        grandTotal: result.totalCost,
+        paidAmount: 0,
+        remainingAmount: 0,
+        status: 'posted',
+        workflowStatus: 'issued',
+        isDraft: false,
+        narration: sanitizeStr(input.narration, 400),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      for (const jl of journalLines) {
+        const id = generateSafeId('jr');
+        tx.set(doc(db, 'businesses', uid, 'journalEntries', id), {
+          id,
+          userId: actorUid,
+          businessId: uid,
+          voucherId,
+          voucherNumber,
+          voucherType: 'journal',
+          date,
+          accountId: jl.accountId,
+          accountName: sanitizeStr(jl.accountName, 120),
+          accountCategory: jl.accountCategory,
+          debit: jl.debit,
+          credit: jl.credit,
+          narration: sanitizeStr(`${jl.narration} (${voucherNumber})`, 300),
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      for (const item of items) {
+        const id = generateSafeId('stk');
+        tx.set(doc(db, 'businesses', uid, 'stockMovements', id), {
+          id,
+          userId: actorUid,
+          businessId: uid,
+          productId: item.productId,
+          productName: item.name,
+          movementType: item.role === 'consumed' ? 'out' : 'in',
+          quantity: item.quantity,
+          rate: item.rate,
+          voucherId,
+          voucherNumber,
+          fromLocation: '',
+          toLocation: item.location,
+          date,
+          notes: item.role === 'consumed' ? `Used in ${voucherNumber}` : `Manufactured ${voucherNumber}`,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      for (const id of ids) {
+        const live = products.get(id)!;
+        let stock = Number(live.currentStock) || 0;
+        let rate = Number(live.purchaseRate) || 0;
+        let revalued = false;
+        for (const item of items.filter((i) => i.productId === id)) {
+          if (item.role === 'produced') {
+            rate = averageCost(stock, rate, item.quantity, item.rate);
+            revalued = true;
+            stock = round2(stock + item.quantity);
+          } else {
+            stock = round2(stock - item.quantity);
+          }
+        }
+        tx.update(doc(db, 'businesses', uid, 'products', id), {
+          currentStock: stock,
+          ...(revalued ? { purchaseRate: rate } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const logId = generateSafeId('log');
+      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+        id: logId,
+        userId: actorUid,
+        businessId: uid,
+        action: 'POST_MANUFACTURING',
+        entityType: 'Voucher',
+        entityId: voucherId,
+        summary: sanitizeStr(`Manufacturing journal #${voucherNumber} = ${result.totalCost}`, 300),
+        createdAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${voucherId}`);
+  }
 }

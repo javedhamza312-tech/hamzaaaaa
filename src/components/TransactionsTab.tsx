@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { isManufacturing, voucherLabel } from '../lib/manufacturing';
+import { ManufacturingJournal } from './ManufacturingJournal';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
   exportCommercialDocPDF,
@@ -129,6 +131,30 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const currency = business?.currency || 'PKR';
   const today = todayISO();
 
+  const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher } | null>(null);
+  const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
+
+  const exportManufacturingPDF = (v: Voucher) =>
+    exportReportPDF({
+      title: `Manufacturing Journal #${v.voucherNumber}`,
+      subtitle: `Date: ${formatDate(v.date)} · Currency: ${currency}`,
+      columns: ['', 'Item', 'Location', 'Quantity', 'Rate', 'Amount'],
+      rows: (v.items || []).map((it) => [
+        it.role === 'produced' ? 'Produced' : 'Consumed',
+        it.name,
+        it.location || '-',
+        `${it.quantity} ${it.unit || ''}`,
+        formatNumber(it.rate),
+        formatNumber(it.lineTotal),
+      ]),
+      summaryLines: [
+        ['Cost Of Components', formatNumber(v.subtotal || 0)],
+        ['Manufacturing Expenses', formatNumber(v.otherCharges || 0)],
+        ['Total Cost', formatNumber(v.grandTotal)],
+      ],
+      business,
+    });
+
   const partyAccounts = useMemo(
     () => accounts.filter((a) => a.category === 'Customers' || a.category === 'Suppliers'),
     [accounts]
@@ -194,7 +220,9 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const filteredVouchers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return vouchers.filter((v) => {
-      if (typeFilter !== 'all' && v.voucherType !== typeFilter) return false;
+      if (typeFilter === 'manufacturing' ? !isManufacturing(v) : typeFilter !== 'all' && v.voucherType !== typeFilter) {
+        return false;
+      }
       if (customerFilter !== 'all' && v.partyAccountId !== customerFilter) return false;
       if (dateFrom && v.date < dateFrom) return false;
       if (dateTo && v.date > dateTo) return false;
@@ -378,7 +406,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       columns: ['Number', 'Type', 'Customer / Party', 'Date', 'Due Date', 'Total', 'Paid', 'Balance', 'Status'],
       rows: filteredVouchers.map((v) => [
         v.voucherNumber,
-        t.vouchers[v.voucherType],
+        voucherLabel(v, t.vouchers),
         v.partyName || v.primaryAccountName || '-',
         v.date,
         v.dueDate || '-',
@@ -398,7 +426,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       columns: ['Number', 'Type', 'Customer / Party', 'Date', 'Due Date', 'Subtotal', 'Discount', 'Tax', 'Total', 'Paid', 'Balance', 'Status'],
       rows: filteredVouchers.map((v) => [
         v.voucherNumber,
-        t.vouchers[v.voucherType],
+        voucherLabel(v, t.vouchers),
         v.partyName || v.primaryAccountName || '-',
         v.date,
         v.dueDate || '-',
@@ -419,7 +447,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       columns: ['Number', 'Type', 'Customer / Party', 'Date', 'Due Date', 'Subtotal', 'Discount', 'Tax', 'Total', 'Paid', 'Balance', 'Status'],
       rows: filteredVouchers.map((v) => [
         v.voucherNumber,
-        t.vouchers[v.voucherType],
+        voucherLabel(v, t.vouchers),
         v.partyName || v.primaryAccountName || '-',
         v.date,
         v.dueDate || '-',
@@ -603,6 +631,16 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               <span>{COMMERCIAL_LABELS[ct]}</span>
             </button>
           ))}
+          {canManufacture && (
+            <button
+              type="button"
+              onClick={() => setManufacturing({})}
+              className="px-2.5 py-1.5 bg-[#087C46] hover:bg-[#066638] text-white border border-[#087C46] rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3 h-3 shrink-0" />
+              <span>Manufacturing Journal</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -678,6 +716,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   {t.vouchers[vt]}
                 </option>
               ))}
+              <option value="manufacturing">Manufacturing Journal</option>
             </select>
             <select
               value={customerFilter}
@@ -769,7 +808,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               #{v.voucherNumber}
                             </button>
                             <div className="text-[10px] text-slate-500">
-                              {t.vouchers[v.voucherType]}
+                              {voucherLabel(v, t.vouchers)}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 font-medium text-slate-900">
@@ -841,34 +880,42 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                     <Wallet className="w-3.5 h-3.5" />
                                   </button>
                                 )}
-                              <button
-                                type="button"
-                                onClick={() => setPreviewVoucher(v)}
-                                title="Preview / WhatsApp / Email"
-                                className="p-1 border border-emerald-200 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
-                              >
-                                <Share2 className="w-3.5 h-3.5" />
-                              </button>
+                              {!isManufacturing(v) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewVoucher(v)}
+                                  title="Preview / WhatsApp / Email"
+                                  className="p-1 border border-emerald-200 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
+                                >
+                                  <Share2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() =>
-                                  exportInvoicePDF(v, business, relatedPayments, tpl)
+                                  isManufacturing(v)
+                                    ? exportManufacturingPDF(v)
+                                    : exportInvoicePDF(v, business, relatedPayments, tpl)
                                 }
                                 title="Download PDF"
                                 className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
                               >
                                 <FileDown className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openVoucherModal(v.voucherType, { duplicateFrom: v })
-                                }
-                                title="Duplicate Invoice"
-                                className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
+                              {(!isManufacturing(v) || canManufacture) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isManufacturing(v)
+                                      ? setManufacturing({ copyFrom: v })
+                                      : openVoucherModal(v.voucherType, { duplicateFrom: v })
+                                  }
+                                  title={isManufacturing(v) ? 'Make again (copy)' : 'Duplicate Invoice'}
+                                  className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1074,7 +1121,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold">
-                  {t.vouchers[selectedVoucher.voucherType]} #{selectedVoucher.voucherNumber}
+                  {voucherLabel(selectedVoucher, t.vouchers)} #{selectedVoucher.voucherNumber}
                 </h3>
                 <p className="text-[11px] text-emerald-100">
                   Date: {formatDate(selectedVoucher.date)} · Status: {getEffectiveStatus(selectedVoucher).toUpperCase()}
@@ -1086,6 +1133,57 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             </div>
 
             <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+              {isManufacturing(selectedVoucher) ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded border border-slate-200">
+                    {[
+                      ['Cost Of Components', selectedVoucher.subtotal || 0],
+                      ['Manufacturing Expenses', selectedVoucher.otherCharges || 0],
+                      ['Total Cost', selectedVoucher.grandTotal],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <span className="text-slate-500">{label}</span>
+                        <div className="font-bold font-mono-num text-slate-900">{formatNumber(Number(value))}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {(['consumed', 'produced'] as const).map((role) => (
+                    <div key={role} className="overflow-x-auto">
+                      <div className="font-bold text-slate-600 mb-1">
+                        {role === 'consumed' ? 'Consumed Items' : 'Produced Items'}
+                      </div>
+                      <table className="w-full border border-slate-200 text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200">
+                          <tr>
+                            <th className="px-2 py-1.5 text-left">Item</th>
+                            <th className="px-2 py-1.5 text-left">Location</th>
+                            <th className="px-2 py-1.5 text-right">Qty</th>
+                            <th className="px-2 py-1.5 text-right">Rate</th>
+                            <th className="px-2 py-1.5 text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(selectedVoucher.items || [])
+                            .filter((it) => it.role === role)
+                            .map((it, idx) => (
+                              <tr key={idx}>
+                                <td className="px-2 py-1.5">{it.name}</td>
+                                <td className="px-2 py-1.5">{it.location}</td>
+                                <td className="px-2 py-1.5 text-right font-mono-num">
+                                  {it.quantity} {it.unit}
+                                </td>
+                                <td className="px-2 py-1.5 text-right font-mono-num">{formatNumber(it.rate)}</td>
+                                <td className="px-2 py-1.5 text-right font-mono-num font-semibold">
+                                  {formatNumber(it.lineTotal)}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </>
+              ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-50 p-3 rounded border border-slate-200">
                 <div>
                   <span className="text-slate-500">Party / Account:</span>
@@ -1117,6 +1215,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     )}
                 </div>
               </div>
+              )}
 
               {(selectedVoucher.chequeNumber || selectedVoucher.chequeStatus) && (
                 <div className="bg-slate-50 border border-slate-200 rounded px-3 py-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-700">
@@ -1159,7 +1258,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 </div>
               )}
 
-              {selectedVoucher.items && selectedVoucher.items.length > 0 && (
+              {!isManufacturing(selectedVoucher) && selectedVoucher.items && selectedVoucher.items.length > 0 && (
                 <table className="w-full border border-slate-200 text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -1255,6 +1354,30 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {isManufacturing(selectedVoucher) ? (
+                  <>
+                    {canManufacture && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManufacturing({ copyFrom: selectedVoucher });
+                          setSelectedVoucher(null);
+                        }}
+                        className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Make Again
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => exportManufacturingPDF(selectedVoucher)}
+                      className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> PDF
+                    </button>
+                  </>
+                ) : (
+                <>
                 {(selectedVoucher.voucherType === 'sales' ||
                   selectedVoucher.voucherType === 'purchase') &&
                   selectedVoucher.status !== 'draft' &&
@@ -1354,6 +1477,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </button>
+                </>
+                )}
               </div>
             </div>
           </div>
@@ -1410,6 +1535,16 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             </div>
           </div>
         </div>
+      )}
+
+      {manufacturing && (
+        <ManufacturingJournal
+          copyFrom={manufacturing.copyFrom}
+          onClose={(saved) => {
+            setManufacturing(null);
+            if (saved) setFeedback({ type: 'ok', msg: `Saved manufacturing journal #${saved}. Stock and cost updated.` });
+          }}
+        />
       )}
 
       {previewVoucher && (

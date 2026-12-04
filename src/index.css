@@ -59,3 +59,16 @@
     background: #ffffff !important;
   }
 }
+
+/* Quick-action menu entrance */
+@keyframes fab-in {
+  from { opacity: 0; translate: 0 10px; }
+}
+@keyframes fab-fade {
+  from { opacity: 0; }
+}
+.fab-item { animation: fab-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.fab-fade { animation: fab-fade 0.18s backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .fab-item, .fab-fade { animation: none; }
+}

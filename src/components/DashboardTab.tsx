@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -24,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { voucherLabel } from '../lib/manufacturing';
 import { formatCurrency, formatNumber, generateFinancialReports } from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
@@ -877,10 +877,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-[#17251D] truncate">
-                    {v.partyName || v.primaryAccountName || t.vouchers[v.voucherType]}
+                    {v.partyName || v.primaryAccountName || voucherLabel(v, t.vouchers)}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {formatDate(v.date)} · #{v.voucherNumber} · {t.vouchers[v.voucherType]}
+                    {formatDate(v.date)} · #{v.voucherNumber} · {voucherLabel(v, t.vouchers)}
                   </div>
                 </div>
                 <div className="text-right shrink-0 ml-3">
@@ -913,56 +913,36 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       {/* 4. EXPANDABLE FLOATING ACTION BUTTON (FAB) */}
       {fabActions.length > 0 && (
         <>
-          <AnimatePresence>
-            {fabOpen && (
-              <motion.div
-                key="fab-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                onClick={() => setFabOpen(false)}
-                aria-hidden="true"
-                className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] no-print"
-              />
-            )}
-          </AnimatePresence>
+          {fabOpen && (
+            <div
+              onClick={() => setFabOpen(false)}
+              aria-hidden="true"
+              className="fixed inset-0 !m-0 z-40 bg-slate-900/40 backdrop-blur-[1px] no-print fab-fade"
+            />
+          )}
 
           <div
             className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 z-50 flex flex-col gap-2.5 no-print ${
               isUrdu ? 'left-4 lg:left-6 items-start' : 'right-4 lg:right-6 items-end'
             }`}
           >
-            <AnimatePresence>
-              {fabOpen && (
-                <motion.div
-                  key="fab-menu"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 12 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            {fabOpen && (
+              <div
                   role="menu"
                   aria-label="Quick accounting actions"
                   className={`flex flex-col gap-2.5 mb-1 ${isUrdu ? 'items-start' : 'items-end'}`}
                 >
                   {fabActions.map((action, idx) => (
-                    <motion.button
+                    <button
                       key={action.key}
                       type="button"
                       role="menuitem"
-                      initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                      transition={{
-                        duration: 0.16,
-                        delay: (fabActions.length - 1 - idx) * 0.025,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
+                      style={{ animationDelay: `${(fabActions.length - 1 - idx) * 25}ms` }}
                       onClick={() => {
                         setFabOpen(false);
                         action.onClick();
                       }}
-                      className={`group flex items-center gap-3 cursor-pointer focus:outline-none ${
+                      className={`fab-item group flex items-center gap-3 cursor-pointer focus:outline-none ${
                         isUrdu ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
@@ -974,11 +954,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       >
                         {action.icon}
                       </span>
-                    </motion.button>
+                    </button>
                   ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+            )}
 
             <button
               type="button"
@@ -991,13 +970,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   : 'bg-[#D9433B] hover:bg-[#c0372f] text-white'
               }`}
             >
-              <motion.span
-                animate={{ rotate: fabOpen ? 90 : 0 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              <span
+                style={{ transform: `rotate(${fabOpen ? 90 : 0}deg)`, transition: 'transform 0.18s' }}
                 className="flex items-center justify-center"
               >
                 {fabOpen ? <X className="w-6 h-6" /> : <Plus className="w-7 h-7" />}
-              </motion.span>
+              </span>
             </button>
           </div>
         </>

@@ -50,6 +50,8 @@ import {
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
+import { PartyActivity } from './PartyActivity';
+import { voucherLabel } from '../lib/manufacturing';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
 
 interface AccountsTabProps {
@@ -979,6 +981,15 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               </div>
             </div>
 
+            {(selectedAccount.category === 'Customers' || selectedAccount.category === 'Suppliers') && (
+              <PartyActivity
+                key={selectedAccount.id}
+                account={selectedAccount}
+                vouchers={partyVouchers}
+                onShowLedger={() => document.getElementById('account-ledger')?.scrollIntoView({ behavior: 'smooth' })}
+              />
+            )}
+
             {/* Quick Party Actions + CRM Statement & Reminders */}
             <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1049,7 +1060,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             </div>
 
             {/* Account Ledger Table */}
-            <div className="p-3">
+            <div id="account-ledger" className="p-3 scroll-mt-4">
               <div className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-[#087C46]" />
                 Account Ledger ({accountLedger.rows.length} entries)
@@ -1109,7 +1120,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               </div>
 
               {/* Payment / Transaction History for Party */}
-              {partyVouchers.length > 0 && (
+              {partyVouchers.length > 0 &&
+                selectedAccount.category !== 'Customers' &&
+                selectedAccount.category !== 'Suppliers' && (
                 <div className="mt-4">
                   <div className="text-xs font-bold text-slate-600 mb-1.5">
                     Transaction History ({partyVouchers.length})
@@ -1120,7 +1133,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <div>
                           <span className="font-semibold text-slate-800">#{v.voucherNumber}</span>
                           <span className="text-slate-500 ml-2">
-                            {formatDate(v.date)} · {t.vouchers[v.voucherType]}
+                            {formatDate(v.date)} · {voucherLabel(v, t.vouchers)}
                           </span>
                         </div>
                         <div className="font-mono-num font-semibold text-slate-900">

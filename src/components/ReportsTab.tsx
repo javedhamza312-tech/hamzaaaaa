@@ -22,6 +22,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { voucherLabel } from '../lib/manufacturing';
 import { buildSalesTaxRegister } from '../lib/salesTax';
 import {
   ReportPeriodPreset,
@@ -496,7 +497,7 @@ export const ReportsTab: React.FC = () => {
         rows: list.map((v) => [
           showDate(v.date),
           v.voucherNumber,
-          t.vouchers[v.voucherType],
+          voucherLabel(v, t.vouchers),
           v.partyName || v.primaryAccountName || '-',
           formatNumber(v.grandTotal),
           v.narration || '-',

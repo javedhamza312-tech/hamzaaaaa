@@ -556,6 +556,9 @@ export interface VoucherLineItem {
   taxableAmount?: number;
   taxAmount: number;
   lineTotal: number;
+  /** Manufacturing journals only. */
+  role?: 'consumed' | 'produced';
+  location?: string;
 }
 
 export interface JournalLineInput {
