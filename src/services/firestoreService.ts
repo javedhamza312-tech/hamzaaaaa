@@ -7,6 +7,7 @@ import {
   getDocs,
   query,
   runTransaction,
+  type Transaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -25,6 +26,7 @@ import {
   type ConsumedLine,
   type ProducedLine,
 } from '../lib/manufacturing';
+import { changesItemCost, noteUnitCost, purchaseUnitCost, reviseCost, withCostNote } from '../lib/costing';
 import { ROLE_PERMISSION_PRESETS, normalizeRolePermissions } from '../lib/rbac';
 import {
   Account,
@@ -85,6 +87,24 @@ import {
 
 function getActorUid(fallback?: string): string {
   return auth.currentUser?.uid || fallback || '';
+}
+
+/**
+ * Whether the signed-in person may change item costs. The rules allow it only with inventory
+ * permission, so a bill saved by anyone else leaves the cost alone instead of failing.
+ */
+async function mayChangeItemCost(
+  tx: Transaction,
+  businessId: string,
+  business: Record<string, unknown> | undefined
+): Promise<boolean> {
+  const actor = getActorUid(businessId);
+  if (actor === businessId || actor === String(business?.ownerId || business?.userId || '')) return true;
+  const member = (await tx.get(doc(db, 'businesses', businessId, 'members', actor))).data();
+  return (
+    member?.status === 'active' &&
+    (member.role === 'Owner' || member.role === 'Admin' || member.permissions?.manageInventory === true)
+  );
 }
 
 async function queryBusinessSubDocs(
@@ -2575,6 +2595,15 @@ export async function postVoucher(
         }
       }
 
+      // Purchases move the item's average cost (not for bills in another currency).
+      const reviseItemCost =
+        !isDraft &&
+        shouldMoveStock &&
+        changesItemCost(voucherType) &&
+        liveProductsMap.size > 0 &&
+        (!exchangeRate || Number(exchangeRate) === 1) &&
+        (await mayChangeItemCost(tx, uid, businessSnap.data()));
+
       let liveLinkedVoucher: Voucher | null = null;
       if (
         !isDraft &&
@@ -2752,6 +2781,7 @@ export async function postVoucher(
 
         if (items && items.length > 0 && shouldMoveStock) {
           const productDeltas = new Map<string, number>();
+          const costChanges = new Map<string, { quantity: number; unitCost: number }[]>();
           for (const item of items) {
             if (!item.productId) continue;
             const prod = liveProductsMap.get(item.productId);
@@ -2775,6 +2805,14 @@ export async function postVoucher(
 
             productDeltas.set(prod.id, round2((productDeltas.get(prod.id) || 0) + stockDelta));
 
+            const note = sanitizeStr(`${voucherType.toUpperCase()} ${cleanVoucherNumber}`, 250);
+            const unitCost = reviseItemCost
+              ? purchaseUnitCost(item.rate, { subtotal, taxAmount, taxMode })
+              : null;
+            if (unitCost !== null) {
+              costChanges.set(prod.id, [...(costChanges.get(prod.id) || []), { quantity: stockDelta, unitCost }]);
+            }
+
             const mvId = generateSafeId('stk');
             tx.set(doc(db, 'businesses', uid, 'stockMovements', mvId), {
               id: mvId,
@@ -2790,7 +2828,7 @@ export async function postVoucher(
               fromLocation: '',
               toLocation: sanitizeStr(warehouseName || prod.location || 'Main Warehouse', 80),
               date,
-              notes: sanitizeStr(`${voucherType.toUpperCase()} ${cleanVoucherNumber}`, 300),
+              notes: unitCost === null ? note : withCostNote(note, unitCost),
               createdAt: serverTimestamp(),
             });
           }
@@ -2798,8 +2836,12 @@ export async function postVoucher(
           for (const [prodId, delta] of productDeltas.entries()) {
             const prod = liveProductsMap.get(prodId);
             if (!prod) continue;
+            const changes = costChanges.get(prodId);
             tx.update(doc(db, 'businesses', uid, 'products', prodId), {
               currentStock: round2((Number(prod.currentStock) || 0) + delta),
+              ...(changes
+                ? { purchaseRate: reviseCost(Number(prod.currentStock), Number(prod.purchaseRate), changes) }
+                : {}),
               updatedAt: serverTimestamp(),
             });
           }
@@ -3007,6 +3049,12 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
         Array.from(deltas.keys()).map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))
       );
 
+      // The unit cost each movement brought in or took out, when it changed the average.
+      const movedCost = (mv: StockMovement) =>
+        isManufacturing(voucher) ? (mv.movementType === 'in' ? Number(mv.rate) || 0 : null) : noteUnitCost(mv.notes);
+      const restoreCost =
+        stockMoves.some(({ mv }) => movedCost(mv) !== null) && (await mayChangeItemCost(tx, uid, bizSnap.data()));
+
       let linkedUpdate: { ref: ReturnType<typeof doc>; paid: number; total: number } | null = null;
       if (reverse && voucher.linkedVoucherId) {
         const linkedRef = doc(db, 'businesses', uid, 'vouchers', voucher.linkedVoucherId);
@@ -3094,21 +3142,18 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       productSnaps.forEach((product) => {
         if (!product.exists()) return;
         const live = product.data() as Product;
-        // Take manufactured goods back out at the cost they came in with.
-        let held = Number(live.currentStock) || 0;
-        let rate = Number(live.purchaseRate) || 0;
-        let revalued = false;
-        if (isManufacturing(voucher)) {
-          for (const { mv } of stockMoves) {
-            if (mv.productId !== product.id || mv.movementType !== 'in') continue;
-            rate = averageCost(held, rate, -Math.abs(mv.quantity), Number(mv.rate) || 0);
-            held -= Math.abs(mv.quantity);
-            revalued = true;
-          }
-        }
+        // Take goods back out (or put returns back) at the cost they moved with.
+        const changes = restoreCost
+          ? stockMoves.flatMap(({ mv, delta }) => {
+              const unitCost = movedCost(mv);
+              return mv.productId === product.id && unitCost !== null ? [{ quantity: delta, unitCost }] : [];
+            })
+          : [];
         tx.update(product.ref, {
           currentStock: round2((Number(live.currentStock) || 0) + (deltas.get(product.id) || 0)),
-          ...(revalued ? { purchaseRate: rate } : {}),
+          ...(changes.length
+            ? { purchaseRate: reviseCost(Number(live.currentStock), Number(live.purchaseRate), changes) }
+            : {}),
           updatedAt: serverTimestamp(),
         });
       });

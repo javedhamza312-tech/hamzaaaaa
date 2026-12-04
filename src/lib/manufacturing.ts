@@ -124,3 +124,55 @@ export function nextManufacturingNumber(vouchers: Voucher[]): string {
   }
   return `${prefix}${String(highest + 1).padStart(width, '0')}`;
 }
+
+const journalsOnly = (vouchers: Voucher[]) => vouchers.filter((v) => isManufacturing(v) && v.status !== 'cancelled');
+
+/**
+ * The latest journal that made this item works as its recipe. `factor` scales it to the wanted
+ * quantity (left out: the same quantity as last time).
+ */
+export function findRecipe(
+  vouchers: Voucher[],
+  productId: string,
+  quantity?: number
+): { journal: Voucher; factor: number; madeThen: number } | null {
+  const made = (v: Voucher) =>
+    (v.items || []).filter((i) => i.role === 'produced' && i.productId === productId).reduce((s, i) => s + i.quantity, 0);
+  const journal = journalsOnly(vouchers)
+    .filter((v) => made(v) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.voucherNumber.localeCompare(a.voucherNumber, undefined, { numeric: true }))[0];
+  if (!journal) return null;
+  const madeThen = round2(made(journal));
+  return { journal, madeThen, factor: quantity && quantity > 0 ? quantity / madeThen : 1 };
+}
+
+export interface ProductionRow {
+  productId: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  value: number;
+}
+
+/** What was made and what was used, across the given manufacturing journals. */
+export function summarizeProduction(vouchers: Voucher[]) {
+  const journals = journalsOnly(vouchers);
+  const collect = (role: 'consumed' | 'produced'): ProductionRow[] => {
+    const rows = new Map<string, ProductionRow>();
+    for (const item of journals.flatMap((v) => v.items || []).filter((i) => i.role === role)) {
+      const row = rows.get(item.productId) || { productId: item.productId, name: item.name, unit: item.unit || '', quantity: 0, value: 0 };
+      row.quantity = round2(row.quantity + item.quantity);
+      row.value = round2(row.value + item.lineTotal);
+      rows.set(item.productId, row);
+    }
+    return [...rows.values()].sort((a, b) => b.value - a.value);
+  };
+  return {
+    journals: journals.length,
+    produced: collect('produced'),
+    consumed: collect('consumed'),
+    materialCost: round2(journals.reduce((s, v) => s + (v.subtotal || 0), 0)),
+    expenses: round2(journals.reduce((s, v) => s + (v.otherCharges || 0), 0)),
+    totalCost: round2(journals.reduce((s, v) => s + (v.grandTotal || 0), 0)),
+  };
+}

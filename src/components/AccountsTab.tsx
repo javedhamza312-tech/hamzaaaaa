@@ -292,6 +292,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     });
   }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted, removing]);
 
+  // Long ledgers start with the latest entries; the id remembers which account was opened fully.
+  const [showAllLedger, setShowAllLedger] = useState('');
   const selectedAccount = useMemo(
     () => accountsWithBalances.find((a) => a.id === selectedAccountId) || null,
     [accountsWithBalances, selectedAccountId]
@@ -1087,6 +1089,19 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         {accountLedger.openingSigned >= 0 ? 'Dr' : 'Cr'}
                       </td>
                     </tr>
+                    {accountLedger.rows.length > 200 && showAllLedger !== selectedAccount.id && (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setShowAllLedger(selectedAccount.id)}
+                            className="text-xs font-semibold text-[#087C46] underline cursor-pointer"
+                          >
+                            Show {accountLedger.rows.length - 200} earlier entries
+                          </button>
+                        </td>
+                      </tr>
+                    )}
                     {accountLedger.rows.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-3 py-4 text-center text-slate-400">
@@ -1094,7 +1109,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      accountLedger.rows.map((r) => (
+                      accountLedger.rows.slice(showAllLedger === selectedAccount.id ? 0 : -200).map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
                           <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDate(r.date)}</td>
                           <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">

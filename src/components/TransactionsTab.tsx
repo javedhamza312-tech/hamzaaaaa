@@ -104,6 +104,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   } = useBook();
 
   const [subTab, setSubTab] = useState<SubTab>('invoices');
+  // Drawing thousands of rows at once freezes phones; search and exports still cover everything.
+  const [rowLimit, setRowLimit] = useState(100);
 
   // Invoice Dashboard Filters
   const [typeFilter, setTypeFilter] = useState<string>(initialFilter?.type || 'all');
@@ -788,7 +790,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredVouchers.map((v) => {
+                    {filteredVouchers.slice(0, rowLimit).map((v) => {
                       const effStatus = getEffectiveStatus(v);
                       const isTradeInvoice =
                         v.voucherType === 'sales' || v.voucherType === 'purchase';
@@ -923,6 +925,15 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     })}
                   </tbody>
                 </table>
+                {filteredVouchers.length > rowLimit && (
+                  <button
+                    type="button"
+                    onClick={() => setRowLimit((n) => n + 200)}
+                    className="w-full py-2.5 border-t border-slate-200 text-xs font-semibold text-[#087C46] hover:bg-slate-50 cursor-pointer"
+                  >
+                    Show more ({filteredVouchers.length - rowLimit} older)
+                  </button>
+                )}
               </div>
             )}
           </div>

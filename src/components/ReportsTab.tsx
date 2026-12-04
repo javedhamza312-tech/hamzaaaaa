@@ -22,7 +22,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
-import { voucherLabel } from '../lib/manufacturing';
+import { summarizeProduction, voucherLabel } from '../lib/manufacturing';
 import { buildSalesTaxRegister } from '../lib/salesTax';
 import {
   ReportPeriodPreset,
@@ -58,7 +58,8 @@ type ReportKey =
   | 'bank_book'
   | 'account_ledger'
   | 'sales_report'
-  | 'purchase_report';
+  | 'purchase_report'
+  | 'production_report';
 
 const REPORT_MENU: Array<{
   key: ReportKey;
@@ -84,11 +85,12 @@ const REPORT_MENU: Array<{
   { key: 'bank_book', title: 'Bank Book', desc: 'Bank account deposits & withdrawals', icon: <Landmark className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
   { key: 'account_ledger', title: 'Account Ledger', desc: 'Detailed running balance per account', icon: <BookOpen className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'sales_report', title: 'Sales Register', desc: 'Sales invoices & returns summary', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
+  { key: 'production_report', title: 'Production Report', desc: 'Goods made, materials used & cost per unit', icon: <Boxes className="w-4 h-4" />, color: 'bg-teal-50 text-teal-700' },
   { key: 'purchase_report', title: 'Purchase Register', desc: 'Purchase bills & supplier summary', icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
 ];
 
 const REPORT_GROUPS: Array<{ title: string; keys: ReportKey[] }> = [
-  { title: 'Invoice / Purchase Reports', keys: ['sales_report', 'purchase_report', 'day_book', 'product_profitability', 'sales_tax_register', 'tax_report'] },
+  { title: 'Invoice / Purchase Reports', keys: ['sales_report', 'purchase_report', 'production_report', 'day_book', 'product_profitability', 'sales_tax_register', 'tax_report'] },
   { title: 'Party / Payment Reports', keys: ['aging_report', 'party_analytics', 'account_ledger', 'cash_book', 'bank_book'] },
   { title: 'Accounting Reports', keys: ['trial_balance', 'profit_loss', 'balance_sheet', 'trading_account', 'cash_flow', 'expense_report', 'inventory_valuation'] },
 ];
@@ -461,6 +463,29 @@ export const ReportsTab: React.FC = () => {
           ['Total Weighted Avg', formatCurrency(invValuation.totalWeightedValue, currency)],
           ['Total FIFO Value', formatCurrency(invValuation.totalFifoValue, currency)],
           ['Total Selected Method', formatCurrency(invValuation.totalSelectedValue, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'production_report') {
+      const made = summarizeProduction(vouchers.filter((v) => inRange(v.date)));
+      const section = (label: string, list: typeof made.produced) =>
+        list.map((r) => [
+          label,
+          r.name,
+          `${r.quantity} ${r.unit}`.trim(),
+          formatNumber(r.quantity ? r.value / r.quantity : 0),
+          formatNumber(r.value),
+        ]);
+      return {
+        title: 'Production Report',
+        columns: ['', 'Item', 'Quantity', 'Cost / Unit', 'Value'],
+        rows: [...section('Made', made.produced), ...section('Used', made.consumed)],
+        summary: [
+          ['Manufacturing Journals', String(made.journals)],
+          ['Material Cost', formatCurrency(made.materialCost, currency)],
+          ['Manufacturing Expenses', formatCurrency(made.expenses, currency)],
+          ['Total Production Cost', formatCurrency(made.totalCost, currency)],
         ],
       };
     }
