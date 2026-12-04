@@ -5260,12 +5260,14 @@ export async function postManufacturingJournal(
         products.set(snap.id, snap.data() as Product);
       }
 
-      // Inventory changes by what goes in minus what the used materials were carried at.
+      // Inventory changes by what goes in minus what the used materials were carried at. Whatever the
+      // expenses do not explain (a rate typed differently from cost) is an inventory gain or loss.
       const bookCost = round2(
         result.consumed.reduce((s, c) => s + round2(c.quantity * (Number(products.get(c.productId)!.purchaseRate) || 0)), 0)
       );
       const difference = round2(result.componentsCost - bookCost);
-      const inventoryChange = round2(result.expenseTotal + difference);
+      const adjustment = round2(difference + result.difference);
+      const inventoryChange = round2(result.expenseTotal + adjustment);
 
       const lines: JournalLineInput[] = [];
       const addLine = (account: Account, amount: number, narration: string) => {
@@ -5285,7 +5287,7 @@ export async function postManufacturingJournal(
         return account;
       };
       if (Math.abs(inventoryChange) >= 0.005) addLine(sysAccount('INVENTORY_MAIN'), inventoryChange, 'Manufactured stock at cost');
-      if (Math.abs(difference) >= 0.005) addLine(sysAccount('INVENTORY_ADJ'), -difference, 'Material rate difference');
+      if (Math.abs(adjustment) >= 0.005) addLine(sysAccount('INVENTORY_ADJ'), -adjustment, 'Manufacturing rate difference');
       for (const expense of expenses) {
         const account = accounts.find((a) => a.id === expense.accountId);
         if (!account) throw new Error('Select the account for every manufacturing expense.');
