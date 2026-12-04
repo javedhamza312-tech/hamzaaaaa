@@ -66,6 +66,12 @@ export async function resetBusinessEntries(
     Promise.all(balanceNames.map(read)),
   ]);
 
+  // The rules protect a closed period, so open the books before deleting anything.
+  const businessRef = doc(db, 'businesses', businessId);
+  const open = writeBatch(db);
+  open.update(businessRef, { closedThroughDate: '', updatedAt: serverTimestamp() });
+  await open.commit();
+
   // One group per voucher, so an interrupted reset never leaves half a voucher in the ledger.
   const byVoucher = new Map<string, Write[]>();
   let entriesDeleted = 0;
@@ -104,12 +110,11 @@ export async function resetBusinessEntries(
   });
   await commitGroups(balanceWrites.map((write) => [write]));
 
-  // Start document numbers again and reopen any closed period (its closing entry is gone).
+  // Start document numbers again.
   const logId = generateSafeId('log');
   const finish = writeBatch(db);
-  finish.update(doc(db, 'businesses', businessId), {
+  finish.update(businessRef, {
     sequences: DEFAULT_SEQUENCES,
-    closedThroughDate: '',
     updatedAt: serverTimestamp(),
   });
   finish.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { confirmDelete } from '../lib/confirmDelete';
+import { confirmAndDelete } from '../lib/confirmDelete';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -716,7 +716,7 @@ export const InventoryTab: React.FC = () => {
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => activeBusinessId && can('manageInventory') && void confirmDelete().then((yes) => { if (yes) void deleteProduct(activeBusinessId, p.id).catch((err) => window.alert(getFriendlyErrorMessage(err, 'Could not delete. Please try again.'))); })}
+                            onClick={() => activeBusinessId && can('manageInventory') && void confirmAndDelete(() => deleteProduct(activeBusinessId, p.id))}
                             className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
                             title="Delete Product"
                           >
@@ -760,7 +760,7 @@ export const InventoryTab: React.FC = () => {
                 <div key={c.id} className="px-3.5 py-2.5 flex items-center justify-between text-sm">
                   <span className="font-medium text-slate-800">{c.name}</span>
                   <button
-                    onClick={() => activeBusinessId && can('manageInventory') && void confirmDelete().then((yes) => { if (yes) void deleteProductCategory(activeBusinessId, c.id); })}
+                    onClick={() => activeBusinessId && can('manageInventory') && void confirmAndDelete(() => deleteProductCategory(activeBusinessId, c.id))}
                     className="text-red-600 hover:text-red-800 p-1 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />

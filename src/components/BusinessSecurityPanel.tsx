@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
-import { confirmDelete } from '../lib/confirmDelete';
+import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
   CheckCircle2,
@@ -218,16 +218,6 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
   const showOk = (msg: string) => {
     setNotice({ type: 'ok', msg });
     setTimeout(() => setNotice(null), 4000);
-  };
-
-  /** Ask first, and show why when something cannot be deleted. */
-  const confirmAndDelete = async (remove: () => Promise<unknown>, question?: string) => {
-    if (!(await confirmDelete(question))) return;
-    try {
-      await remove();
-    } catch (err) {
-      window.alert(getFriendlyErrorMessage(err, 'Could not delete. Please try again.'));
-    }
   };
 
   // A supplier whose account was deleted but has old entries is kept in the books, not listed here.
@@ -1548,7 +1538,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     {can('manageBusiness') && (
                       <button
                         type="button"
-                        onClick={() => void confirmDelete().then((yes) => { if (yes) void deleteTaxProfile(activeBusinessId, tp.id); })}
+                        onClick={() => void confirmAndDelete(() => deleteTaxProfile(activeBusinessId, tp.id))}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -1,3 +1,5 @@
+import { getFriendlyErrorMessage } from './errorUtils';
+
 /** "Are you sure?" with Yes / No buttons (the browser's own box only offers OK / Cancel). */
 export function confirmDelete(question = 'Are you sure you want to delete this?'): Promise<boolean> {
   return new Promise((resolve) => {
@@ -29,4 +31,14 @@ export function confirmDelete(question = 'Are you sure you want to delete this?'
     document.body.appendChild(dialog);
     dialog.showModal();
   });
+}
+
+/** Ask first, and show why when something cannot be deleted. */
+export async function confirmAndDelete(remove: () => Promise<unknown>, question?: string): Promise<void> {
+  if (!(await confirmDelete(question))) return;
+  try {
+    await remove();
+  } catch (err) {
+    window.alert(getFriendlyErrorMessage(err, 'Could not delete. Please try again.'));
+  }
 }

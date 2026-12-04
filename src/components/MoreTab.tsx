@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { confirmDelete } from '../lib/confirmDelete';
+import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
   FileText,
@@ -197,7 +197,7 @@ export const MoreTab: React.FC = () => {
     setExchangeRates(business.exchangeRates || []);
     setFyStart(business.financialYearStart || '');
     setFyEnd(business.financialYearEnd || '');
-    if (business.financialYearEnd) setClosingDate(business.financialYearEnd);
+    if (business.financialYearEnd && business.financialYearEnd <= todayISO()) setClosingDate(business.financialYearEnd);
     setInvoiceFooter(business.invoiceFooter || '');
     setWebsite(business.website || '');
     setCountry(business.country || 'Pakistan');
@@ -263,6 +263,14 @@ export const MoreTab: React.FC = () => {
       setErrorNotice('Create a Capital / Retained Earnings account first to transfer Net Profit/Loss.');
       return;
     }
+    if (!closingDate || closingDate > todayISO()) {
+      setErrorNotice('The closing date cannot be in the future.');
+      return;
+    }
+    const sure = await confirmDelete(
+      `Close the books through ${closingDate}? Entries on or before this date can no longer be added, cancelled or deleted.`
+    );
+    if (!sure) return;
     setClosingBusy(true);
     setErrorNotice(null);
     try {
@@ -848,6 +856,7 @@ export const MoreTab: React.FC = () => {
               <label className="block font-semibold text-slate-700 mb-1">Closing Date</label>
               <input
                 type="date"
+                max={todayISO()}
                 value={closingDate}
                 onChange={(e) => setClosingDate(e.target.value)}
                 className="w-full border border-slate-300 rounded px-2.5 py-1.5"
@@ -1005,7 +1014,7 @@ export const MoreTab: React.FC = () => {
                     </button>
                     {can('manageBusiness') && (
                       <button
-                        onClick={() => activeBusinessId && void confirmDelete().then((yes) => { if (yes) void deleteTaxRate(activeBusinessId, tr.id); })}
+                        onClick={() => activeBusinessId && void confirmAndDelete(() => deleteTaxRate(activeBusinessId, tr.id))}
                         className="text-red-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />

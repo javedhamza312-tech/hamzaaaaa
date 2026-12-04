@@ -44,6 +44,11 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/businesses/$(businessId)).data;
     }
 
+    // Entries dated inside a closed financial year cannot be added or removed.
+    function isOpenDate(businessId, date) {
+      return date > businessDoc(businessId).get('closedThroughDate', '');
+    }
+
     function memberExists(businessId) {
       return exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid));
     }
@@ -1408,7 +1413,8 @@ service cloud.firestore {
             (isDirectBusinessOwner(businessId) && !('businessId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['businessId', 'updatedAt']))
           );
         allow delete: if isValidId(businessId) && isValidId(voucherId)
-          && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+          && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId)
+          && (existing().status == 'draft' || isOpenDate(businessId, existing().get('date', '9999-99-99')));
       }
 
       match /invoices/{invoiceId} {
@@ -1712,6 +1718,7 @@ service cloud.firestore {
           ]
           && ((incoming().debit > 0 && incoming().credit == 0) || (incoming().credit > 0 && incoming().debit == 0))
           && existsAfter(/databases/$(database)/documents/businesses/$(businessId)/vouchers/$(incoming().voucherId))
+          && isOpenDate(businessId, incoming().date)
           && incoming().createdAt == request.time;
         allow update: if isValidId(businessId) && isValidId(entryId)
           && parentBusinessExists(businessId)
@@ -1727,7 +1734,8 @@ service cloud.firestore {
               && incoming().businessId == businessId)
           );
         allow delete: if isValidId(businessId) && isValidId(entryId)
-          && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+          && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId)
+          && isOpenDate(businessId, existing().get('date', '9999-99-99'));
       }
 
       match /stockMovements/{movementId} {
