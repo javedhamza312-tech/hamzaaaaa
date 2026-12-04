@@ -16,6 +16,36 @@ export interface ChequeDetails {
   accountPayeeOnly: boolean;
 }
 
+/** The built-in PDF fonts only draw Latin letters. */
+export const needsPictureText = (text: string) => /[^\x20-\x7E\u00A0-\u00FF]/.test(text);
+
+const PAYEE_FONT_PX = 60;
+const PX_PER_MM = 12;
+export const PAYEE_FONT = `bold ${PAYEE_FONT_PX}px "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif`;
+
+export interface TextPicture {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/** Urdu and other scripts are drawn by the browser, which joins the letters correctly, then placed as a picture. */
+function drawWithBrowser(text: string): TextPicture {
+  const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) throw new Error('This name cannot be printed here. Write it in English letters.');
+  ctx.font = PAYEE_FONT;
+  canvas.width = Math.ceil(ctx.measureText(text).width) + 24;
+  canvas.height = PAYEE_FONT_PX * 2;
+  // Resizing a canvas clears its settings.
+  ctx.font = PAYEE_FONT;
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width - 12, canvas.height / 2);
+  return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width / PX_PER_MM, height: canvas.height / PX_PER_MM };
+}
+
 export interface ChequeOffset {
   x: number;
   y: number;
@@ -55,13 +85,13 @@ export function saveChequeOffset(offset: ChequeOffset) {
   }
 }
 
-export function buildChequePdf(details: ChequeDetails, offset: ChequeOffset = { x: 0, y: 0 }): jsPDF {
+export function buildChequePdf(
+  details: ChequeDetails,
+  offset: ChequeOffset = { x: 0, y: 0 },
+  drawText: (text: string) => TextPicture = drawWithBrowser
+): jsPDF {
   const payee = details.payee.trim();
   if (!payee) throw new Error('Enter the name to pay.');
-  // The built-in PDF fonts only draw Latin letters; anything else would print as garbage.
-  if (/[^\x20-\x7E -ÿ]/.test(payee)) {
-    throw new Error('Write the name in English letters. Other scripts cannot be printed on the cheque.');
-  }
   if (!(details.amount > 0)) throw new Error('Enter an amount greater than zero.');
   const digits = chequeDateDigits(details.date);
 
@@ -82,7 +112,15 @@ export function buildChequePdf(details: ChequeDetails, offset: ChequeOffset = { 
   }
 
   doc.setFontSize(12);
-  doc.text(payee, x(24), y(31), { maxWidth: 140 });
+  if (needsPictureText(payee)) {
+    const picture = drawText(payee);
+    const scale = Math.min(1, 140 / picture.width);
+    const height = picture.height * scale;
+    // Centred on the same line as an English name.
+    doc.addImage(picture.dataUrl, 'PNG', x(24), y(29.5) - height / 2, picture.width * scale, height);
+  } else {
+    doc.text(payee, x(24), y(31), { maxWidth: 140 });
+  }
 
   const words = chequeWords(details.amount, details.currency);
   let size = 11;

@@ -1,6 +1,7 @@
 import React from 'react';
+import { useBook } from '../context/BookContext';
 
-/** Keep these texts true to what the app does: update them when a feature changes. */
+/** Keep these texts true to what the app does, in both languages: update them when a feature changes. */
 const HELP: [string, string][] = [
   [
     'Make a sale or purchase',
@@ -39,7 +40,7 @@ const PRIVACY: [string, string][] = [
   ],
   [
     'Where it is stored',
-    'In Google Firebase, which handles sign-in and the database. A copy is also kept in this browser so the app works without internet, so avoid using it on a device you do not trust.',
+    'In Google Firebase, which handles sign-in and the database. A copy is also kept in this browser so the app works without internet, so avoid using it on a device you do not trust. The business logo, signature and stamp are kept only in this browser: add them again on another device.',
   ],
   [
     'Who can see a business',
@@ -63,6 +64,51 @@ const PRIVACY: [string, string][] = [
   ],
 ];
 
+// Names of screens and buttons that are shown in English stay in English.
+const HELP_UR: [string, string][] = [
+  ['سیل یا خریداری درج کرنا', 'ڈیش بورڈ پر + کا بٹن دبائیں اور چنیں کہ کیا درج کرنا ہے۔ محفوظ شدہ اندراجات لین دین میں نظر آتے ہیں۔'],
+  [
+    'غلط اندراج ٹھیک کرنا',
+    'لین دین میں اسے کھول کر “Cancel & Reverse” دبائیں۔ کھاتوں اور اسٹاک پر اس کا اثر واپس ہو جاتا ہے۔ پھر درست اندراج دوبارہ کریں۔',
+  ],
+  [
+    'مینوفیکچرنگ',
+    'ڈیش بورڈ کا + بٹن، پھر Manufacturing Journal۔ استعمال شدہ مال اور تیار ہونے والی چیز درج کریں۔ تیار چیز کا ریٹ خالی چھوڑیں تو لاگت لگے گی، یا اپنا ریٹ لکھیں۔ “Recipe” پچھلی بار والا مال خود بھر دیتا ہے۔ رپورٹس میں Production Report ہے۔',
+  ],
+  [
+    'چیک پرنٹ کرنا',
+    'ادائیگی میں بینک اکاؤنٹ چنیں اور چیک نمبر لکھیں۔ پھر اکاؤنٹس میں Cheque Register کھول کر چیک کے سامنے Print دبائیں۔ اصل چیک سے پہلے سادہ کاغذ پر آزمائیں۔ چیک باؤنس ہو تو وہیں Bounce دبائیں: رسید یا ادائیگی واپس ہو جاتی ہے اور رقم دوبارہ واجب الادا ہو جاتی ہے۔',
+  ],
+  ['بیک اپ', 'مزید میں Backup کا خانہ ہے۔ “Download backup” اس کاروبار کی مکمل نقل آپ کے آلے پر محفوظ کرتا ہے۔ اسے سنبھال کر رکھیں۔'],
+  ['سال بند کرنا', 'مزید، Business Settings، “Close Year & Lock Period”۔ بندش کی تاریخ تک کے اندراجات مقفل ہو جاتے ہیں۔'],
+  [
+    'نئے سرے سے شروع کرنا',
+    'مالک مزید میں “Reset all entries” استعمال کر سکتا ہے۔ یہ پہلے بیک اپ ڈاؤن لوڈ کرتا ہے، پھر کاروبار کے لین دین مستقل طور پر حذف کر دیتا ہے۔',
+  ],
+];
+
+const PRIVACY_UR: [string, string][] = [
+  [
+    'کیا محفوظ ہوتا ہے',
+    'آپ کی سائن ان معلومات (جیسے ای میل یا فون نمبر) اور وہ کاروباری ریکارڈ جو آپ درج کرتے ہیں: کاروبار کی تفصیل، کھاتے، گاہک، سپلائر، اشیاء، واؤچر اور ان کی تاریخ۔',
+  ],
+  [
+    'کہاں محفوظ ہوتا ہے',
+    'Google Firebase میں، جو سائن ان اور ڈیٹا بیس سنبھالتا ہے۔ ایک نقل اس براؤزر میں بھی رہتی ہے تاکہ ایپ انٹرنیٹ کے بغیر چلے، اس لیے ناقابلِ بھروسا آلے پر استعمال نہ کریں۔ کاروبار کا لوگو، دستخط اور مہر صرف اس براؤزر میں رہتے ہیں: دوسرے آلے پر دوبارہ لگائیں۔',
+  ],
+  [
+    'کاروبار کون دیکھ سکتا ہے',
+    'مالک اور مدعو کیے گئے ٹیم ممبر، اپنے کردار کی اجازت کے مطابق۔ اس ویب سائٹ کے Firebase پروجیکٹ کا منتظم بھی محفوظ ڈیٹا تک رسائی رکھ سکتا ہے۔',
+  ],
+  ['فون کے رابطے', 'ایپ صرف وہی رابطے پڑھتی ہے جو آپ خود چنیں، اور صرف تب جب آپ شامل کرنا چاہیں۔'],
+  ['شیئر کرنا', 'جب آپ WhatsApp یا کسی اور ایپ سے کچھ بھیجتے ہیں تو وہ ایپ اسے وصول کرتی ہے اور اس کی اپنی رازداری کی شرائط لاگو ہوتی ہیں۔'],
+  ['Dropbox', 'صرف تب استعمال ہوتا ہے جب آپ اسے جوڑیں۔ بیک اپ آپ کے Dropbox میں ایپ کے اپنے فولڈر میں جاتے ہیں۔ آپ کبھی بھی رابطہ ختم کر سکتے ہیں۔'],
+  [
+    'ڈیٹا حذف کرنا',
+    '“Reset all entries” لین دین حذف کرتا ہے، مگر کھاتے، گاہک، سپلائر، اشیاء اور سیٹنگز باقی رہتی ہیں۔ ایپ میں سائن ان اکاؤنٹ حذف کرنے کا بٹن موجود نہیں۔',
+  ],
+];
+
 const Section: React.FC<{ title: string; rows: [string, string][] }> = ({ title, rows }) => (
   <div className="bg-white border border-slate-200 rounded-md p-4">
     <h3 className="text-sm font-bold text-slate-900 mb-1">{title}</h3>
@@ -77,9 +123,13 @@ const Section: React.FC<{ title: string; rows: [string, string][] }> = ({ title,
   </div>
 );
 
-export const HelpPanel: React.FC = () => (
-  <div className="space-y-3">
-    <Section title="Help" rows={HELP} />
-    <Section title="Privacy" rows={PRIVACY} />
-  </div>
-);
+export const HelpPanel: React.FC = () => {
+  const { business } = useBook();
+  const ur = business?.language === 'ur';
+  return (
+    <div className="space-y-3">
+      <Section title={ur ? 'مدد' : 'Help'} rows={ur ? HELP_UR : HELP} />
+      <Section title={ur ? 'رازداری' : 'Privacy'} rows={ur ? PRIVACY_UR : PRIVACY} />
+    </div>
+  );
+};

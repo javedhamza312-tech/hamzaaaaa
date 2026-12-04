@@ -408,7 +408,7 @@ export const MoreTab: React.FC = () => {
             section === 'help' ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          <HelpCircle className="w-3.5 h-3.5" /> Help &amp; Privacy
+          <HelpCircle className="w-3.5 h-3.5" /> {business?.language === 'ur' ? 'مدد اور رازداری' : 'Help & Privacy'}
         </button>
       </div>
 
