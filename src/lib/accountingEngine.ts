@@ -22,6 +22,7 @@ import {
   isEligibleSalesAccount,
   requireSystemAccount,
 } from './chartOfAccounts';
+import { noteUnitCost } from './costing';
 
 /**
  * Perpetual-inventory Cost of Goods Sold lines for stock products on a sales-side voucher.
@@ -829,11 +830,11 @@ export interface ProductInventoryValuation {
   selectedValue: number;
 }
 
-/** Opening stock keeps its original cost when later manufacturing changes the item's average cost. */
+/** Opening stock keeps its original cost when later purchases or manufacturing change the average. */
 function openingRate(product: Product, movements: StockMovement[]): number {
   const own = movements.filter((m) => m.productId === product.id);
-  const manufactured = own.some((m) => (m.notes || '').startsWith('Manufactured '));
-  const opening = manufactured ? own.find((m) => m.voucherNumber === 'OPENING') : undefined;
+  const revalued = own.some((m) => (m.notes || '').startsWith('Manufactured ') || noteUnitCost(m.notes) !== null);
+  const opening = revalued ? own.find((m) => m.voucherNumber === 'OPENING') : undefined;
   return Number(opening ? opening.rate : product.purchaseRate) || 0;
 }
 

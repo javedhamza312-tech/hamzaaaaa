@@ -4,7 +4,7 @@ import { useBook } from '../context/BookContext';
 import { defaultWarehouseName, formatNumber } from '../lib/accountingEngine';
 import { confirmDelete } from '../lib/confirmDelete';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { computeManufacturing, nextManufacturingNumber } from '../lib/manufacturing';
+import { computeManufacturing, findRecipe, isManufacturing, nextManufacturingNumber } from '../lib/manufacturing';
 import { postManufacturingJournal } from '../services/firestoreService';
 import { generateSafeId, round2, todayISO, type Voucher } from '../types/accounting';
 import { NumericInput } from './NumericInput';
@@ -37,29 +37,32 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
   const home = defaultWarehouseName(warehouses);
   const locations = [...new Set([home, ...warehouses.map((w) => w.name)])];
 
-  const copied = (role: 'consumed' | 'produced'): ItemRow[] => {
-    const rows = (copyFrom?.items || [])
+  /** Rows of an earlier journal, with quantities multiplied by `factor`. */
+  const rowsFrom = (source: Voucher | null | undefined, role: 'consumed' | 'produced', factor = 1): ItemRow[] => {
+    const rows = (source?.items || [])
       .filter((i) => i.role === role)
       .map((i) => ({
         key: generateSafeId('row'),
         productId: i.productId,
         location: i.location || home,
-        quantity: String(i.quantity),
-        // Materials are taken at today's cost, not at the cost of the copied journal.
+        quantity: String(round2(i.quantity * factor)),
+        // Materials are taken at today's cost, not at the cost of the earlier journal.
         rate: role === 'consumed' ? String(products.find((p) => p.id === i.productId)?.purchaseRate ?? i.rate) : '',
       }));
     return rows.length ? rows : [blankRow()];
   };
+  const expensesFrom = (source: Voucher | null | undefined, factor = 1): ExpenseRow[] =>
+    (source?.journalLines || [])
+      .filter((l) => l.narration === 'Manufacturing expense')
+      .map((l) => ({ key: generateSafeId('row'), accountId: l.accountId, amount: String(round2(l.credit * factor)) }));
 
   const [date, setDate] = useState(todayISO());
   const [number, setNumber] = useState(() => nextManufacturingNumber(vouchers));
-  const [consumed, setConsumed] = useState<ItemRow[]>(() => copied('consumed'));
-  const [produced, setProduced] = useState<ItemRow[]>(() => copied('produced'));
-  const [expenses, setExpenses] = useState<ExpenseRow[]>(() =>
-    (copyFrom?.journalLines || [])
-      .filter((l) => l.narration === 'Manufacturing expense')
-      .map((l) => ({ key: generateSafeId('row'), accountId: l.accountId, amount: String(l.credit) }))
-  );
+  const [consumed, setConsumed] = useState<ItemRow[]>(() => rowsFrom(copyFrom, 'consumed'));
+  const [produced, setProduced] = useState<ItemRow[]>(() => rowsFrom(copyFrom, 'produced'));
+  const [expenses, setExpenses] = useState<ExpenseRow[]>(() => expensesFrom(copyFrom));
+  const [recipeItem, setRecipeItem] = useState('');
+  const [recipeQty, setRecipeQty] = useState('');
   const [narration, setNarration] = useState(copyFrom?.narration || '');
   const [multiplier, setMultiplier] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,6 +77,26 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       ),
     [accounts]
   );
+
+  // Items made before: their last journal can be reused for any quantity.
+  const recipeProducts = useMemo(() => {
+    const made = new Set(
+      vouchers
+        .filter((v) => isManufacturing(v) && v.status !== 'cancelled')
+        .flatMap((v) => (v.items || []).filter((i) => i.role === 'produced').map((i) => i.productId))
+    );
+    return products.filter((p) => made.has(p.id));
+  }, [vouchers, products]);
+  const recipe = recipeItem ? findRecipe(vouchers, recipeItem, Number(recipeQty) || undefined) : null;
+
+  const useRecipe = async () => {
+    if (!recipe) return;
+    const started = consumed.some((r) => r.productId) || produced.some((r) => r.productId);
+    if (started && !(await confirmDelete('Replace the items already entered with this recipe?'))) return;
+    change(setConsumed, rowsFrom(recipe.journal, 'consumed', recipe.factor));
+    change(setProduced, rowsFrom(recipe.journal, 'produced', recipe.factor));
+    change(setExpenses, expensesFrom(recipe.journal, recipe.factor));
+  };
 
   const filled = (rows: ItemRow[]) => rows.filter((r) => r.productId || r.quantity);
   const input = () => ({
@@ -354,6 +377,47 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
             <p className="px-4 pt-3 text-xs text-amber-700">
               Add your raw materials and finished goods in Inventory first.
             </p>
+          )}
+
+          {!copyFrom && recipeProducts.length > 0 && (
+            <div className="bg-white mt-3 px-3 py-3 space-y-2">
+              <div className="text-sm font-semibold text-[#087C46]">Recipe: fill materials from last time</div>
+              <div className="flex gap-1.5">
+                <select
+                  aria-label="Recipe item"
+                  value={recipeItem}
+                  onChange={(e) => setRecipeItem(e.target.value)}
+                  className={field}
+                >
+                  <option value="">What are you making?</option>
+                  {recipeProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <NumericInput
+                  aria-label="Recipe quantity"
+                  placeholder={recipe ? String(recipe.madeThen) : 'Qty'}
+                  value={recipeQty}
+                  onValueChange={(raw) => setRecipeQty(raw)}
+                  className={`${field} text-right !w-24 shrink-0`}
+                />
+                <button
+                  type="button"
+                  disabled={!recipe}
+                  onClick={() => void useRecipe()}
+                  className="shrink-0 min-h-[40px] px-4 rounded-md bg-[#087C46] text-white text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  Fill
+                </button>
+              </div>
+              {recipe && (
+                <p className="text-[11px] text-slate-500">
+                  From #{recipe.journal.voucherNumber}, which made {recipe.madeThen}.
+                </p>
+              )}
+            </div>
           )}
 
           {heading('Consumed Items')}
