@@ -591,7 +591,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
       // A cheque number turns a bank receipt or payment into a cheque for the Cheque Register.
       const cheque =
-        (type === 'receipt' || type === 'payment') && paymentAccount?.category === 'Bank Accounts'
+        paymentAccount?.category === 'Bank Accounts' &&
+        (type === 'receipt' || type === 'payment' || (isInvoiceForm && paymentMethod === 'Cheque'))
           ? chequeNumber.trim()
           : '';
 
@@ -1112,6 +1113,17 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           ))}
                         </select>
                       </div>
+                      {paymentMethod === 'Cheque' && (
+                        <label className="col-span-3 block text-xs font-semibold text-slate-700">
+                          Cheque No.
+                          <input
+                            value={chequeNumber}
+                            maxLength={60}
+                            onChange={(e) => setChequeNumber(e.target.value)}
+                            className="mt-1 block w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono-num bg-white"
+                          />
+                        </label>
+                      )}
                       {invoiceTotals.overpaidBy > 0 && (
                         <p className="col-span-3 text-[11px] text-red-600">
                           Paid amount exceeds the total by {formatCurrency(invoiceTotals.overpaidBy, currency)}. Overpayments

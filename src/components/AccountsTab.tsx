@@ -38,6 +38,7 @@ import {
   reconcileJournalEntries,
   setAccountActive,
   updateAccount,
+  cancelVoucherWithReversal,
   updateChequeStatus,
 } from '../services/firestoreService';
 import {
@@ -51,6 +52,7 @@ import {
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { PartyActivity } from './PartyActivity';
+import { isReversibleCheque } from '../lib/cheques';
 import { ChequePrintModal } from './ChequePrintModal';
 import { voucherLabel } from '../lib/manufacturing';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
@@ -211,6 +213,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         entryIds: string[];
         /** Money leaves the bank: a cheque we write and can print. */
         outgoing: boolean;
+        cancelled: boolean;
+        /** A receipt or payment still in the books: a bounce has to reverse it. */
+        reversible: boolean;
       }
     >();
 
@@ -246,6 +251,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           amount: amt || Number(v?.grandTotal || 0),
           entryIds: [je.id],
           outgoing: paysOut,
+          cancelled: v?.status === 'cancelled',
+          reversible: isReversibleCheque(v),
         });
       }
     }
@@ -266,6 +273,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         amount: v.paidAmount || v.grandTotal || 0,
         entryIds: [],
         outgoing: v.status !== 'cancelled' && (v.voucherType === 'payment' || v.voucherType === 'purchase'),
+        cancelled: v.status === 'cancelled',
+        reversible: isReversibleCheque(v),
       });
     }
 
@@ -468,9 +477,26 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       return;
     }
     setBannerNotice(null);
+    const voucher = vouchers.find((v) => v.id === voucherId);
+    const reverse = nextStatus === 'bounced' && isReversibleCheque(voucher);
+    if (
+      reverse &&
+      !(await confirmDelete(
+        `Cheque bounced? #${voucher!.voucherNumber} will be cancelled and reversed, so the amount is due again.`
+      ))
+    ) {
+      return;
+    }
     try {
+      if (reverse) await cancelVoucherWithReversal(activeBusinessId, voucher!, 'Cheque bounced');
       await updateChequeStatus(activeBusinessId, nextStatus, entryIds, voucherId);
-      setBannerNotice(`Cheque status updated to ${nextStatus.toUpperCase()}.`);
+      setBannerNotice(
+        reverse
+          ? `Cheque bounced: #${voucher!.voucherNumber} is reversed.`
+          : nextStatus === 'bounced' && voucher && voucher.status !== 'cancelled'
+            ? `Marked as bounced. The accounts of #${voucher.voucherNumber} did not change: correct it in Transactions.`
+            : `Cheque status updated to ${nextStatus.toUpperCase()}.`
+      );
     } catch (err) {
       setBannerNotice(getFriendlyErrorMessage(err, 'Failed to update cheque status.'));
     }
@@ -1396,12 +1422,12 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                             className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                               row.chequeStatus === 'cleared'
                                 ? 'bg-emerald-100 text-[#087C46]'
-                                : row.chequeStatus === 'bounced'
+                                : row.chequeStatus === 'bounced' || row.cancelled
                                   ? 'bg-red-100 text-red-700'
                                   : 'bg-amber-100 text-amber-800'
                             }`}
                           >
-                            {row.chequeStatus}
+                            {row.cancelled && row.chequeStatus !== 'bounced' ? 'cancelled' : row.chequeStatus}
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
@@ -1414,7 +1440,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                               Print
                             </button>
                           )}
-                          {row.chequeStatus !== 'cleared' && (
+                          {!row.cancelled && row.chequeStatus !== 'cleared' && (
                             <button
                               type="button"
                               onClick={() =>
@@ -1425,7 +1451,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                               Clear
                             </button>
                           )}
-                          {row.chequeStatus !== 'bounced' && (
+                          {!row.cancelled && (row.chequeStatus !== 'bounced' || row.reversible) && (
                             <button
                               type="button"
                               onClick={() =>
@@ -1436,7 +1462,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                               Bounce
                             </button>
                           )}
-                          {row.chequeStatus !== 'pending' && (
+                          {!row.cancelled && row.chequeStatus !== 'pending' && (
                             <button
                               type="button"
                               onClick={() =>
