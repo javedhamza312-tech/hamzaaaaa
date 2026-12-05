@@ -111,6 +111,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const [subTab, setSubTab] = useState<SubTab>('invoices');
   // Phones keep the long list of "create" buttons behind the "+" of the header.
   const [createOpen, setCreateOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Drawing thousands of rows at once freezes phones; search and exports still cover everything.
   const [rowLimit, setRowLimit] = useState(100);
 
@@ -121,6 +122,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
   const [search, setSearch] = useState('');
+  const activeFilters = [typeFilter !== 'all', customerFilter !== 'all', dateFrom, dateTo].filter(Boolean).length;
 
   // Commercial Docs Filters
   const [commTypeFilter, setCommTypeFilter] = useState<string>('all');
@@ -762,6 +764,15 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
               />
             </div>
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="lg:hidden min-h-[40px] px-3.5 rounded-full border border-slate-300 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
+            </button>
+            <div className={`${filtersOpen ? 'flex' : 'hidden'} lg:contents w-full flex-wrap items-center gap-2`}>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
@@ -822,6 +833,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             >
               CSV
             </button>
+            </div>
           </div>
 
           {/* Professional Invoice & Voucher Table */}

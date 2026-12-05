@@ -1,4 +1,3 @@
-import { AccountLink } from './AccountLink';
 import { BalanceSheetView } from './BalanceSheetView';
 import { buildBalanceSheet } from '../lib/balanceSheet';
 import React, { useMemo, useState } from 'react';
@@ -25,6 +24,8 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { TabHeader } from './TabHeader';
+import { ReportTable, SummaryCards, StatementView, type ReportLayout } from './ReportViews';
+import { buildCashFlow, buildProfitAndLoss, buildTradingAccount, statementRows, type Statement } from '../lib/statements';
 import { summarizeProduction, voucherLabel } from '../lib/manufacturing';
 import { buildSalesTaxRegister } from '../lib/salesTax';
 import {
@@ -283,6 +284,9 @@ export const ReportsTab: React.FC = () => {
     columns: string[];
     rows: (string | number)[][];
     summary?: Array<[string, string]>;
+    layout?: ReportLayout;
+    /** Shown instead of the table. */
+    statement?: Statement;
   } | null => {
     if (!activeReport) return null;
 
@@ -305,37 +309,48 @@ export const ReportsTab: React.FC = () => {
         summary: [
           ['Total Debit', formatCurrency(fin.trialTotalDebit, currency)],
           ['Total Credit', formatCurrency(fin.trialTotalCredit, currency)],
+          ['Difference', formatCurrency(round2(fin.trialTotalDebit - fin.trialTotalCredit), currency)],
         ],
+        layout: {
+          name: 0,
+          group: 1,
+          numeric: [2, 3],
+          footer: ['', '', formatNumber(fin.trialTotalDebit), formatNumber(fin.trialTotalCredit)],
+        },
       };
     }
 
     if (activeReport === 'trading_account') {
+      const statement = buildTradingAccount(fin);
       return {
         title: 'Trading Account',
-        columns: ['Particulars', 'Amount'],
-        rows: [
-          ['Opening Stock', formatCurrency(fin.openingStockValue, currency)],
-          ['Net Purchases', formatCurrency(fin.netPurchases, currency)],
+        columns: ['Section', 'Particulars', 'Amount'],
+        rows: statementRows(statement, formatNumber),
+        statement,
+        summary: [
           ['Net Sales', formatCurrency(fin.netSales, currency)],
-          ['Closing Stock', formatCurrency(fin.closingStockValue, currency)],
+          ['Cost of Sales', formatCurrency(round2(fin.netSales - fin.grossProfit), currency)],
+          ['Gross Profit / (Loss)', formatCurrency(fin.grossProfit, currency)],
         ],
-        summary: [['Gross Profit / (Loss)', formatCurrency(fin.grossProfit, currency)]],
       };
     }
 
     if (activeReport === 'profit_loss') {
+      const statement = buildProfitAndLoss(fin, {
+        accounts,
+        journalEntries,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      });
       return {
         title: 'Profit and Loss Statement',
-        columns: ['Particulars', 'Amount'],
-        rows: [
-          ['Net Sales Revenue', formatCurrency(fin.netSales, currency)],
-          ['Net Purchases / Direct Costs', formatCurrency(fin.netPurchases, currency)],
-          ['Gross Profit (incl. Stock Movement)', formatCurrency(fin.grossProfit, currency)],
-          ['Other Income', formatCurrency(fin.otherIncome, currency)],
-          ['Operating Expenses', formatCurrency(fin.operatingExpenses, currency)],
-        ],
+        columns: ['Section', 'Particulars', 'Amount'],
+        rows: statementRows(statement, formatNumber),
+        statement,
         summary: [
+          ['Net Sales', formatCurrency(fin.netSales, currency)],
           ['Gross Profit', formatCurrency(fin.grossProfit, currency)],
+          ['Operating Expenses', formatCurrency(fin.operatingExpenses, currency)],
           ['Net Profit / (Loss)', formatCurrency(fin.netProfit, currency)],
         ],
       };
@@ -368,10 +383,12 @@ export const ReportsTab: React.FC = () => {
     }
 
     if (activeReport === 'cash_flow') {
+      const statement = buildCashFlow(cashFlow);
       return {
         title: 'Cash Flow Statement',
-        columns: ['Activity Section', 'Cash Flow Line', 'Net Amount'],
-        rows: cashFlow.lines.map((l) => [l.section, l.label, formatCurrency(l.amount, currency)]),
+        columns: ['Section', 'Cash Flow Line', 'Amount'],
+        rows: statementRows(statement, formatNumber),
+        statement,
         summary: [
           ['Opening Cash & Bank', formatCurrency(cashFlow.openingCashAndBank, currency)],
           ['Operating Net Cash', formatCurrency(cashFlow.netOperatingCash, currency)],
@@ -390,6 +407,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: `Expense Analytics (${expenseGroupBy === 'category' ? 'By Category' : 'By Department'})`,
         columns: [expenseGroupBy === 'category' ? 'Expense Category' : 'Department', 'Entries', 'Total Spend'],
+        layout: { name: 0, amount: 2, numeric: [1, 2] },
         rows,
         summary: [
           ['Total Recorded Spend', formatCurrency(expenseStats.totalAmount, currency)],
@@ -402,6 +420,19 @@ export const ReportsTab: React.FC = () => {
       return {
         title: agingSide === 'receivable' ? 'Accounts Receivable (AR) Aging' : 'Accounts Payable (AP) Aging',
         columns: ['Party Name', '0-30 Days', '31-60 Days', '61-90 Days', '90+ Days', 'Total Due'],
+        layout: {
+          name: 0,
+          amount: 5,
+          numeric: [1, 2, 3, 4, 5],
+          footer: [
+            '',
+            formatNumber(aging.totals.bucket0to30),
+            formatNumber(aging.totals.bucket31to60),
+            formatNumber(aging.totals.bucket61to90),
+            formatNumber(aging.totals.bucket90Plus),
+            formatNumber(aging.totals.totalOutstanding),
+          ],
+        },
         rows: aging.rows.map((r) => [
           r.partyName,
           formatNumber(r.bucket0to30),
@@ -426,6 +457,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Product Profitability & Best Sellers',
         columns: ['Product', 'Qty Sold', 'Net Sales', 'Est. Cost', 'Gross Profit', 'Margin %'],
+        layout: { name: 0, amount: 4, numeric: [1, 2, 3, 4, 5] },
         rows: analytics.productStats.map((r) => [
           r.name,
           String(r.qtySold),
@@ -447,6 +479,7 @@ export const ReportsTab: React.FC = () => {
       const totDue = list.reduce((s, r) => s + r.outstanding, 0);
       return {
         title: partySide === 'customers' ? 'Top Customers & Profitability' : 'Top Suppliers & Payables',
+        layout: { name: 0, amount: 2, numeric: [1, 2, 3, 4, 5] },
         columns: [
           partySide === 'customers' ? 'Customer' : 'Supplier',
           'Invoices / Bills',
@@ -474,6 +507,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Inventory Valuation (Weighted Avg vs FIFO)',
         columns: ['Product', 'Default Method', 'Qty On Hand', 'Weighted Avg Value', 'FIFO Value', 'Selected Value'],
+        layout: { name: 0, amount: 5, numeric: [2, 3, 4, 5] },
         rows: invValuation.items.map((item) => [
           item.productName,
           item.method === 'fifo' ? 'FIFO' : 'Weighted Avg',
@@ -503,6 +537,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Production Report',
         columns: ['', 'Item', 'Quantity', 'Cost / Unit', 'Value'],
+        layout: { name: 1, amount: 4, group: 0, numeric: [2, 3, 4] },
         rows: [...section('Made', made.produced), ...section('Used', made.consumed)],
         summary: [
           ['Manufacturing Journals', String(made.journals)],
@@ -520,6 +555,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Tax Return Prep Summary (GST / VAT / Sales Tax)',
         columns: ['Tax Name', 'Rate %', 'Sales Taxable', 'Output Tax', 'Purchase Taxable', 'Input Tax', 'Net Tax'],
+        layout: { name: 0, amount: 6, numeric: [1, 2, 3, 4, 5, 6] },
         rows: fin.taxSummary.map((r) => [
           r.taxName,
           `${r.rate}%`,
@@ -542,6 +578,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Day Book',
         columns: ['Date', 'Voucher #', 'Type', 'Party / Account', 'Amount', 'Narration'],
+        layout: { name: 3, amount: 4, numeric: [4] },
         rows: list.map((v) => [
           showDate(v.date),
           v.voucherNumber,
@@ -565,6 +602,11 @@ export const ReportsTab: React.FC = () => {
       return {
         title: activeReport === 'cash_book' ? 'Cash Book' : 'Bank Book',
         columns: ['Date', 'Account', 'Voucher #', 'Narration', 'Receipt (Dr)', 'Payment (Cr)'],
+        layout: {
+          name: 3,
+          numeric: [4, 5],
+          footer: ['', '', '', '', formatNumber(totDr), formatNumber(totCr)],
+        },
         rows: entries.map((e) => [
           showDate(e.date),
           e.accountName,
@@ -588,6 +630,19 @@ export const ReportsTab: React.FC = () => {
       return {
         title: `Account Ledger — ${acc.name}`,
         columns: ['Date', 'Voucher #', 'Narration', 'Debit', 'Credit', 'Balance'],
+        layout: {
+          name: 2,
+          amount: 5,
+          numeric: [3, 4, 5],
+          footer: [
+            '',
+            '',
+            '',
+            formatNumber(ledger.rows.reduce((sum, r) => sum + r.debit, 0)),
+            formatNumber(ledger.rows.reduce((sum, r) => sum + r.credit, 0)),
+            '',
+          ],
+        },
         rows: ledger.rows.map((r) => [
           showDate(r.date),
           r.voucherNumber,
@@ -618,6 +673,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Sales Tax Register',
         columns: ['Date', 'Voucher #', 'Output / Input', 'Party', 'NTN', 'Value excl. Tax', 'Sales Tax', 'Total'],
+        layout: { name: 3, amount: 7, numeric: [5, 6, 7] },
         rows: register.rows.map((r) => [
           showDate(r.date),
           r.voucherNumber,
@@ -663,6 +719,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: isSales ? 'Sales Register' : 'Purchase Register',
         columns: ['Date', 'Voucher #', 'Party', 'Tax', 'Total', 'Paid', 'Due'],
+        layout: { name: 2, amount: 4, numeric: [3, 4, 5, 6] },
         rows: list.map((v) => [
           showDate(v.date),
           v.voucherNumber,
@@ -717,7 +774,7 @@ export const ReportsTab: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] text-slate-500">{subtitle}</p>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-2 [&>button]:justify-center [&>button]:min-h-[40px]">
             <button
               onClick={() =>
                 exportReportPDF({
@@ -798,7 +855,7 @@ export const ReportsTab: React.FC = () => {
 
         {/* Date, Sub-mode & Period Comparison Filters */}
         {!isBalanceSheet && <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="w-full flex flex-wrap gap-1.5">
+          <div className="w-full flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
             {(
               [
                 ['today', 'Today'],
@@ -821,7 +878,7 @@ export const ReportsTab: React.FC = () => {
                     setDateFrom(range.from);
                     setDateTo(range.to);
                   }}
-                  className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer min-h-[30px] ${
+                  className={`px-3 py-1 rounded-full border font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
                     active
                       ? 'bg-[#087C46] text-white border-[#087C46]'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
@@ -832,20 +889,26 @@ export const ReportsTab: React.FC = () => {
               );
             })}
           </div>
-          <span className="font-semibold text-slate-600">From:</span>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="border border-slate-300 rounded px-2 py-1"
-          />
-          <span className="font-semibold text-slate-600">To:</span>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="border border-slate-300 rounded px-2 py-1"
-          />
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex gap-2">
+            <label className="flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
+              From:
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900"
+              />
+            </label>
+            <label className="flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
+              To:
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900"
+              />
+            </label>
+          </div>
           {activeReport === 'account_ledger' && (
             <select
               value={selectedAccountId || accounts[0]?.id || ''}
@@ -987,55 +1050,32 @@ export const ReportsTab: React.FC = () => {
 
         {balanceSheet && <BalanceSheetView sheet={balanceSheet} currency={currency} />}
 
-        {/* Report Table */}
-        {!isBalanceSheet && <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                <tr>
-                  {reportData.columns.map((col, idx) => (
-                    <th key={idx} className="px-3 py-2 text-left font-bold whitespace-nowrap">
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {reportData.rows.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={reportData.columns.length}
-                      className="px-3 py-8 text-center text-slate-500"
-                    >
-                      {t.common.noRecords}
-                    </td>
-                  </tr>
-                ) : (
-                  reportData.rows.map((row, rIdx) => (
-                    <tr key={rIdx} className="hover:bg-slate-50">
-                      {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="px-3 py-2 font-mono-num whitespace-nowrap">
-                          {typeof cell === 'string' ? <AccountLink name={cell} /> : cell}
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+        {!isBalanceSheet && reportData.summary && reportData.summary.length > 0 && (
+          <SummaryCards items={reportData.summary} />
+        )}
 
-          {reportData.summary && reportData.summary.length > 0 && (
-            <div className="bg-emerald-50/50 border-t border-slate-200 px-4 py-3 flex flex-wrap justify-end gap-6">
-              {reportData.summary.map(([k, v], i) => (
-                <div key={i} className="text-xs">
-                  <span className="text-slate-600 mr-2">{k}:</span>
-                  <span className="font-bold font-mono-num text-slate-900">{v}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>}
+        {activeReport === 'trial_balance' && Math.abs(fin.trialTotalDebit - fin.trialTotalCredit) < 0.01 && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-sm font-semibold text-[#087C46]">
+            Balanced: Total Debit = Total Credit
+          </div>
+        )}
+        {activeReport === 'trial_balance' && Math.abs(fin.trialTotalDebit - fin.trialTotalCredit) >= 0.01 && (
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-md px-3 py-2 text-sm text-red-700">
+            Not balanced: check for an entry whose debit and credit do not match.
+          </div>
+        )}
+
+        {reportData.statement && <StatementView key={activeReport} statement={reportData.statement} currency={currency} />}
+
+        {!isBalanceSheet && !reportData.statement && (
+          <ReportTable
+            key={activeReport}
+            columns={reportData.columns}
+            rows={reportData.rows}
+            layout={reportData.layout || { name: 0 }}
+            empty={t.common.noRecords}
+          />
+        )}
       </div>
     );
   }
@@ -1047,15 +1087,19 @@ export const ReportsTab: React.FC = () => {
         {REPORT_GROUPS.map((group) => (
           <section key={group.title} className="p-2 sm:p-3">
             <h3 className="text-base text-slate-900 mb-2">{group.title}</h3>
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {REPORT_MENU.filter((rm) => group.keys.includes(rm.key)).map((rm) => (
                 <button
                   key={rm.key}
                   onClick={() => setActiveReport(rm.key)}
-                  className="bg-white rounded-sm shadow-sm border border-slate-200 border-l-[5px] border-l-[#8BC34A] px-2.5 py-2 text-left cursor-pointer hover:shadow min-w-0"
+                  className="bg-white rounded-lg shadow-sm border border-slate-200 px-3 py-2.5 min-h-[60px] flex items-center gap-3 text-start cursor-pointer hover:shadow-md hover:border-[#087C46] active:scale-[0.99] transition min-w-0"
                 >
-                  <span dir="auto" className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
-                  <span dir="auto" className="block text-[12px] leading-snug text-slate-700 mt-0.5">{rm.desc}</span>
+                  <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${rm.color}`}>{rm.icon}</span>
+                  <span className="flex-1 min-w-0">
+                    <span dir="auto" className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
+                    <span dir="auto" className="block text-[12px] leading-snug text-slate-600 mt-0.5">{rm.desc}</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
                 </button>
               ))}
             </div>
