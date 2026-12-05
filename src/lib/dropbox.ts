@@ -4,7 +4,7 @@
  */
 
 // Public identifier of the Dropbox app (not a secret). Set here or with VITE_DROPBOX_APP_KEY.
-const BUILT_IN_APP_KEY = '';
+const BUILT_IN_APP_KEY = 'xd4p4aoz9jokth1';
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 export const DROPBOX_APP_KEY = (env?.VITE_DROPBOX_APP_KEY || BUILT_IN_APP_KEY).trim();
 
