@@ -1,6 +1,6 @@
 import { AccountLink } from './AccountLink';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowRightCircle,
@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { TabHeader } from './TabHeader';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { ManufacturingJournal } from './ManufacturingJournal';
@@ -106,6 +107,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   } = useBook();
 
   const [subTab, setSubTab] = useState<SubTab>('invoices');
+  // Phones keep the long list of "create" buttons behind the "+" of the header.
+  const [createOpen, setCreateOpen] = useState(false);
   // Drawing thousands of rows at once freezes phones; search and exports still cover everything.
   const [rowLimit, setRowLimit] = useState(100);
 
@@ -200,8 +203,9 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     };
   }, [vouchers, today]);
 
+  const deferredSearch = useDeferredValue(search);
   const filteredVouchers = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return vouchers.filter((v) => {
       if (typeFilter === 'manufacturing' ? !isManufacturing(v) : typeFilter !== 'all' && v.voucherType !== typeFilter) {
         return false;
@@ -233,7 +237,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       }
       return true;
     });
-  }, [vouchers, typeFilter, statusFilter, customerFilter, dateFrom, dateTo, search, today]);
+  }, [vouchers, typeFilter, statusFilter, customerFilter, dateFrom, dateTo, deferredSearch, today]);
 
   const filteredCommercialDocs = useMemo(() => {
     const q = commSearch.trim().toLowerCase();
@@ -536,40 +540,18 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   return (
     <div className="space-y-4">
-      {/* Sub-navigation Tabs */}
-      <div className="bg-white border border-slate-200 rounded-md p-1.5 flex flex-wrap gap-1">
-        {(
-          [
-            { id: 'invoices', label: 'Invoices & Vouchers', icon: Receipt, count: vouchers.length },
-            { id: 'commercial', label: 'Orders / Quotes / Challans', icon: ArrowRightCircle, count: allCommercialDocs.length },
-            { id: 'recurring', label: 'Recurring Invoices', icon: RefreshCw },
-            { id: 'templates', label: 'Invoice Templates', icon: LayoutTemplate },
-          ] as const
-        ).map(({ id, label, icon: Icon, ...rest }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSubTab(id)}
-            className={`px-3 py-2 rounded text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-              subTab === id
-                ? 'bg-[#087C46] text-white'
-                : 'text-slate-700 hover:bg-[#F5F8F6]'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            <span>{label}</span>
-            {'count' in rest && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono-num ${
-                  subTab === id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {rest.count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <TabHeader
+        title={t.tabs.transactions}
+        action={{ label: 'New', onClick: () => setCreateOpen((open) => !open) }}
+        tabs={[
+          ['invoices', `Vouchers (${vouchers.length})`],
+          ['commercial', `Orders / Quotes (${allCommercialDocs.length})`],
+          ['recurring', 'Recurring'],
+          ['templates', 'Templates'],
+        ]}
+        selected={subTab}
+        onSelect={(key) => setSubTab(key as SubTab)}
+      />
 
       {feedback && (
         <div
@@ -587,7 +569,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       )}
 
       {/* Quick Create Bar (All 10 Voucher/Note Types + 4 Commercial Types) */}
-      <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2">
+      <div className={`${createOpen ? 'block' : 'hidden'} lg:block bg-white border border-slate-200 rounded-md p-3 space-y-2`}>
         <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
           Create Invoice / Document
         </div>

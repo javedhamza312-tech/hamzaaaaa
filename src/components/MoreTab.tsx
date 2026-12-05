@@ -31,6 +31,7 @@ import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { ResetEntriesPanel } from './ResetEntriesPanel';
 import { useBook } from '../context/BookContext';
+import { TabHeader } from './TabHeader';
 import { formatCurrency } from '../lib/accountingEngine';
 import {
   compressImageFileToDataUrl,
@@ -472,21 +473,11 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
   return (
     <div className="space-y-3 max-w-3xl mx-auto">
-      {section === 'menu' ? (
-        <MoreList rows={menuRows} />
-      ) : (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSection(SECTION_PARENT[section])}
-            className="min-h-[40px] pe-3 ps-1 flex items-center text-sm font-semibold text-[#087C46] bg-white border border-slate-200 rounded-md cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
-            {ur ? 'واپس' : 'Back'}
-          </button>
-          <h2 className="text-base font-bold text-slate-900">{sectionTitle[section]}</h2>
-        </div>
-      )}
+      <TabHeader
+        title={sectionTitle[section]}
+        onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
+      />
+      {section === 'menu' && <MoreList rows={menuRows} />}
 
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}

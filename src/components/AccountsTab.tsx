@@ -1,6 +1,6 @@
 import { templateText } from '../lib/messageTemplates';
 import { AccountLink } from './AccountLink';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowDownLeft,
@@ -45,6 +45,8 @@ import {
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
+import { ENTRY_INPUT, EntryAddCard, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { isReversibleCheque } from '../lib/cheques';
 import { isUnpaid, reminderText, whatsAppUrl } from '../lib/accountActivity';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
@@ -114,6 +116,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   } | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
+  const accountFormRef = useRef<HTMLFormElement | null>(null);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
   // Only some phone browsers (mainly Chrome on Android) let a website open the contact list.
   const canPickContacts = useMemo(() => detectContactPickerCapability().mode !== 'unsupported', []);
@@ -291,8 +294,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     return Array.from(set).sort();
   }, [accountsWithBalances, selectedCategory]);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return accountsWithBalances.filter((a) => {
       if (removing.includes(a.id)) return false;
       if ((a.isActive === false) !== showDeleted) return false;
@@ -308,7 +312,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       }
       return true;
     });
-  }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted, removing]);
+  }, [accountsWithBalances, selectedCategory, groupFilter, deferredSearch, showDeleted, removing]);
 
   const unpaidByParty = useMemo(() => {
     const map = new Map<string, Voucher[]>();
@@ -604,50 +608,40 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         </div>
       )}
 
-      {/* Accounts Sub-View Switcher */}
-      <div className="bg-white border border-slate-200 rounded-md p-1.5 flex flex-wrap gap-1">
-        {(
-          [
-            { id: 'coa', label: 'Chart of Accounts', icon: BookOpen },
-            { id: 'reconcile', label: 'Bank Reconciliation', icon: CheckCircle2 },
-            { id: 'cheques', label: 'Cheque Register', icon: CreditCard },
-            { id: 'closing', label: 'Cash Closing', icon: Wallet },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setViewMode(id)}
-            className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-              viewMode === id ? 'bg-[#087C46] text-white' : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+      <TabHeader
+        title={t.tabs.accounts}
+        action={viewMode === 'coa' ? { label: 'Add Account', onClick: () => openCreateModal() } : undefined}
+        tabs={[
+          ['coa', 'Accounts'],
+          ['reconcile', 'Bank Reconciliation'],
+          ['cheques', 'Cheque Register'],
+          ['closing', 'Cash Closing'],
+        ]}
+        selected={viewMode}
+        onSelect={(key) => setViewMode(key as typeof viewMode)}
+      />
 
       {viewMode === 'coa' && (
         <>
-      {/* Top Action & Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-[#087C46]"
+              aria-label="Search accounts"
+              className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white focus:outline-none focus:border-[#087C46]"
             />
           </div>
           {availableGroups.length > 0 && (
             <select
               value={groupFilter}
               onChange={(e) => setGroupFilter(e.target.value)}
-              className="min-h-[40px] border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              aria-label="Group filter"
+              className="min-h-[40px] border border-slate-300 rounded px-2 text-xs bg-white"
             >
               <option value="All">All Groups</option>
               {availableGroups.map((g) => (
@@ -657,18 +651,11 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               ))}
             </select>
           )}
-          <button
-            onClick={() => openCreateModal()}
-            className="min-h-[40px] px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Account
-          </button>
           {selectedCategory === 'Customers' && can('manageCustomers') && (
             <button
               type="button"
               onClick={() => setContactSheetOpen(true)}
-              className="min-h-[40px] px-3.5 py-2 border border-[#087C46] text-[#087C46] text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[40px] px-3.5 border border-[#087C46] bg-white text-[#087C46] text-xs font-semibold rounded-full flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <BookUser className="w-4 h-4" />
               Phone Contacts
@@ -677,39 +664,23 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         </div>
 
         {/* 9 Account Categories Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <button
-            onClick={() => {
-              setSelectedCategory('All');
-              setGroupFilter('All');
-            }}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap cursor-pointer ${
-              selectedCategory === 'All'
-                ? 'bg-[#087C46] text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            All ({listedAccounts.length})
-          </button>
-          {ACCOUNT_CATEGORIES.map((cat) => {
-            const count = listedAccounts.filter((a) => a.category === cat).length;
-            return (
-              <button
-                key={cat}
-                onClick={() => {
-                  setSelectedCategory(cat);
-                  setGroupFilter('All');
-                }}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap cursor-pointer ${
-                  selectedCategory === cat
-                    ? 'bg-[#087C46] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {t.categories[cat]} ({count})
-              </button>
-            );
-          })}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {(['All', ...ACCOUNT_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                setSelectedCategory(cat);
+                setGroupFilter('All');
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap cursor-pointer ${
+                selectedCategory === cat ? 'bg-[#087C46] text-white' : 'bg-white border border-slate-200 text-slate-700'
+              }`}
+            >
+              {cat === 'All' ? 'All' : t.categories[cat]} (
+              {cat === 'All' ? listedAccounts.length : listedAccounts.filter((a) => a.category === cat).length})
+            </button>
+          ))}
         </div>
       </div>
 
@@ -727,6 +698,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
       {/* Account list: tapping a row opens the account screen */}
       <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <ListHeading start="Name" end="Balance" />
           {filtered.length === 0 ? (
             <div className="p-8 text-center space-y-2">
               <p className="text-sm text-slate-500">{t.common.noRecords}</p>
@@ -750,7 +722,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   .join('')
                   .toUpperCase();
                 return (
-                  <div key={acc.id} className="flex items-center">
+                  <div key={acc.id} className={`flex items-center ${LIST_ROW_LAZY}`}>
                     <button
                       onClick={() => openAccount(acc.id)}
                       className="flex-1 min-w-0 px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
@@ -768,7 +740,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <div className="min-w-0">
                           <div dir="auto" className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
                           <div className="text-[11px] text-slate-500 truncate">
-                            {isParty ? acc.phone || 'No phone saved' : t.categories[acc.category]}
+                            {isParty ? (acc.phone ? <bdi dir="ltr">{acc.phone}</bdi> : 'No phone saved') : t.categories[acc.category]}
                             {!isParty && acc.subGroup ? ` · ${acc.subGroup}` : ''}
                             {acc.groupName ? ` (${acc.groupName})` : ''}
                           </div>
@@ -1111,42 +1083,32 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         </React.Suspense>
       )}
 
-      {/* Add / Edit Account Modal */}
+      {/* Add / Edit Account */}
       {formOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                {editingAccount ? 'Edit Account' : 'Add New Account'}
-              </h3>
-              <button onClick={() => setFormOpen(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="p-4 space-y-3 text-sm max-h-[80vh] overflow-y-auto">
-              {formError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded">
-                  {formError}
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Account Name *
-                </label>
+        <EntryScreen
+          title={editingAccount ? 'Edit Account' : 'Add New Account'}
+          onClose={() => setFormOpen(false)}
+          onSave={() => accountFormRef.current?.requestSubmit()}
+          saving={saving}
+          error={formError}
+        >
+          <form ref={accountFormRef} onSubmit={handleSave}>
+            <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+            <EntrySection first>
+              <EntryRow label="Account Name *">
                 <input
                   type="text"
                   required
+                  aria-label="Account Name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                  placeholder="e.g., Al-Noor Traders / HBL Main"
+                  className={ENTRY_INPUT}
+                  placeholder="e.g., Al-Noor Traders"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Account Category *
-                </label>
+              </EntryRow>
+              <EntryRow label="Category *">
                 <select
+                  aria-label="Account Category"
                   value={category}
                   disabled={Boolean(editingAccount?.isSystem)}
                   onChange={(e) => {
@@ -1155,7 +1117,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     setSubGroup(ACCOUNT_SUBGROUPS[cat]?.[0] || '');
                     setOpeningType(isDebitNature(cat) ? 'Dr' : 'Cr');
                   }}
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm bg-white"
+                  className={ENTRY_INPUT}
                 >
                   {ACCOUNT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -1163,140 +1125,84 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Subgroup
-                  </label>
-                  <select
-                    value={subGroup}
-                    onChange={(e) => setSubGroup(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
-                  >
-                    <option value="">-- Optional --</option>
-                    {(ACCOUNT_SUBGROUPS[category] || []).map((sg) => (
-                      <option key={sg} value={sg}>
-                        {sg}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Custom Group / Segment
-                  </label>
-                  <input
-                    type="text"
-                    value={groupName}
-                    onChange={(e) => setGroupName(e.target.value)}
-                    placeholder="e.g., Wholesale / VIP"
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Opening Balance
-                  </label>
+              </EntryRow>
+              <EntryRow label="Subgroup">
+                <select aria-label="Subgroup" value={subGroup} onChange={(e) => setSubGroup(e.target.value)} className={ENTRY_INPUT}>
+                  <option value="">-- Optional --</option>
+                  {(ACCOUNT_SUBGROUPS[category] || []).map((sg) => (
+                    <option key={sg} value={sg}>
+                      {sg}
+                    </option>
+                  ))}
+                </select>
+              </EntryRow>
+              <EntryRow label="Group / Segment">
+                <input
+                  type="text"
+                  aria-label="Custom Group"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  placeholder="e.g., Wholesale / VIP"
+                  className={ENTRY_INPUT}
+                />
+              </EntryRow>
+            </EntrySection>
+
+            <EntrySection>
+              <EntryRow label="Opening Balance">
+                <div className="flex items-center gap-2">
                   <NumericInput
                     min={0}
+                    aria-label="Opening Balance"
                     value={openingBalance}
                     onValueChange={(raw) => setOpeningBalance(raw)}
                     placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+                    className={`${ENTRY_INPUT} font-mono-num`}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Dr / Cr</label>
                   <select
+                    aria-label="Dr / Cr"
                     value={openingType}
                     onChange={(e) => setOpeningType(e.target.value as 'Dr' | 'Cr')}
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm bg-white"
+                    className="shrink-0 border border-slate-300 rounded-md px-2 py-1 text-sm bg-white"
                   >
                     <option value="Dr">Dr</option>
                     <option value="Cr">Cr</option>
                   </select>
                 </div>
-              </div>
+              </EntryRow>
+            </EntrySection>
 
+            <EntrySection>
               {(category === 'Customers' || category === 'Suppliers') &&
                 (canPickContacts ? (
-                  <button
-                    type="button"
-                    onClick={() => void fillFromPhoneContact()}
-                    className="w-full min-h-[40px] border border-[#087C46] text-[#087C46] rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <BookUser className="w-4 h-4" /> Choose from phone contacts
-                  </button>
+                  <EntryAddCard label="Choose from phone contacts" onClick={() => void fillFromPhoneContact()} />
                 ) : (
                   <p className="text-[11px] text-slate-500">
                     This browser cannot open phone contacts. On Android use Chrome; otherwise type the number.
                   </p>
                 ))}
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                    placeholder="0300-0000000"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">NTN / Tax ID</label>
-                  <input
-                    type="text"
-                    value={ntn}
-                    onChange={(e) => setNtn(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Address</label>
+              <EntryRow label="Phone">
                 <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                  type="tel"
+                  aria-label="Phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className={ENTRY_INPUT}
+                  placeholder="0300-0000000"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setFormOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  {t.common.cancel}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
-                >
-                  {saving ? 'Saving...' : t.common.save}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </EntryRow>
+              <EntryRow label="Address">
+                <input type="text" aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+              <EntryRow label="NTN / Tax ID">
+                <input type="text" aria-label="NTN / Tax ID" value={ntn} onChange={(e) => setNtn(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+              <EntryRow label="Notes">
+                <textarea rows={2} aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+            </EntrySection>
+          </form>
+        </EntryScreen>
       )}
 
       {contactSheetOpen && (
