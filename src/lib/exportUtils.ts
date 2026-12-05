@@ -735,31 +735,16 @@ export function buildWhatsAppInvoiceText(
   return lines.join('\n');
 }
 
-export function buildWhatsAppShareUrl(
-  voucher: Voucher,
-  business: BusinessProfile | null,
-  phoneOverride?: string
-): string {
-  const rawPhone = (phoneOverride || voucher.customerPhone || '').replace(/[^0-9]/g, '');
-  const normalizedPhone =
-    rawPhone.startsWith('0') && rawPhone.length === 11
-      ? `92${rawPhone.slice(1)}`
-      : rawPhone;
-  const text = encodeURIComponent(buildWhatsAppInvoiceText(voucher, business));
-  return normalizedPhone
-    ? `https://wa.me/${normalizedPhone}?text=${text}`
-    : `https://wa.me/?text=${text}`;
-}
-
 export function buildEmailShareUrl(
   voucher: Voucher,
   business: BusinessProfile | null,
-  emailTo?: string
+  emailTo?: string,
+  message: string = buildWhatsAppInvoiceText(voucher, business)
 ): string {
   const subject = encodeURIComponent(
     `${resolveVoucherTitle(voucher)} #${voucher.voucherNumber} from ${business?.businessName || 'HISABPRO'}`
   );
-  const body = encodeURIComponent(buildWhatsAppInvoiceText(voucher, business).replace(/\*/g, ''));
+  const body = encodeURIComponent(message.replace(/\*/g, ''));
   return `mailto:${emailTo || ''}?subject=${subject}&body=${body}`;
 }
 

@@ -1,3 +1,9 @@
+import {
+  DEFAULT_MESSAGE_SETTINGS,
+  documentTemplateKey,
+  voucherTemplateKey,
+  type MessageSettings,
+} from '../lib/messageTemplates';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
@@ -65,6 +71,9 @@ export interface DateFilter {
   to: string;
 }
 
+/** A saved entry the user may now send to the party. */
+export type PendingMessage = { voucher: Voucher } | { document: CommercialDocument };
+
 export type AccountAction = 'edit' | 'delete' | 'restore';
 
 export interface VoucherModalPrefill {
@@ -127,6 +136,11 @@ interface BookContextValue {
   auditLogs: AuditLog[];
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
+  messageSettings: MessageSettings;
+  pendingMessage: PendingMessage | null;
+  /** After a save: asks to send the message, if the business has that switched on. */
+  offerMessage: (saved: PendingMessage) => void;
+  closeMessage: () => void;
   accountsById: Map<string, Account>;
   /** Only names that belong to exactly one account. */
   accountIdByName: Map<string, string>;
@@ -226,6 +240,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [activeAccountId, setActiveAccountId] = useState('');
+  const [messageSettings, setMessageSettings] = useState<MessageSettings>(DEFAULT_MESSAGE_SETTINGS);
+  const [pendingMessage, setPendingMessage] = useState<PendingMessage | null>(null);
   const [accountRequest, setAccountRequest] = useState<{ id: string; action: AccountAction } | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>({
     preset: 'all',
@@ -273,6 +289,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuditLogs([]);
     setActiveAccountId('');
     setAccountRequest(null);
+    setMessageSettings(DEFAULT_MESSAGE_SETTINGS);
+    setPendingMessage(null);
   };
 
   const openVoucherModal = (
@@ -282,6 +300,18 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setVoucherPrefill(prefill || null);
     setActiveVoucherModal(type);
   };
+
+  const offerMessage = (saved: PendingMessage) => {
+    if (!messageSettings.sendAfterSave) return;
+    // Only entries with a customer or supplier, of a kind that has a template, and no draft vouchers.
+    // (Estimates and orders start as "draft" by default and are still sent to the customer.)
+    const entry = 'voucher' in saved ? saved.voucher : saved.document;
+    const key =
+      'voucher' in saved ? voucherTemplateKey(saved.voucher.voucherType) : documentTemplateKey(saved.document.docType);
+    if (!key || !entry.partyAccountId || ('voucher' in saved && entry.status === 'draft')) return;
+    setPendingMessage(saved);
+  };
+  const closeMessage = () => setPendingMessage(null);
 
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const accountIdByName = useMemo(() => {
@@ -643,6 +673,14 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bindCollection<InvoiceTemplateConfig>('invoiceTemplates', setInvoiceTemplates, (a, b) =>
       Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)
     );
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'businesses', bizId, 'preferences', 'messaging'),
+        (snap) => setMessageSettings({ ...DEFAULT_MESSAGE_SETTINGS, ...(snap.data() as Partial<MessageSettings> | undefined) }),
+        // Rules not deployed yet, or no access: the built-in messages are used.
+        () => setMessageSettings(DEFAULT_MESSAGE_SETTINGS)
+      )
+    );
     bindCollection<PaymentRecord>('payments', setPayments, (a, b) =>
       b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
     );
@@ -928,6 +966,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         auditLogs,
         activeTab,
         setActiveTab,
+        messageSettings,
+        pendingMessage,
+        offerMessage,
+        closeMessage,
         accountsById,
         accountIdByName,
         activeAccountId,

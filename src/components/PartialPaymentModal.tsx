@@ -92,7 +92,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     }
   };
 
-  const { vouchers, journalEntries } = useBook();
+  const { vouchers, journalEntries, offerMessage } = useBook();
   const [applyingCredit, setApplyingCredit] = useState(false);
   const partyAccount = useMemo(
     () => accounts.find((a) => a.id === invoice.partyAccountId) || null,
@@ -161,6 +161,22 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
       setSuccessMsg(
         `Recorded ${formatCurrency(rec.amount, currency)} via ${rec.paymentMethod}.`
       );
+      offerMessage({
+        voucher: {
+          ...invoice,
+          voucherType: isSalesSide ? 'receipt' : 'payment',
+          voucherNumber: rec.voucherNumber,
+          date: rec.date,
+          dueDate: '',
+          grandTotal: rec.amount,
+          paidAmount: rec.amount,
+          remainingAmount: 0,
+          narration: notes,
+          items: [],
+          status: 'paid',
+          isDraft: false,
+        },
+      });
       const nextRem = round2(Math.max(0, invoice.remainingAmount - amt));
       setAmountInput(String(nextRem));
       setReference('');

@@ -136,7 +136,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
 
-  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can, warehouses } = useBook();
+  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can, warehouses, offerMessage } = useBook();
   const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
   const activeAccounts = useMemo(() => accounts.filter(isActiveAccount), [accounts]);
   const cashBankAccounts = useMemo(
@@ -634,6 +634,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         // One key per opened form: a double-click or retry can never post the voucher twice.
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
+
+      if (!saveAsDraft && afterAction !== 'receipt') offerMessage({ voucher: saved });
 
       if (afterAction === 'pdf') {
         exportInvoicePDF(saved, business);

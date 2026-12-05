@@ -253,7 +253,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   // Narration, Attachment, Template & Terms
   const [narration, setNarration] = useState(seedDoc?.narration || savedDraft?.narration || '');
-  const { warehouses } = useBook();
+  const { warehouses, offerMessage } = useBook();
   const [warehouseName, setWarehouseName] = useState(seedDoc?.warehouseName || '');
   const [attachmentName, setAttachmentName] = useState(savedDraft?.attachmentName || '');
   const [templateId, setTemplateId] = useState(
@@ -1212,6 +1212,8 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       });
 
       clearDraftStorage();
+      // The preview and the receipt screens have their own sharing.
+      if (!saveAsDraft && afterAction !== 'preview' && afterAction !== 'receipt') offerMessage({ voucher: saved });
       const chosenTpl = invoiceTemplates.find((t) => t.id === templateId) || null;
 
       if (afterAction === 'pdf') {

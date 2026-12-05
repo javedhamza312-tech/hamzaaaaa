@@ -41,6 +41,7 @@ const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ def
 const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
+const SendMessagePrompt = React.lazy(() => import('./components/SendMessagePrompt').then((m) => ({ default: m.SendMessagePrompt })));
 const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
 const CommercialDocModal = React.lazy(() => screenFiles.commercial().then((m) => ({ default: m.CommercialDocModal })));
 
@@ -69,6 +70,7 @@ const BookWorkspace: React.FC = () => {
     openVoucherModal,
     activeVoucherModal,
     activeAccountId,
+    pendingMessage,
     activeCommercialModal,
     t,
   } = useBook();
@@ -401,6 +403,7 @@ const BookWorkspace: React.FC = () => {
       <Suspense fallback={modalLoading}>
         {activeVoucherModal && <VoucherFormModal />}
         {activeCommercialModal && <CommercialDocModal />}
+        {pendingMessage && <SendMessagePrompt pending={pendingMessage} />}
       </Suspense>
     </div>
   );

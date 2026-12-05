@@ -110,6 +110,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
   defaultNumber,
   onClose,
 }) => {
+  const { offerMessage } = useBook();
   const currency = business?.currency || 'PKR';
   const isPurchaseOrder = docType === 'purchase_order';
   const activeTaxes = useMemo(() => taxRates.filter((t) => t.isActive), [taxRates]);
@@ -392,6 +393,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
         const tpl = invoiceTemplates.find((t) => t.id === templateId) || null;
         exportCommercialDocPDF(saved, business, tpl);
       }
+      offerMessage({ document: saved });
       onClose();
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to save document.'));
