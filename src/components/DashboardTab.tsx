@@ -443,26 +443,31 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-16">
-      {/* BALANCES: swipe sideways on phones */}
-      <section className="flex lg:grid lg:grid-cols-4 gap-2 overflow-x-auto snap-x -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+      {/* BALANCES: one full-width row each on phones and tablets, four boxes on laptops */}
+      <section className="grid grid-cols-1 lg:grid-cols-4 gap-2">
         {[
-          { category: 'Cash-in-hand', label: t.dashboard.cashInHand, value: metrics.cashTotal, icon: <Banknote className="w-6 h-6" />, tone: 'text-amber-500' },
-          { category: 'Bank Accounts', label: t.dashboard.bankAccounts, value: metrics.bankTotal, icon: <Landmark className="w-6 h-6" />, tone: 'text-violet-600' },
-          { category: 'Customers', label: t.dashboard.customers, value: metrics.customerTotal, icon: <ArrowDownLeft className="w-6 h-6" />, tone: 'text-green-600' },
-          { category: 'Suppliers', label: t.dashboard.suppliers, value: metrics.supplierTotal, icon: <ArrowUpRight className="w-6 h-6" />, tone: 'text-red-600' },
+          { category: 'Cash-in-hand', label: t.dashboard.cashInHand, value: metrics.cashTotal, icon: <Banknote className="w-6 h-6" />, tone: 'text-amber-500', tint: 'bg-amber-50', edge: 'border-s-amber-500' },
+          { category: 'Bank Accounts', label: t.dashboard.bankAccounts, value: metrics.bankTotal, icon: <Landmark className="w-6 h-6" />, tone: 'text-violet-600', tint: 'bg-violet-50', edge: 'border-s-violet-600' },
+          { category: 'Customers', label: t.dashboard.customers, value: metrics.customerTotal, icon: <ArrowDownLeft className="w-6 h-6" />, tone: 'text-green-600', tint: 'bg-green-50', edge: 'border-s-green-600' },
+          { category: 'Suppliers', label: t.dashboard.suppliers, value: metrics.supplierTotal, icon: <ArrowUpRight className="w-6 h-6" />, tone: 'text-red-600', tint: 'bg-red-50', edge: 'border-s-red-600' },
         ].map((card) => (
           <button
             key={card.category}
             onClick={() => navigateAccounts(card.category)}
-            className="snap-start shrink-0 min-w-[158px] lg:min-w-0 bg-white rounded-sm shadow-sm border border-slate-200 px-3 py-3 flex items-center gap-2.5 text-left cursor-pointer hover:shadow"
+            className={`min-w-0 min-h-[64px] lg:min-h-0 bg-white rounded-xl lg:rounded-sm shadow-sm border border-slate-200 border-s-4 lg:border-s ${card.edge} lg:border-s-slate-200 px-3 py-2.5 lg:py-3 flex items-center gap-3 lg:gap-2.5 text-start cursor-pointer hover:shadow transition active:scale-[0.98] active:bg-slate-50 lg:active:scale-100 lg:active:bg-white`}
           >
-            <span className={`shrink-0 ${card.tone}`}>{card.icon}</span>
-            <span className="min-w-0">
-              <span className="block text-sm text-slate-800 truncate">{card.label}</span>
-              <span className="block text-sm font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+            <span
+              className={`shrink-0 w-11 h-11 lg:w-auto lg:h-auto rounded-full flex items-center justify-center ${card.tint} lg:bg-transparent ${card.tone}`}
+            >
+              {card.icon}
+            </span>
+            <span className="min-w-0 flex-1 flex flex-wrap items-center justify-between gap-x-3 lg:block">
+              <span className="block text-base lg:text-sm text-slate-800 truncate">{card.label}</span>
+              <span className="block text-base lg:text-sm font-bold lg:font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                 {formatCurrency(card.value, currency)}
               </span>
             </span>
+            <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 lg:hidden rtl:rotate-180" />
           </button>
         ))}
       </section>
