@@ -444,12 +444,12 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
     <div className="fixed inset-0 z-[70] bg-black/55 flex items-end sm:items-center justify-center sm:p-4 overflow-hidden">
       <div className="bg-white w-full sm:max-w-lg max-h-[92dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Grab handle on mobile */}
-        <div className="sm:hidden pt-2 pb-1 bg-[#00A86B] flex justify-center">
+        <div className="sm:hidden pt-2 pb-1 bg-[#087C46] flex justify-center">
           <div className="w-10 h-1 rounded-full bg-white/40" />
         </div>
 
         {/* Green Book Keeper Header */}
-        <header className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+        <header className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             {step !== 'choose' && (
               <button
@@ -507,7 +507,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               <button
                 type="button"
                 onClick={resetManualForm}
-                className="w-full min-h-[72px] p-4 rounded-xl border border-slate-200 hover:border-[#00A86B] hover:bg-emerald-50/40 text-left flex items-center gap-3.5 transition cursor-pointer"
+                className="w-full min-h-[72px] p-4 rounded-xl border border-slate-200 hover:border-[#087C46] hover:bg-emerald-50/40 text-left flex items-center gap-3.5 transition cursor-pointer"
               >
                 <div className="w-11 h-11 rounded-lg bg-emerald-50 text-[#087C46] flex items-center justify-center shrink-0">
                   <UserPlus className="w-5 h-5" />
@@ -527,9 +527,9 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   setPickerNotice(null);
                   setStep('contacts');
                 }}
-                className="w-full min-h-[72px] p-4 rounded-xl border-2 border-[#00A86B]/40 bg-emerald-50/40 hover:border-[#00A86B] hover:bg-emerald-50 text-left flex items-center gap-3.5 transition cursor-pointer"
+                className="w-full min-h-[72px] p-4 rounded-xl border-2 border-[#087C46]/40 bg-emerald-50/40 hover:border-[#087C46] hover:bg-emerald-50 text-left flex items-center gap-3.5 transition cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-lg bg-[#00A86B] text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-lg bg-[#087C46] text-white flex items-center justify-center shrink-0">
                   <BookUser className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -566,7 +566,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   type="button"
                   disabled={pickingLoading}
                   onClick={handleImportFromPhoneContacts}
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#00A86B] hover:bg-[#087C46] text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#087C46] hover:bg-[#087C46] text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60 cursor-pointer"
                 >
                   <BookUser className="w-4 h-4" />
                   {pickingLoading ? 'Opening Phone Contacts...' : 'Import from Phone Contacts'}
@@ -630,7 +630,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                                 type="button"
                                 onClick={() => toggleContactSelection(contact.tempId)}
                                 aria-label={`Select ${contact.name}`}
-                                className="mt-0.5 text-[#00A86B] cursor-pointer shrink-0"
+                                className="mt-0.5 text-[#087C46] cursor-pointer shrink-0"
                               >
                                 {isChecked ? (
                                   <CheckSquare className="w-5 h-5" />
@@ -706,7 +706,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         type="button"
                         disabled={saving}
                         onClick={handleBatchImportSelected}
-                        className="px-3.5 py-2 text-xs font-bold bg-[#00A86B] hover:bg-[#087C46] text-white rounded-lg disabled:opacity-50 shrink-0 cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-bold bg-[#087C46] hover:bg-[#087C46] text-white rounded-lg disabled:opacity-50 shrink-0 cursor-pointer"
                       >
                         {saving
                           ? 'Importing...'
@@ -835,7 +835,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectExistingCustomer(customer)}
-                          className="px-3 py-1.5 text-xs font-bold bg-[#00A86B] text-white rounded-lg hover:bg-[#087C46] flex items-center gap-1 shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold bg-[#087C46] text-white rounded-lg hover:bg-[#087C46] flex items-center gap-1 shrink-0 cursor-pointer"
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           Open Existing
@@ -1082,7 +1082,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               <button
                 type="button"
                 onClick={resetManualForm}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#00A86B] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#087C46] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
               >
                 Add Manually
               </button>
@@ -1092,7 +1092,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
                   setSource('phone_contact');
                   setStep('contacts');
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#00A86B] text-white text-xs font-bold hover:bg-[#087C46] cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#087C46] text-white text-xs font-bold hover:bg-[#087C46] cursor-pointer"
               >
                 Import from Contacts
               </button>
@@ -1103,7 +1103,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
             <button
               type="button"
               onClick={resetManualForm}
-              className="min-h-[44px] px-4 py-2 rounded-lg border border-[#00A86B] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-lg border border-[#087C46] text-[#087C46] bg-white text-xs font-bold hover:bg-emerald-50 cursor-pointer"
             >
               Add Manually Instead
             </button>
@@ -1114,7 +1114,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               type="submit"
               form="hisabpro-add-customer-form"
               disabled={saving}
-              className="min-h-[44px] px-5 py-2 rounded-lg bg-[#00A86B] hover:bg-[#087C46] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="min-h-[44px] px-5 py-2 rounded-lg bg-[#087C46] hover:bg-[#087C46] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               {saving ? 'Saving...' : 'Save & Select Customer'}

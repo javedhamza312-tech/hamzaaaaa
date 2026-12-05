@@ -55,7 +55,7 @@ export class ErrorBoundary extends React.Component<
                 onClick={() =>
                   this.state.chunkError ? void repairAndReload(this.state.chunkError) : window.location.reload()
                 }
-                className="w-full min-h-[44px] bg-[#00A86B] hover:bg-[#087C46] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
+                className="w-full min-h-[44px] bg-[#087C46] hover:bg-[#087C46] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Reload HISABPRO GLOBAL

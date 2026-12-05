@@ -37,6 +37,7 @@ import {
   EntryScreen,
   EntrySection,
   EntryTotal,
+  PopupHeader,
 } from './EntryScreen';
 
 export const VoucherFormModal: React.FC = () => {
@@ -405,6 +406,21 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     setItems((prev) =>
       prev.map((row, i) => (i === idx ? recalcItem({ ...row, ...patch }) : row))
     );
+  };
+
+  const [editingRow, setEditingRow] = useState<number | null>(null);
+  const isBlankRow = (row: VoucherLineItem) => !row.productId && !row.name.trim();
+  const addItemRow = () => {
+    const blank = items.findIndex(isBlankRow);
+    if (blank >= 0) return setEditingRow(blank);
+    setItems((prev) => [...prev, makeEmptyItem()]);
+    setEditingRow(items.length);
+  };
+  const removeItemRow = (idx: number) =>
+    setItems((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [makeEmptyItem()]));
+  const closeItemRow = () => {
+    if (editingRow !== null && items[editingRow] && isBlankRow(items[editingRow])) removeItemRow(editingRow);
+    setEditingRow(null);
   };
 
   const handleSelectProduct = (idx: number, productId: string) => {
@@ -912,9 +928,54 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
           {/* Items */}
           <EntrySection>
-            {items.map((row, idx) => (
-              <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
-                <div className="flex items-center gap-2">
+            {items.map((row, idx) =>
+              row.productId || row.name.trim() ? (
+                <div key={idx} className="flex items-stretch border border-slate-200 rounded-lg overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setEditingRow(idx)}
+                    aria-label={`Edit item ${idx + 1}`}
+                    className="flex-1 min-w-0 px-3 py-2 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-slate-50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-semibold text-slate-900 truncate" dir="auto">{row.name}</span>
+                      <span className="block text-xs text-slate-500 font-mono-num">
+                        {row.quantity} {row.unit} × {formatNumber(row.rate)}
+                        {row.discountPercent > 0 ? ` · Disc ${row.discountPercent}%` : ''}
+                        {row.taxRate > 0 ? ` · Tax ${row.taxRate}%` : ''}
+                      </span>
+                    </span>
+                    <span className="text-[15px] font-bold font-mono-num text-slate-900 shrink-0">{formatNumber(row.lineTotal)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeItemRow(idx)}
+                    aria-label={`Remove item ${idx + 1}`}
+                    className="w-11 shrink-0 border-s border-slate-200 flex items-center justify-center text-red-500 hover:bg-red-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : null
+            )}
+            <EntryAddCard label="Add Item/Service" onClick={addItemRow} />
+            {editingRow !== null && items[editingRow] && (() => {
+              const idx = editingRow;
+              const row = items[idx];
+              return (
+                <div
+                  className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center sm:p-4"
+                  onKeyDown={(e) => {
+                    // Enter finishes the line; it must not save the whole voucher.
+                    if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'BUTTON') {
+                      e.preventDefault();
+                      closeItemRow();
+                    }
+                  }}
+                >
+                  <div role="dialog" aria-label="Item / Service" className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
+                    <PopupHeader title="Item / Service" onClose={closeItemRow} />
+                    <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
                   <select
                     value={row.productId}
                     onChange={(e) => handleSelectProduct(idx, e.target.value)}
@@ -928,17 +989,6 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       </option>
                     ))}
                   </select>
-                  {items.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                      aria-label={`Remove item ${idx + 1}`}
-                      className="p-2 text-red-500 hover:text-red-700 shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
                 {!row.productId && (
                   <input
                     type="text"
@@ -999,9 +1049,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     {formatNumber(row.lineTotal)}
                   </span>
                 </div>
-              </div>
-            ))}
-            <EntryAddCard label="Add Item/Service" onClick={() => setItems((prev) => [...prev, makeEmptyItem()])} />
+                    </div>
+                    <div className="p-3 border-t border-slate-200 flex justify-end">
+                      <button type="button" onClick={closeItemRow} className="min-h-[40px] px-6 rounded-full bg-[#087C46] text-white text-sm font-bold cursor-pointer">
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </EntrySection>
 
           {/* Totals */}

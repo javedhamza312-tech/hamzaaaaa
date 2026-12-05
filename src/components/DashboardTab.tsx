@@ -7,7 +7,6 @@ import {
   Banknote,
   BarChart3,
   Boxes,
-  Building2,
   Calendar,
   ChevronRight,
   CircleDollarSign,
@@ -89,7 +88,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     t,
   } = useBook();
 
-  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [manufacturingOpen, setManufacturingOpen] = useState(false);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
@@ -366,21 +364,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     setActiveTab('transactions' as MainTab);
   };
 
-  const quickActions: Array<{ label: string; short: string; type: VoucherType; color: string }> = [
-    { label: t.vouchers.sales, short: 'Sales', type: 'sales', color: 'text-[#087C46]' },
-    { label: t.vouchers.purchase, short: 'Purchase', type: 'purchase', color: 'text-orange-600' },
-    { label: t.vouchers.receipt, short: 'Receipt', type: 'receipt', color: 'text-blue-600' },
-    { label: t.vouchers.payment, short: 'Payment', type: 'payment', color: 'text-red-600' },
-    { label: t.vouchers.contra, short: 'Contra', type: 'contra', color: 'text-teal-700' },
-    { label: t.vouchers.journal, short: 'Journal', type: 'journal', color: 'text-slate-700' },
-  ];
-
   const fabActions: Array<{
     key: string;
     label: string;
     icon: React.ReactNode;
     bgClass: string;
     allowed: boolean;
+    wideOnly?: boolean;
     onClick: () => void;
   }> = [
     {
@@ -409,7 +399,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     },
     {
       key: 'manufacturing',
-      label: 'Manufacturing Journal',
+      label: isUrdu ? 'مینوفیکچرنگ جرنل' : 'Manufacturing Journal',
       icon: <Factory className="w-5 h-5" />,
       bgClass: 'bg-teal-600 hover:bg-teal-700 text-white',
       allowed: canManufacture,
@@ -438,6 +428,25 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       bgClass: 'bg-purple-500 hover:bg-purple-600 text-white',
       allowed: can('manageAccounts'),
       onClick: () => onOpenAddAccount(),
+    },
+    // Laptops have room for the two voucher types phones reach from Transactions.
+    {
+      key: 'journal',
+      label: t.vouchers.journal,
+      icon: <FileText className="w-5 h-5" />,
+      bgClass: 'bg-slate-600 hover:bg-slate-700 text-white',
+      allowed: can('postJournals'),
+      wideOnly: true,
+      onClick: () => openVoucherModal('journal'),
+    },
+    {
+      key: 'contra',
+      label: t.vouchers.contra,
+      icon: <Landmark className="w-5 h-5" />,
+      bgClass: 'bg-cyan-700 hover:bg-cyan-800 text-white',
+      allowed: can('recordPayments'),
+      wideOnly: true,
+      onClick: () => openVoucherModal('contra'),
     },
   ].filter((item) => item.allowed);
 
@@ -546,19 +555,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       {/* Business Selector & Date Range Filter Strip */}
       <div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
         <div className="flex items-center gap-2 flex-wrap min-w-0 w-full sm:w-auto">
-          <button
-            onClick={() => setActiveTab('more')}
-            className="min-h-[34px] px-2.5 py-1 bg-[#F5F8F6] hover:bg-emerald-50 border border-slate-200 rounded hidden sm:flex items-center gap-2 text-xs cursor-pointer transition-colors"
-            title="Manage Business Profile & Settings"
-          >
-            <Building2 className="w-3.5 h-3.5 text-[#087C46] shrink-0" />
-            <span className="font-bold text-[#17251D] truncate max-w-[160px]">
-              {business?.businessName || 'My Business'}
-            </span>
-            <span className="text-slate-400">·</span>
-            <span className="font-mono-num font-semibold text-[#087C46]">{currency}</span>
-          </button>
-
           <div className="flex items-center gap-1 overflow-x-auto sm:flex-wrap w-full sm:w-auto">
             <Calendar className="w-3.5 h-3.5 text-[#087C46] mx-1 shrink-0 hidden sm:inline" />
             {(
@@ -604,73 +600,31 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
         )}
 
-        <div className="relative ml-auto hidden sm:block">
-          <button
-            onClick={() => setQuickMenuOpen((v) => !v)}
-            className="min-h-[36px] px-3 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            {t.dashboard.quickAdd}
-          </button>
-
-          {quickMenuOpen && (
-            <>
-              <div className="fixed inset-0 z-30" onClick={() => setQuickMenuOpen(false)} />
-              <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-md shadow-lg z-40 py-1">
-                {quickActions.map((qa) => (
-                  <button
-                    key={qa.type}
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      openVoucherModal(qa.type);
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#17251D] hover:bg-[#F5F8F6] flex items-center justify-between cursor-pointer"
-                  >
-                    <span>{qa.label}</span>
-                    <Plus className={`w-3.5 h-3.5 ${qa.color}`} />
-                  </button>
-                ))}
-                {canManufacture && (
-                  <button
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      setManufacturingOpen(true);
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#17251D] hover:bg-[#F5F8F6] flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Manufacturing Journal</span>
-                    <Plus className="w-3.5 h-3.5 text-teal-700" />
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
       </div>
 
       {/* Daily / Weekly / Monthly Performance Strip (100% real Firestore voucher aggregates) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {(
           [
-            ['Daily Summary (Today)', periodPerformance.daily],
-            ['Weekly Performance (7 Days)', periodPerformance.weekly],
-            ['Monthly Performance', periodPerformance.monthly],
+            [isUrdu ? 'آج کا خلاصہ' : 'Daily Summary (Today)', periodPerformance.daily],
+            [isUrdu ? 'سات دن کی کارکردگی' : 'Weekly Performance (7 Days)', periodPerformance.weekly],
+            [isUrdu ? 'ماہانہ کارکردگی' : 'Monthly Performance', periodPerformance.monthly],
           ] as const
         ).map(([title, stat]) => (
           <div key={title} className="bg-white border border-slate-200 rounded-md px-3.5 py-2.5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
               <span>{title}</span>
-              <span>{stat.count} txns</span>
+              <span>{stat.count} {isUrdu ? 'اندراج' : 'txns'}</span>
             </div>
             <div className="mt-1.5 flex items-baseline justify-between gap-2">
               <div>
-                <div className="text-[10px] text-slate-500">Sales</div>
+                <div className="text-[10px] text-slate-500">{isUrdu ? 'فروخت' : 'Sales'}</div>
                 <div className="text-sm font-bold font-mono-num text-[#087C46]">
                   {formatCurrency(stat.sales, currency)}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-[10px] text-slate-500">Outflow / Purchases</div>
+                <div className="text-[10px] text-slate-500">{isUrdu ? 'ادائیگی / خریداری' : 'Outflow / Purchases'}</div>
                 <div className="text-xs font-semibold font-mono-num text-[#17251D]">
                   {formatCurrency(stat.spend, currency)}
                 </div>
@@ -693,7 +647,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 onClick={() => setActiveTab('inventory')}
                 className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
               >
-                Open Inventory
+                {isUrdu ? 'انوینٹری کھولیں' : 'Open Inventory'}
               </button>
             </div>
             <div className="divide-y divide-slate-100">
@@ -707,7 +661,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </span>
                   <div className="text-left">
                     <div className="text-sm font-medium text-[#17251D]">{t.dashboard.inventoryValue}</div>
-                    <div className="text-[11px] text-slate-500">{metrics.productCount} items tracked</div>
+                    <div className="text-[11px] text-slate-500">{metrics.productCount} {isUrdu ? 'آئٹمز' : 'items tracked'}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -728,7 +682,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </span>
                   <div className="text-left">
                     <div className="text-sm font-medium text-[#17251D]">{t.dashboard.lowStockAlerts}</div>
-                    <div className="text-[11px] text-slate-500">Items at or below minimum stock</div>
+                    <div className="text-[11px] text-slate-500">{isUrdu ? 'کم از کم حد پر یا اس سے کم آئٹمز' : 'Items at or below minimum stock'}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -737,7 +691,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       metrics.lowStockCount > 0 ? 'text-red-600' : 'text-[#087C46]'
                     }`}
                   >
-                    {metrics.lowStockCount} alerts
+                    {metrics.lowStockCount} {isUrdu ? 'الرٹس' : 'alerts'}
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 </div>
@@ -757,7 +711,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 onClick={() => setActiveTab('reports')}
                 className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
               >
-                Financial Reports
+                {isUrdu ? 'مالی رپورٹس' : 'Financial Reports'}
               </button>
             </div>
             <div className="divide-y divide-slate-100">
@@ -799,7 +753,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </div>
               <div className="px-3.5 py-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-700 flex items-center gap-2">
-                  <Receipt className="w-3.5 h-3.5 text-[#00A86B]" />
+                  <Receipt className="w-3.5 h-3.5 text-[#087C46]" />
                   {t.dashboard.grossProfit}
                 </span>
                 <span
@@ -831,16 +785,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-[#087C46]" />
             <h3 className="text-xs font-bold tracking-wide text-slate-700">
-              SALES VS. EXPENSES
+              {isUrdu ? 'فروخت بمقابلہ اخراجات' : 'SALES VS. EXPENSES'}
             </h3>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-3 text-[11px] text-slate-600 mr-2">
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#087C46] inline-block" /> Sales
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#087C46] inline-block" /> {isUrdu ? 'فروخت' : 'Sales'}
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-orange-500 inline-block" /> Expenses
+                <span className="w-2.5 h-2.5 rounded-xs bg-orange-500 inline-block" /> {isUrdu ? 'اخراجات' : 'Expenses'}
               </span>
             </div>
             <div className="flex items-center bg-slate-200/70 p-0.5 rounded text-[11px] font-semibold">
@@ -850,7 +804,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   chartWindow === 'weekly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
                 }`}
               >
-                7 Days
+                {isUrdu ? '7 دن' : '7 Days'}
               </button>
               <button
                 onClick={() => setChartWindow('monthly')}
@@ -858,7 +812,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   chartWindow === 'monthly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
                 }`}
               >
-                6 Months
+                {isUrdu ? '6 مہینے' : '6 Months'}
               </button>
             </div>
           </div>
@@ -867,7 +821,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <div className="p-3.5">
           {!hasChartActivity ? (
             <div className="py-6 text-center text-xs text-slate-500">
-              No sales or expense postings recorded for this {chartWindow === 'weekly' ? '7-day' : '6-month'} window yet.
+              {isUrdu
+                ? 'اس مدت میں ابھی کوئی فروخت یا خرچہ درج نہیں۔'
+                : `No sales or expense postings recorded for this ${chartWindow === 'weekly' ? '7-day' : '6-month'} window yet.`}
             </div>
           ) : (
             <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2" style={{ gridTemplateColumns: `repeat(${chartSeries.length}, minmax(0, 1fr))` }}>
@@ -994,7 +950,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         setFabOpen(false);
                         action.onClick();
                       }}
-                      className={`fab-item group flex items-center gap-3 cursor-pointer focus:outline-none ${
+                      className={`fab-item group ${action.wideOnly ? 'hidden lg:flex' : 'flex'} items-center gap-3 cursor-pointer focus:outline-none ${
                         isUrdu ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >

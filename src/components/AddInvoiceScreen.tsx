@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { PopupHeader } from './EntryScreen';
+import { confirmDelete } from '../lib/confirmDelete';
 import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays, isService } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
@@ -1158,6 +1159,16 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
     const saveAsDraft = afterAction === 'draft';
     savingRef.current = true;
+    // Drafts move no stock, so only a real sale needs the question.
+    if (!saveAsDraft && stockWarnings.size > 0) {
+      const short = [...stockWarnings.values()]
+        .map((w) => `"${w.name}": ${w.available} ${w.unit} in stock, selling ${w.requested}`)
+        .join('; ');
+      if (!(await confirmDelete(`Not enough stock. ${short}. Save anyway? Stock will become negative.`))) {
+        savingRef.current = false;
+        return;
+      }
+    }
     setSaving(true);
     try {
       const partyAccount =
@@ -1269,7 +1280,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden">
       <div className="bg-white w-full h-[100dvh] sm:h-[92dvh] sm:max-h-[860px] sm:max-w-xl sm:rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* 1. TOP HEADER - Book Keeper Add Invoice */}
-        <header className="bg-[#00A86B] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 gap-1.5 sm:gap-2">
+        <header className="bg-[#087C46] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -1739,7 +1750,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         onClick={() => handlePaymentMethodSelect(id)}
                         className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                           paymentMethod === id
-                            ? 'bg-[#00A86B] text-white border-[#00A86B]'
+                            ? 'bg-[#087C46] text-white border-[#087C46]'
                             : 'bg-white text-slate-600 border-slate-300'
                         }`}
                       >
@@ -2072,7 +2083,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               type="button"
               onClick={() => setPlusMenuOpen((v) => !v)}
               aria-label="Quick actions"
-              className="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-[#00A86B] hover:bg-slate-50 cursor-pointer"
+              className="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-[#087C46] hover:bg-slate-50 cursor-pointer"
             >
               <Plus className="w-6 h-6" strokeWidth={2.5} />
             </button>
@@ -2089,7 +2100,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           >
             <span>Discount &amp; Tax</span>
             {hasActiveDiscountOrTax && (
-              <span className="w-2 h-2 rounded-full bg-[#00A86B] shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-[#087C46] shrink-0" />
             )}
           </button>
         </footer>
@@ -2129,7 +2140,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => openAddCustomerSheet('choose')}
-                  className="px-3 py-1.5 rounded-lg bg-[#00A86B] text-white text-xs font-bold flex items-center gap-1 hover:bg-[#087C46] cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[#087C46] text-white text-xs font-bold flex items-center gap-1 hover:bg-[#087C46] cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Add Customer
@@ -2151,7 +2162,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   <div className="text-sm font-semibold text-black">Cash Sale</div>
                   <div className="text-xs text-slate-500">Walk-in / Immediate full payment</div>
                 </div>
-                {partySelectionMode === 'cash' && <Check className="w-4 h-4 text-[#00A86B]" />}
+                {partySelectionMode === 'cash' && <Check className="w-4 h-4 text-[#087C46]" />}
               </button>
 
               {filteredCustomers.length === 0 ? (
@@ -2204,7 +2215,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         </div>
                       )}
                       {partySelectionMode === 'customer' && partyAccountId === c.id && (
-                        <Check className="w-4 h-4 text-[#00A86B] ml-auto mt-0.5" />
+                        <Check className="w-4 h-4 text-[#087C46] ml-auto mt-0.5" />
                       )}
                     </div>
                   </button>
@@ -2401,7 +2412,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 >
                   <span className="text-sm font-medium text-black">{acc.name}</span>
                   {selectedSalesAccount?.id === acc.id && (
-                    <Check className="w-4 h-4 text-[#00A86B]" />
+                    <Check className="w-4 h-4 text-[#087C46]" />
                   )}
                 </button>
               ))}
@@ -2420,13 +2431,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
             <div className="p-4 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5">
               {/* Product vs Service Mode Tabs */}
-              <div className="grid grid-cols-2 border border-[#00A86B] rounded overflow-hidden">
+              <div className="grid grid-cols-2 border border-[#087C46] rounded overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setItemKind('product')}
                   className={`py-2 text-sm font-semibold cursor-pointer ${
                     itemKind === 'product'
-                      ? 'bg-[#00A86B] text-white'
+                      ? 'bg-[#087C46] text-white'
                       : 'bg-white text-[#087C46]'
                   }`}
                 >
@@ -2441,7 +2452,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   }}
                   className={`py-2 text-sm font-semibold cursor-pointer ${
                     itemKind === 'service'
-                      ? 'bg-[#00A86B] text-white'
+                      ? 'bg-[#087C46] text-white'
                       : 'bg-white text-[#087C46]'
                   }`}
                 >
@@ -2538,7 +2549,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           type="button"
                           disabled={!newProdName.trim() || creatingProduct}
                           onClick={handleCreateProductFromInvoice}
-                          className="px-3 py-1 text-xs font-bold bg-[#00A86B] text-white rounded disabled:opacity-50 cursor-pointer"
+                          className="px-3 py-1 text-xs font-bold bg-[#087C46] text-white rounded disabled:opacity-50 cursor-pointer"
                         >
                           {creatingProduct ? 'Saving...' : 'Save & Use Product'}
                         </button>
@@ -2692,7 +2703,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           onClick={() => setDraftItemDiscType('percent')}
                           className={`min-h-[32px] min-w-[36px] lg:min-h-0 lg:min-w-0 px-1.5 py-0.5 cursor-pointer ${
                             draftItemDiscType === 'percent'
-                              ? 'bg-[#00A86B] text-white'
+                              ? 'bg-[#087C46] text-white'
                               : 'bg-white text-slate-600'
                           }`}
                         >
@@ -2703,7 +2714,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           onClick={() => setDraftItemDiscType('fixed')}
                           className={`min-h-[32px] min-w-[36px] lg:min-h-0 lg:min-w-0 px-1.5 py-0.5 cursor-pointer ${
                             draftItemDiscType === 'fixed'
-                              ? 'bg-[#00A86B] text-white'
+                              ? 'bg-[#087C46] text-white'
                               : 'bg-white text-slate-600'
                           }`}
                         >
@@ -2789,7 +2800,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 type="button"
                 disabled={!draftItemName.trim() || draftItemPreview.qty <= 0}
                 onClick={() => handleSaveDraftItem(false)}
-                className="px-5 py-2 text-sm font-bold text-white bg-[#00A86B] rounded hover:brightness-95 disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 text-sm font-bold text-white bg-[#087C46] rounded hover:brightness-95 disabled:opacity-50 cursor-pointer"
               >
                 {editingItemIdx !== null ? 'Update Item' : 'Add to Invoice'}
               </button>
@@ -2816,7 +2827,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       type="checkbox"
                       checked={applyDiscount}
                       onChange={(e) => setApplyDiscount(e.target.checked)}
-                      className="accent-[#00A86B] w-4 h-4"
+                      className="accent-[#087C46] w-4 h-4"
                     />
                     Invoice-wise discount
                   </label>
@@ -2837,7 +2848,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     onClick={() => setDiscountType('percent')}
                     className={`py-1.5 text-xs font-semibold cursor-pointer ${
                       discountType === 'percent'
-                        ? 'bg-[#00A86B] text-white'
+                        ? 'bg-[#087C46] text-white'
                         : 'bg-white text-slate-700'
                     }`}
                   >
@@ -2848,7 +2859,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     onClick={() => setDiscountType('fixed')}
                     className={`py-1.5 text-xs font-semibold cursor-pointer ${
                       discountType === 'fixed'
-                        ? 'bg-[#00A86B] text-white'
+                        ? 'bg-[#087C46] text-white'
                         : 'bg-white text-slate-700'
                     }`}
                   >
@@ -2905,7 +2916,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         setTaxManuallyConfigured(true);
                         setTaxEnabled(e.target.checked);
                       }}
-                      className="accent-[#00A86B] w-4 h-4"
+                      className="accent-[#087C46] w-4 h-4"
                     />
                     Enable Sales Tax
                   </label>
@@ -2925,7 +2936,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       }}
                       className={`py-1.5 text-xs font-semibold cursor-pointer ${
                         taxScope === 'item'
-                          ? 'bg-[#00A86B] text-white'
+                          ? 'bg-[#087C46] text-white'
                           : 'bg-white text-slate-700'
                       }`}
                     >
@@ -2939,7 +2950,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       }}
                       className={`py-1.5 text-xs font-semibold cursor-pointer ${
                         taxScope === 'invoice'
-                          ? 'bg-[#00A86B] text-white'
+                          ? 'bg-[#087C46] text-white'
                           : 'bg-white text-slate-700'
                       }`}
                     >
@@ -2962,7 +2973,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       }}
                       className={`py-1.5 text-xs font-semibold cursor-pointer ${
                         taxMode === 'exclusive'
-                          ? 'bg-[#00A86B] text-white'
+                          ? 'bg-[#087C46] text-white'
                           : 'bg-white text-slate-700'
                       }`}
                     >
@@ -2976,7 +2987,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                       }}
                       className={`py-1.5 text-xs font-semibold cursor-pointer ${
                         taxMode === 'inclusive'
-                          ? 'bg-[#00A86B] text-white'
+                          ? 'bg-[#087C46] text-white'
                           : 'bg-white text-slate-700'
                       }`}
                     >
@@ -3002,7 +3013,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                                 onClick={() => handleTogglePresetTax(tr)}
                                 className={`px-2.5 py-1 rounded text-xs font-medium border cursor-pointer ${
                                   selected
-                                    ? 'bg-[#00A86B] text-white border-[#00A86B]'
+                                    ? 'bg-[#087C46] text-white border-[#087C46]'
                                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                                 }`}
                               >
@@ -3216,7 +3227,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setDiscountTaxModalOpen(false)}
-                className="w-full py-2.5 bg-[#00A86B] text-white font-bold text-sm rounded hover:brightness-95 cursor-pointer"
+                className="w-full py-2.5 bg-[#087C46] text-white font-bold text-sm rounded hover:brightness-95 cursor-pointer"
               >
                 Apply &amp; Done
               </button>

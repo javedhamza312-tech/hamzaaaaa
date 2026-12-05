@@ -463,7 +463,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   ];
   const settingsRows: MoreRow[] = [
     row('business', <Building2 className="w-5 h-5" />, 'bg-[#087C46]'),
-    row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#00A86B]'),
+    row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]'),
     row('numbering', <Hash className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('workspace', <ShieldCheck className="w-5 h-5" />, 'bg-[#5856D6]', pendingInvites.length),
     row('backup', <DatabaseBackup className="w-5 h-5" />, 'bg-[#007AFF]'),
@@ -482,7 +482,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
       {section === 'business' && (
-        <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#00A86B]')]} />
+        <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]')]} />
       )}
 
       {section === 'desktop' && (

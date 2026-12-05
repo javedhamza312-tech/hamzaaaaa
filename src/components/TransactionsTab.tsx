@@ -78,6 +78,19 @@ const COMMERCIAL_LABELS: Record<CommercialDocType, string> = {
   purchase_order: 'Purchase Order',
 };
 
+const STATUS_URDU: Record<string, string> = {
+  'All': 'تمام',
+  'Unpaid': 'غیر ادا شدہ',
+  'Overdue': 'زائد المیعاد',
+  'Partially Paid': 'جزوی ادا',
+  'Paid': 'ادا شدہ',
+  'Draft': 'ڈرافٹ',
+  'Pending': 'زیر التوا',
+  'Approved': 'منظور شدہ',
+  'Sent': 'بھیجا گیا',
+  'Cancelled': 'منسوخ',
+};
+
 const STATUS_TABS: Array<{ key: string; label: string }> = [
   { key: 'all', label: 'All' },
   { key: 'unpaid', label: 'Unpaid' },
@@ -632,16 +645,26 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     return 'bg-orange-100 text-orange-700';
   };
 
+  const isUrdu = business?.language === 'ur';
+  const statusCounts: Record<string, number> = {
+    paid: kpi.paidCount,
+    unpaid: kpi.unpaidCount,
+    partial: kpi.partialCount,
+    overdue: kpi.overdueCount,
+    draft: kpi.draftCount,
+    cancelled: kpi.cancelledCount,
+  };
+
   return (
     <div className="space-y-4">
       <TabHeader
         title={t.tabs.transactions}
-        action={{ label: 'New', onClick: () => setCreateOpen((open) => !open) }}
+        action={{ label: isUrdu ? 'نیا' : 'New', onClick: () => setCreateOpen((open) => !open) }}
         tabs={[
-          ['invoices', `Vouchers (${vouchers.length})`],
-          ['commercial', `Orders / Quotes (${allCommercialDocs.length})`],
-          ['recurring', 'Recurring'],
-          ['templates', 'Templates'],
+          ['invoices', `${isUrdu ? 'واؤچرز' : 'Vouchers'} (${vouchers.length})`],
+          ['commercial', `${isUrdu ? 'آرڈر / کوٹیشن' : 'Orders / Quotes'} (${allCommercialDocs.length})`],
+          ['recurring', isUrdu ? 'باقاعدہ' : 'Recurring'],
+          ['templates', isUrdu ? 'ٹیمپلیٹس' : 'Templates'],
         ]}
         selected={subTab}
         onSelect={(key) => setSubTab(key as SubTab)}
@@ -663,9 +686,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       )}
 
       {/* Quick Create Bar (All 10 Voucher/Note Types + 4 Commercial Types) */}
-      <div className={`${createOpen ? 'block' : 'hidden'} lg:block bg-white border border-slate-200 rounded-md p-3 space-y-2`}>
+      <div
+        data-testid="create-menu"
+        onClick={(e) => (e.target as HTMLElement).closest('button') && setCreateOpen(false)}
+        className={`${createOpen ? 'block' : 'hidden'} bg-white border border-slate-200 rounded-md p-3 space-y-2`}
+      >
         <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-          Create Invoice / Document
+          {isUrdu ? 'نئی انوائس / دستاویز' : 'Create Invoice / Document'}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {VOUCHER_TYPES.map((vt) => (
@@ -706,33 +733,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {/* SUB-TAB 1: INVOICES & VOUCHERS DASHBOARD */}
       {subTab === 'invoices' && (
         <>
-          {/* 8 KPI Summary Cards */}
-          <div className="flex lg:grid lg:grid-cols-8 gap-2 overflow-x-auto pb-1">
-            {[
-              { label: 'Total Invoices', value: String(kpi.totalInvoices), color: 'text-slate-900', filter: 'all' },
-              { label: 'Total Sales', value: formatCurrency(kpi.totalSalesAmt, currency), color: 'text-[#087C46]', filter: 'all' },
-              { label: 'Paid', value: String(kpi.paidCount), color: 'text-[#087C46]', filter: 'paid' },
-              { label: 'Unpaid', value: String(kpi.unpaidCount), color: 'text-orange-600', filter: 'unpaid' },
-              { label: 'Partial Paid', value: String(kpi.partialCount), color: 'text-blue-600', filter: 'partial' },
-              { label: 'Overdue', value: String(kpi.overdueCount), color: 'text-red-600', filter: 'overdue' },
-              { label: 'Drafts', value: String(kpi.draftCount), color: 'text-amber-700', filter: 'draft' },
-              { label: 'Cancelled', value: String(kpi.cancelledCount), color: 'text-slate-500', filter: 'cancelled' },
-            ].map((card) => (
-              <button
-                key={card.label}
-                type="button"
-                onClick={() => setStatusFilter(card.filter)}
-                className="shrink-0 min-w-[108px] lg:min-w-0 bg-white border border-slate-200 hover:border-[#087C46] rounded-md p-2.5 text-start transition-colors cursor-pointer"
-              >
-                <div className="text-[10px] font-bold uppercase text-slate-500 truncate">
-                  {card.label}
-                </div>
-                <div className={`text-sm font-bold font-mono-num mt-0.5 truncate ${card.color}`}>
-                  {card.value}
-                </div>
-              </button>
-            ))}
-          </div>
+          <p className="text-xs text-slate-600">
+            {kpi.totalInvoices} {isUrdu ? 'انوائس · کل فروخت' : 'invoices · Total Sales'}{' '}
+            <span className="font-bold font-mono-num text-[#087C46]">{formatCurrency(kpi.totalSalesAmt, currency)}</span>
+          </p>
 
           {/* Status Filter Strip */}
           <div className="flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
@@ -747,13 +751,25 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     : 'bg-white border border-slate-200 text-slate-700'
                 }`}
               >
-                {st.label}
+                {isUrdu ? STATUS_URDU[st.label] || st.label : st.label}
+                {statusCounts[st.key] ? <span className="ms-1 tabular-nums opacity-70">{statusCounts[st.key]}</span> : null}
               </button>
             ))}
           </div>
 
           {/* Search, Customer, Type, Date Range & Export Bar */}
           <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={createOpen}
+              onClick={() => {
+                setCreateOpen((open) => !open);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hidden lg:flex min-h-[40px] px-4 rounded-full bg-[#087C46] hover:bg-[#066237] text-white text-xs font-bold items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> {isUrdu ? 'نئی انوائس' : 'New Invoice'}
+            </button>
             <div className="relative flex-1 min-w-[180px]">
               <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
@@ -1530,7 +1546,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     setSelectedVoucher(null);
                     setPreviewVoucher(target);
                   }}
-                  className="px-2.5 py-1.5 border border-[#00A86B] text-[#00A86B] bg-emerald-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 border border-[#087C46] text-[#087C46] bg-emerald-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" /> Preview / Share
                 </button>

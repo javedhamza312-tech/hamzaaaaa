@@ -215,7 +215,7 @@ export const DEFAULT_PREFIXES: Record<string, string> = {
   delivery_challan: 'DC-',
   sales_order: 'SO-',
   purchase_order: 'PO-',
-  recurring: 'REC-',
+  recurring: 'RR-',
 };
 
 export const DEFAULT_SEQUENCES: Record<string, number> = {
