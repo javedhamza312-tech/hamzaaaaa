@@ -1,5 +1,5 @@
 import { AccountLink } from './AccountLink';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete } from '../lib/confirmDelete';
 import {
@@ -37,6 +37,15 @@ import {
   todayISO,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import {
+  ENTRY_INPUT,
+  EntryAddCard,
+  EntryDate,
+  EntryRow,
+  EntryScreen,
+  EntrySection,
+  EntryTotal,
+} from './EntryScreen';
 
 const FREQ_LABELS: Record<RecurringFrequency, string> = {
   daily: 'Daily',
@@ -92,6 +101,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const ruleFormRef = useRef<HTMLFormElement>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
   const makeEmptyItem = (): VoucherLineItem => ({
@@ -111,6 +121,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
   });
 
   const openNew = () => {
+    setFeedback(null);
     setEditingRule(null);
     setRuleNumber(nextVoucherNumber('recurring'));
     setTitle('');
@@ -131,6 +142,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
   };
 
   const openEdit = (rule: RecurringInvoiceRule) => {
+    setFeedback(null);
     setEditingRule(rule);
     setRuleNumber(rule.ruleNumber);
     setTitle(rule.title);
@@ -513,284 +525,229 @@ export const RecurringInvoicesPanel: React.FC = () => {
         )}
       </div>
 
-      {/* Create / Edit Rule Modal */}
+      {/* Create / Edit Rule Screen */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                {editingRule ? 'Edit Recurring Schedule' : 'Create Recurring Invoice Rule'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <EntryScreen
+          title={editingRule ? 'Edit Recurring Schedule' : 'New Recurring Invoice'}
+          onClose={() => setModalOpen(false)}
+          onSave={() => ruleFormRef.current?.requestSubmit()}
+          saving={saving}
+          error={feedback?.type === 'err' ? feedback.msg : null}
+        >
+          <form ref={ruleFormRef} onSubmit={handleSaveRule}>
+            <EntrySection first>
+              <EntryRow label="Schedule Title">
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Monthly Retainer"
+                  aria-label="Schedule Title"
+                  className={ENTRY_INPUT}
+                />
+              </EntryRow>
+              <EntryRow label="Rule No.">
+                <input
+                  type="text"
+                  value={ruleNumber}
+                  onChange={(e) => setRuleNumber(e.target.value)}
+                  aria-label="Rule No."
+                  className={ENTRY_INPUT}
+                />
+              </EntryRow>
+              <EntryRow label="Customer">
+                <select
+                  value={partyAccountId}
+                  onChange={(e) => setPartyAccountId(e.target.value)}
+                  aria-label="Customer"
+                  className={ENTRY_INPUT}
+                >
+                  <option value="">-- Select Customer --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </EntryRow>
+            </EntrySection>
 
-            <form onSubmit={handleSaveRule} className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-600 mb-1">Schedule Title *</label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Monthly Retainer / Subscription"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+            <EntrySection>
+              <EntryRow label="Create As">
+                <select
+                  value={autoMode}
+                  onChange={(e) => setAutoMode(e.target.value as 'draft' | 'issued')}
+                  aria-label="Create As"
+                  className={ENTRY_INPUT}
+                >
+                  <option value="issued">Issued (Posts Ledger &amp; Receivable)</option>
+                  <option value="draft">Draft (Requires Review &amp; Approval)</option>
+                </select>
+              </EntryRow>
+              <EntryRow label="Frequency">
+                <select
+                  value={frequency}
+                  onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
+                  aria-label="Frequency"
+                  className={ENTRY_INPUT}
+                >
+                  {Object.entries(FREQ_LABELS).map(([k, lbl]) => (
+                    <option key={k} value={k}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
+              </EntryRow>
+              {frequency === 'custom' && (
+                <EntryRow label="Every (Days)">
+                  <NumericInput
+                    allowDecimal={false}
+                    min={1}
+                    value={customIntervalDays}
+                    onValueChange={(raw) => setCustomIntervalDays(raw)}
+                    placeholder="30"
+                    aria-label="Every (Days)"
+                    className={`${ENTRY_INPUT} font-mono-num`}
                   />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Rule #</label>
-                  <input
-                    type="text"
-                    value={ruleNumber}
-                    onChange={(e) => setRuleNumber(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono-num"
-                  />
-                </div>
-              </div>
+                </EntryRow>
+              )}
+              <EntryRow label="Start Date">
+                <EntryDate label="Start Date" value={startDate} onChange={setStartDate} />
+              </EntryRow>
+              <EntryRow label="End Date (Opt.)">
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  aria-label="End Date"
+                  className={ENTRY_INPUT}
+                />
+              </EntryRow>
+            </EntrySection>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Customer *</label>
-                  <select
-                    value={partyAccountId}
-                    onChange={(e) => setPartyAccountId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
-                  >
-                    <option value="">-- Select Customer --</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Auto Generation Mode</label>
-                  <select
-                    value={autoMode}
-                    onChange={(e) => setAutoMode(e.target.value as 'draft' | 'issued')}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
-                  >
-                    <option value="issued">Issued (Posts Ledger &amp; Receivable)</option>
-                    <option value="draft">Draft (Requires Review &amp; Approval)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Frequency</label>
-                  <select
-                    value={frequency}
-                    onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
-                  >
-                    {Object.entries(FREQ_LABELS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {frequency === 'custom' && (
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Every (Days)</label>
-                    <NumericInput
-                      allowDecimal={false}
-                      min={1}
-                      value={customIntervalDays}
-                      onValueChange={(raw) => setCustomIntervalDays(raw)}
-                      placeholder="30"
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 font-mono-num"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Start Date</label>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">End Date (Opt.)</label>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5"
-                  />
-                </div>
-              </div>
-
-              {/* Recurring Items */}
-              <div className="border border-slate-200 rounded overflow-hidden">
-                <div className="bg-slate-50 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between">
-                  <span className="font-bold text-slate-700">Recurring Items / Services</span>
-                  <button
-                    type="button"
-                    onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                    className="font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Item
-                  </button>
-                </div>
-                <div className="p-2 space-y-2">
-                  {items.map((it, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
-                      <select
-                        value={it.productId}
-                        onChange={(e) => {
-                          const p = products.find((x) => x.id === e.target.value);
-                          setItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx
-                                ? p
-                                  ? { ...row, productId: p.id, name: p.name, unit: p.unit, rate: p.saleRate }
-                                  : { ...row, productId: '' }
-                                : row
-                            )
-                          );
-                        }}
-                        className="col-span-4 border border-slate-300 rounded px-1.5 py-1 bg-white"
-                      >
-                        <option value="">Custom Service</option>
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        value={it.name}
-                        onChange={(e) =>
-                          setItems((prev) =>
-                            prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+            <EntrySection>
+              {items.map((it, idx) => (
+                <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={it.productId}
+                      onChange={(e) => {
+                        const p = products.find((x) => x.id === e.target.value);
+                        setItems((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? p
+                                ? { ...row, productId: p.id, name: p.name, unit: p.unit, rate: p.saleRate }
+                                : { ...row, productId: '' }
+                              : row
                           )
-                        }
-                        placeholder="Description"
-                        className="col-span-4 border border-slate-300 rounded px-2 py-1"
-                      />
+                        );
+                      }}
+                      aria-label={`Item ${idx + 1}`}
+                      className={ENTRY_INPUT}
+                    >
+                      <option value="">Custom Service</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Remove item ${idx + 1}`}
+                        className="p-2 text-red-500 shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={it.name}
+                    onChange={(e) =>
+                      setItems((prev) => prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)))
+                    }
+                    placeholder="Description"
+                    aria-label="Description"
+                    className={ENTRY_INPUT}
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-[11px] text-slate-500">
+                      Qty
                       <NumericInput
                         min={0}
                         value={it.quantity}
                         onChangeNumber={(num) =>
-                          setItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, quantity: num } : row
-                            )
-                          )
+                          setItems((prev) => prev.map((row, i) => (i === idx ? { ...row, quantity: num } : row)))
                         }
-                        placeholder="0"
-                        className="col-span-1 border border-slate-300 rounded px-1 py-1 text-right font-mono-num"
+                        className={`${ENTRY_INPUT} font-mono-num`}
                       />
+                    </label>
+                    <label className="text-[11px] text-slate-500">
+                      Rate
                       <NumericInput
                         min={0}
                         value={it.rate}
                         onChangeNumber={(num) =>
-                          setItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, rate: num } : row
-                            )
-                          )
+                          setItems((prev) => prev.map((row, i) => (i === idx ? { ...row, rate: num } : row)))
                         }
-                        placeholder="0"
-                        className="col-span-2 border border-slate-300 rounded px-1.5 py-1 text-right font-mono-num"
+                        className={`${ENTRY_INPUT} font-mono-num`}
                       />
-                      <div className="col-span-1 text-center">
-                        {items.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-red-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                    </label>
+                  </div>
+                </div>
+              ))}
+              <EntryAddCard label="Add Item/Service" onClick={() => setItems((prev) => [...prev, makeEmptyItem()])} />
+            </EntrySection>
+
+            <EntrySection>
+              <EntryRow label="Discount (%)">
+                <NumericInput
+                  min={0}
+                  max={100}
+                  value={discountPct}
+                  onValueChange={(raw) => setDiscountPct(raw)}
+                  aria-label="Discount (%)"
+                  className={`${ENTRY_INPUT} font-mono-num`}
+                />
+              </EntryRow>
+              <EntryRow label="Tax Rate">
+                <select
+                  value={taxRatePct}
+                  onChange={(e) => setTaxRatePct(e.target.value)}
+                  aria-label="Tax Rate"
+                  className={ENTRY_INPUT}
+                >
+                  <option value="0">No Tax (0%)</option>
+                  {activeTaxes.map((tr) => (
+                    <option key={tr.id} value={String(tr.rate)}>
+                      {tr.name} ({tr.rate}%)
+                    </option>
                   ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Discount (%)</label>
-                  <NumericInput
-                    min={0}
-                    max={100}
-                    value={discountPct}
-                    onValueChange={(raw) => setDiscountPct(raw)}
-                    placeholder="0"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Tax Rate (%)</label>
-                  <select
-                    value={taxRatePct}
-                    onChange={(e) => setTaxRatePct(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
-                  >
-                    <option value="0">No Tax (0%)</option>
-                    {activeTaxes.map((tr) => (
-                      <option key={tr.id} value={String(tr.rate)}>
-                        {tr.name} ({tr.rate}%)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Template</label>
-                  <select
-                    value={templateId}
-                    onChange={(e) => setTemplateId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
-                  >
-                    <option value="">Default Template</option>
-                    {invoiceTemplates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="bg-[#F5F8F6] border border-slate-200 rounded p-2.5 flex items-center justify-between font-bold">
-                <span>Scheduled Invoice Total:</span>
-                <span className="text-sm font-mono-num text-[#087C46]">
-                  {formatCurrency(totals.grandTotal, currency)}
-                </span>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded font-semibold bg-white cursor-pointer"
+                </select>
+              </EntryRow>
+              <EntryRow label="Template">
+                <select
+                  value={templateId}
+                  onChange={(e) => setTemplateId(e.target.value)}
+                  aria-label="Template"
+                  className={ENTRY_INPUT}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded font-bold cursor-pointer"
-                >
-                  {saving ? 'Saving...' : 'Save Recurring Rule'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                  <option value="">Default Template</option>
+                  {invoiceTemplates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}
+                    </option>
+                  ))}
+                </select>
+              </EntryRow>
+              <EntryTotal label="Total">{formatCurrency(totals.grandTotal, currency)}</EntryTotal>
+            </EntrySection>
+          </form>
+        </EntryScreen>
       )}
 
       {/* History Modal */}

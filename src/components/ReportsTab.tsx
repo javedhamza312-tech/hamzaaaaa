@@ -1,4 +1,6 @@
 import { AccountLink } from './AccountLink';
+import { BalanceSheetView } from './BalanceSheetView';
+import { buildBalanceSheet } from '../lib/balanceSheet';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -138,6 +140,23 @@ export const ReportsTab: React.FC = () => {
         dateTo: dateTo || undefined,
       }),
     [accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateFrom, dateTo]
+  );
+
+  const isBalanceSheet = activeReport === 'balance_sheet';
+  const balanceSheet = useMemo(
+    () =>
+      isBalanceSheet
+        ? buildBalanceSheet({
+            accounts,
+            journalEntries,
+            vouchers,
+            products,
+            taxRates,
+            stockMovements,
+            asOf: dateTo || undefined,
+          })
+        : null,
+    [isBalanceSheet, accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateTo]
   );
 
   const cashFlow = useMemo(
@@ -322,26 +341,28 @@ export const ReportsTab: React.FC = () => {
       };
     }
 
-    if (activeReport === 'balance_sheet') {
-      const maxLen = Math.max(fin.assets.length, fin.liabilitiesAndCapital.length);
-      const rows: (string | number)[][] = [];
-      for (let i = 0; i < maxLen; i++) {
-        const a = fin.assets[i];
-        const l = fin.liabilitiesAndCapital[i];
-        rows.push([
-          a ? `${a.name} (${a.category})` : '',
-          a ? formatNumber(a.amount) : '',
-          l ? `${l.name} (${l.category})` : '',
-          l ? formatNumber(l.amount) : '',
+    if (balanceSheet) {
+      const section = (side: string, groups: typeof balanceSheet.assets) =>
+        groups.flatMap((g) => [
+          ...g.lines.map((l) => [side, g.title, l.name, formatNumber(l.amount)]),
+          [side, `Total ${g.title}`, '', formatNumber(g.total)],
         ]);
-      }
       return {
         title: 'Balance Sheet',
-        columns: ['Assets', 'Amount', 'Liabilities & Capital', 'Amount'],
-        rows,
+        columns: ['Side', 'Group', 'Account', 'Amount'],
+        rows: [
+          ...section('Assets', balanceSheet.assets),
+          ...section('Liabilities', balanceSheet.liabilities),
+          ...section('Equity', balanceSheet.equity),
+        ],
         summary: [
-          ['Total Assets', formatCurrency(fin.totalAssets, currency)],
-          ['Total Liabilities & Capital', formatCurrency(fin.totalLiabilitiesAndCapital, currency)],
+          ['Total Assets', formatCurrency(balanceSheet.totalAssets, currency)],
+          ['Total Liabilities', formatCurrency(balanceSheet.totalLiabilities, currency)],
+          ['Total Equity', formatCurrency(balanceSheet.totalEquity, currency)],
+          ['Total Liabilities & Equity', formatCurrency(balanceSheet.totalLiabilitiesAndEquity, currency)],
+          ...(balanceSheet.difference
+            ? ([['Difference', formatCurrency(balanceSheet.difference, currency)]] as Array<[string, string]>)
+            : []),
         ],
       };
     }
@@ -665,6 +686,7 @@ export const ReportsTab: React.FC = () => {
     accounts,
     journalEntries,
     fin,
+    balanceSheet,
     cashFlow,
     expenseStats,
     expenseGroupBy,
@@ -681,7 +703,13 @@ export const ReportsTab: React.FC = () => {
   ]);
 
   if (activeReport && reportData) {
-    const subtitle = `${dateFrom || 'Start'} to ${dateTo || 'Present'} | Currency: ${currency}`;
+    const subtitle = `${
+      isBalanceSheet
+        ? dateTo
+          ? `As on ${showDate(dateTo)}`
+          : 'All entries to date'
+        : `${dateFrom || 'Start'} to ${dateTo || 'Present'}`
+    } | Currency: ${currency}`;
     return (
       <div className="space-y-3">
         <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
@@ -742,8 +770,43 @@ export const ReportsTab: React.FC = () => {
           </div>
         </div>
 
+        {isBalanceSheet && (
+          <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2 text-xs">
+            <label className="font-semibold text-slate-600 flex items-center gap-2">
+              As on
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="border border-slate-300 rounded px-2 py-1.5"
+              />
+            </label>
+            {(
+              [
+                ['All entries', ''],
+                ['Today', todayISO()],
+                ['Last month end', computePreviousPeriod(`${todayISO().slice(0, 7)}-01`, todayISO()).prevTo],
+                ['Last FY end', computeReportPeriod('last_fy', todayISO(), business?.financialYearStart).to],
+              ] as Array<[string, string]>
+            ).map(([label, value]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setDateTo(value)}
+                className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer min-h-[30px] ${
+                  dateTo === value
+                    ? 'bg-[#087C46] text-white border-[#087C46]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Date, Sub-mode & Period Comparison Filters */}
-        <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
+        {!isBalanceSheet && <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
           <div className="w-full flex flex-wrap gap-1.5">
             {(
               [
@@ -891,10 +954,10 @@ export const ReportsTab: React.FC = () => {
               Clear Dates
             </button>
           )}
-        </div>
+        </div>}
 
         {/* Period Comparison Banner */}
-        {periodComparison && (
+        {periodComparison && !isBalanceSheet && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="text-slate-600">
@@ -931,8 +994,10 @@ export const ReportsTab: React.FC = () => {
           </div>
         )}
 
+        {balanceSheet && <BalanceSheetView sheet={balanceSheet} currency={currency} />}
+
         {/* Report Table */}
-        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+        {!isBalanceSheet && <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
@@ -979,7 +1044,7 @@ export const ReportsTab: React.FC = () => {
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     );
   }
