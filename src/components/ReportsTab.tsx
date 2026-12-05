@@ -37,6 +37,7 @@ import {
   generateExpenseAnalytics,
   generateFinancialReports,
   generateProductAndCustomerAnalytics,
+  isService,
 } from '../lib/accountingEngine';
 import { exportReportCSV, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { round2, todayISO } from '../types/accounting';
@@ -182,7 +183,7 @@ export const ReportsTab: React.FC = () => {
   );
 
   const invValuation = useMemo(
-    () => computeInventoryValuation(products, stockMovements),
+    () => computeInventoryValuation(products.filter((p) => !isService(p)), stockMovements),
     [products, stockMovements]
   );
 

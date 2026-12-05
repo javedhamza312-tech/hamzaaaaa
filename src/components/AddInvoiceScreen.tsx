@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
+import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays, isService } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { postVoucher, saveProduct } from '../services/firestoreService';
@@ -59,6 +59,8 @@ interface AddInvoiceScreenProps {
   payments: PaymentRecord[];
   invoiceTemplates?: InvoiceTemplateConfig[];
   prefillPartyId?: string;
+  /** Opens the item popup with this item chosen. */
+  prefillProductId?: string;
   editDraft?: Voucher;
   duplicateFrom?: Voucher;
   convertedFromDoc?: CommercialDocument;
@@ -115,6 +117,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   payments,
   invoiceTemplates = [],
   prefillPartyId,
+  prefillProductId,
   editDraft,
   duplicateFrom,
   convertedFromDoc,
@@ -470,7 +473,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     }
     for (const [prodId, reqQty] of qtyByProd.entries()) {
       const prod = products.find((p) => p.id === prodId);
-      if (prod && reqQty > prod.currentStock) {
+      if (prod && !isService(prod) && reqQty > prod.currentStock) {
         warnings.set(prodId, {
           available: prod.currentStock,
           requested: reqQty,
@@ -880,6 +883,16 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     setDraftItemTaxRate(String(taxObj?.rate || 0));
   };
 
+  // Opened from an item's screen: go straight to its quantity and rate.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    const product = products.find((p) => p.id === prefillProductId);
+    if (!product || prefilled.current) return;
+    prefilled.current = true;
+    openAddItemModal();
+    handleSelectProductInModal(product);
+  }, [prefillProductId, products]);
+
   const handleCreateProductFromInvoice = async () => {
     if (!uid || !newProdName.trim() || creatingProduct) return;
     setCreatingProduct(true);
@@ -934,7 +947,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         ? round2(netAmount - round2(netAmount / (1 + itemTaxRate / 100)))
         : round2((netAmount * itemTaxRate) / 100);
     const insufficientStock = Boolean(
-      draftSelectedProduct && qty > draftSelectedProduct.currentStock
+      draftSelectedProduct && !isService(draftSelectedProduct) && qty > draftSelectedProduct.currentStock
     );
     return {
       qty,
@@ -2597,14 +2610,14 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                               <div className="text-sm text-black truncate">{p.name}</div>
                               <div
                                 className={`text-[11px] ${
-                                  p.currentStock <= 0
+                                  p.currentStock <= 0 && !isService(p)
                                     ? 'text-red-600 font-semibold'
-                                    : p.currentStock <= p.minStock
+                                    : p.currentStock <= p.minStock && !isService(p)
                                       ? 'text-amber-600'
                                       : 'text-slate-500'
                                 }`}
                               >
-                                Available Stock: {p.currentStock} {p.unit}
+                                {isService(p) ? 'Service' : `Available Stock: ${p.currentStock} ${p.unit}`}
                               </div>
                             </div>
                             <span className="font-mono-num text-sm text-[#087C46] shrink-0">

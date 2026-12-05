@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
-import { defaultWarehouseName } from '../lib/accountingEngine';
+import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -53,7 +53,7 @@ export const VoucherFormModal: React.FC = () => {
   if (type === 'sales') {
     return (
       <AddInvoiceScreen
-        key={`sales_${activeBusinessId}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}_${voucherPrefill?.convertedFromDoc?.id || ''}`}
+        key={`sales_${activeBusinessId}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.productId || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}_${voucherPrefill?.convertedFromDoc?.id || ''}`}
         uid={activeBusinessId}
         business={business}
         accounts={accounts}
@@ -64,6 +64,7 @@ export const VoucherFormModal: React.FC = () => {
         payments={payments}
         invoiceTemplates={invoiceTemplates}
         prefillPartyId={voucherPrefill?.partyId}
+        prefillProductId={voucherPrefill?.productId}
         editDraft={voucherPrefill?.editDraft}
         duplicateFrom={voucherPrefill?.duplicateFrom}
         convertedFromDoc={voucherPrefill?.convertedFromDoc}
@@ -81,7 +82,7 @@ export const VoucherFormModal: React.FC = () => {
 
   return (
     <VoucherFormInner
-      key={`${type}_${activeBusinessId}_${voucherPrefill?.mode || ''}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.paymentAccountId || ''}_${voucherPrefill?.linkedVoucher?.id || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}`}
+      key={`${type}_${activeBusinessId}_${voucherPrefill?.mode || ''}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.paymentAccountId || ''}_${voucherPrefill?.productId || ''}_${voucherPrefill?.linkedVoucher?.id || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}`}
       type={type}
       uid={activeBusinessId}
       business={business}
@@ -239,15 +240,36 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     if (prefill?.linkedVoucher?.items && prefill.linkedVoucher.items.length > 0 && isReturnOrNote) {
       return prefill.linkedVoucher.items;
     }
+    const picked = products.find((p) => p.id === prefill?.productId);
+    if (picked && (type === 'sales' || type === 'purchase')) {
+      const tax = taxRates.find((tr) => tr.isActive && tr.id === picked.taxRateId);
+      const rate = type === 'purchase' ? picked.purchaseRate : picked.saleRate;
+      const taxAmount = round2((rate * (tax?.rate || 0)) / 100);
+      return [
+        {
+          ...makeEmptyItem(),
+          productId: picked.id,
+          name: picked.name,
+          unit: picked.unit,
+          rate,
+          taxRateId: tax?.id || '',
+          taxName: tax?.name || 'No Tax',
+          taxRate: tax?.rate || 0,
+          taxAmount,
+          lineTotal: round2(rate + taxAmount),
+        },
+      ];
+    }
     return [makeEmptyItem()];
   });
   // Purchase default: Inventory when every line is a stock product (perpetual inventory),
   // otherwise the Purchase Account. Never an Income/Sales account.
   const autoPurchaseAccountId = useMemo(() => {
     const named = items.filter((r) => r.productId || r.name.trim());
-    const allStock = named.length > 0 && named.every((r) => Boolean(r.productId));
+    const allStock =
+      named.length > 0 && named.every((r) => Boolean(r.productId) && !isService(products.find((p) => p.id === r.productId)));
     return (allStock && inventoryAccountId) || purchaseMainAccountId || purchaseAccounts[0]?.id || '';
-  }, [items, inventoryAccountId, purchaseMainAccountId, purchaseAccounts]);
+  }, [items, products, inventoryAccountId, purchaseMainAccountId, purchaseAccounts]);
   const defaultPrimaryAccountId = isSalesSide
     ? findSystemAccount(accounts, 'SALES_MAIN')?.id || salesAccounts[0]?.id || ''
     : isPurchaseSide
@@ -937,7 +959,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                             <option value="">-- Custom Service / Select Product --</option>
                             {products.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.name} (Stock: {p.currentStock} {p.unit})
+                                {p.name} ({isService(p) ? 'Service' : `Stock: ${p.currentStock} ${p.unit}`})
                               </option>
                             ))}
                           </select>

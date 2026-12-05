@@ -1,5 +1,5 @@
 import { messageUrl, templateText } from '../lib/messageTemplates';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
   ChevronLeft,
@@ -29,11 +29,12 @@ import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { cancelVoucherWithReversal, deleteVoucherAndReverse } from '../services/firestoreService';
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
+import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
+import { MenuItem, ScreenMenu } from './ScreenMenu';
 
 type Choice = { label: string; type: VoucherType; mode?: 'expense' | 'supplier_payment' | 'customer_receipt' };
-type MenuItem = { label: string; danger?: boolean; run: () => void };
 
 /** What can be started from an account, by its kind. */
 function transactionChoices(category: AccountWithBalance['category']): Choice[] {
@@ -94,30 +95,6 @@ const badge = (v: Voucher): [string, string] | null => {
   return v.paidAmount > 0.001 ? ['Partial', 'text-blue-700'] : ['Unpaid', 'text-orange-600'];
 };
 
-const Menu: React.FC<{ items: MenuItem[]; onClose: () => void; className: string }> = ({ items, onClose, className }) => (
-  <>
-    <button type="button" aria-label="Close menu" className="fixed inset-0 z-10 cursor-default" onClick={onClose} />
-    <div role="menu" className={`absolute z-20 w-52 bg-white border border-slate-200 rounded-md shadow-xl py-1 ${className}`}>
-      {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onClose();
-            item.run();
-          }}
-          className={`w-full min-h-[40px] px-3 text-left text-sm cursor-pointer hover:bg-slate-50 ${
-            item.danger ? 'text-red-600' : 'text-slate-800'
-          }`}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  </>
-);
-
 /** Book Keeper style account screen, opened by tapping an account anywhere in the app. */
 export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) => {
   const formatDate = useFormatDate();
@@ -151,18 +128,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const [paying, setPaying] = useState<Voucher | null>(null);
   const [message, setMessage] = useState('');
 
-  // The phone's back button closes this screen instead of leaving the website.
-  const closeRef = useRef(openAccount);
-  closeRef.current = openAccount;
-  useEffect(() => {
-    window.history.pushState({ ...window.history.state, hpAccount: true }, '');
-    const onBack = () => closeRef.current(null);
-    window.addEventListener('popstate', onBack);
-    return () => {
-      window.removeEventListener('popstate', onBack);
-      if (window.history.state?.hpAccount) window.history.back();
-    };
-  }, []);
+  useBackToClose(() => openAccount(null));
 
   const related = useMemo(
     () => accountVouchers(accountId, vouchers, journalEntries),
@@ -407,7 +373,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
-              {menu === 'account' && <Menu items={accountMenu} onClose={() => setMenu('')} className="end-0 top-10" />}
+              {menu === 'account' && <ScreenMenu items={accountMenu} onClose={() => setMenu('')} className="end-0 top-10" />}
             </div>
           </div>
           <div className="bg-white border-b border-slate-200 p-2">
@@ -467,7 +433,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
                 <Plus className="w-6 h-6" />
               </button>
               {menu === 'new' && (
-                <Menu
+                <ScreenMenu
                   items={transactionChoices(account.category).map((c) => ({ label: c.label, run: () => start(c) }))}
                   onClose={() => setMenu('')}
                   className="end-0 top-14"
@@ -639,7 +605,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
                             <MoreHorizontal className="w-5 h-5" />
                           </button>
                           {menu === v.id && (
-                            <Menu items={voucherMenu(v)} onClose={() => setMenu('')} className="end-0 bottom-10" />
+                            <ScreenMenu items={voucherMenu(v)} onClose={() => setMenu('')} className="end-0 bottom-10" />
                           )}
                         </div>
                       </div>

@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
-import { formatCurrency, formatNumber, generateFinancialReports } from '../lib/accountingEngine';
+import { formatCurrency, formatNumber, generateFinancialReports, isService } from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
 // Loaded when first opened, so the dashboard stays light.
@@ -200,7 +200,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const inventoryValue = round2(
       products.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchaseRate, 0)
     );
-    const lowStockCount = products.filter((p) => p.currentStock <= p.minStock).length;
+    const lowStockCount = products.filter((p) => !isService(p) && p.currentStock <= p.minStock).length;
 
     return {
       cashTotal,
