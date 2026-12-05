@@ -24,6 +24,10 @@ const HELP: [string, string][] = [
     'More, Settings, Miscellaneous (Messages). Change the text of each message and use tags such as %%name%% or %%amount%%. Turn on “Send message after saving” to be asked after each new sale, purchase, receipt, payment, estimate or order. The website only prepares the message: you press send in WhatsApp or SMS.',
   ],
   [
+    'Items and services',
+    'Open Inventory and press an item to see what is left and its history, or to record stock in, stock out, a sale or a purchase. Add labour, freight and the like on the Service tab: a service has no stock.',
+  ],
+  [
     'Backup',
     'Open More, Settings, Backup & Data. “Download backup” saves a full copy of this business to your device. Keep a copy somewhere safe.',
   ],
@@ -70,6 +74,10 @@ const PRIVACY: [string, string][] = [
 
 // Names of screens and buttons that are shown in English stay in English.
 const HELP_UR: [string, string][] = [
+  [
+    'اشیاء اور خدمات',
+    'Inventory کھول کر کسی چیز کو دبائیں: باقی مقدار اور پوری تاریخ نظر آتی ہے، اور وہیں سے Stock In، Stock Out، سیل یا خریداری درج ہوتی ہے۔ مزدوری یا کرایہ جیسی خدمات Service ٹیب پر شامل کریں: خدمت کا اسٹاک نہیں ہوتا۔',
+  ],
   [
     'گاہک کو پیغام',
     'More، Settings، Miscellaneous (Messages)۔ ہر پیغام کی عبارت خود بدلیں اور %%name%% یا %%amount%% جیسے ٹیگ استعمال کریں۔ “محفوظ کرنے کے بعد پیغام بھیجیں” آن کریں تو ہر نئی سیل، خریداری، رسید، ادائیگی، تخمینے یا آرڈر کے بعد پوچھا جائے گا۔ ویب سائٹ صرف پیغام تیار کرتی ہے: بھیجنے کا بٹن WhatsApp یا SMS میں آپ دباتے ہیں۔',

@@ -25,6 +25,15 @@ import {
 import { noteUnitCost } from './costing';
 
 /**
+ * Items in this category are services (labour, freight…): they are sold and bought like any item
+ * but hold no stock, so they never change quantities, item cost or Cost of Goods Sold.
+ */
+export const SERVICE_CATEGORY = 'Service';
+// An item that already holds stock stays a stock item, whatever its category is called.
+export const isService = (product: Partial<Pick<Product, 'category' | 'openingStock' | 'currentStock'>> | undefined): boolean =>
+  product?.category === SERVICE_CATEGORY && !Number(product.openingStock) && !Number(product.currentStock);
+
+/**
  * Perpetual-inventory Cost of Goods Sold lines for stock products on a sales-side voucher.
  * - sales: Dr Cost of Goods Sold / Cr Inventory at product cost (purchaseRate × qty)
  * - sales_return / credit_note that return goods to stock: the reverse
@@ -33,7 +42,7 @@ import { noteUnitCost } from './costing';
 export function buildCogsJournalLines(params: {
   voucherType: Voucher['voucherType'];
   items: VoucherLineItem[];
-  productsById: Map<string, Pick<Product, 'id' | 'purchaseRate'>>;
+  productsById: Map<string, Pick<Product, 'id' | 'purchaseRate'> & Partial<Pick<Product, 'category' | 'openingStock' | 'currentStock'>>>;
   accounts: Account[];
   returnStock?: boolean;
 }): JournalLineInput[] {
@@ -46,7 +55,7 @@ export function buildCogsJournalLines(params: {
   for (const item of items) {
     if (!item.productId) continue;
     const prod = productsById.get(item.productId);
-    if (!prod) continue;
+    if (!prod || isService(prod)) continue;
     costMinor += toMinor(Math.abs(Number(item.quantity) || 0) * (Number(prod.purchaseRate) || 0));
   }
   if (costMinor <= 0) return [];

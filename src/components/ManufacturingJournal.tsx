@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Minus, Plus } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { defaultWarehouseName, formatNumber } from '../lib/accountingEngine';
+import { defaultWarehouseName, formatNumber, isService } from '../lib/accountingEngine';
 import { confirmDelete } from '../lib/confirmDelete';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeManufacturing, findRecipe, isManufacturing, nextManufacturingNumber } from '../lib/manufacturing';
@@ -248,7 +248,7 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
                     className={field}
                   >
                     <option value="">Select item</option>
-                    {products.map((p) => (
+                    {products.filter((p) => !isService(p)).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>

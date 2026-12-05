@@ -78,6 +78,8 @@ export type AccountAction = 'edit' | 'delete' | 'restore';
 
 export interface VoucherModalPrefill {
   partyId?: string;
+  /** Item to put on a new sale or purchase. */
+  productId?: string;
   /** Cash or bank account the money moves through. */
   paymentAccountId?: string;
   linkedVoucher?: Voucher;

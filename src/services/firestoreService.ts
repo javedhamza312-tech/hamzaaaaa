@@ -78,6 +78,7 @@ import {
   dueRecurringDates,
   buildCashClosingLines,
   computeCashClosing,
+  isService,
 } from '../lib/accountingEngine';
 import {
   findSystemAccount,
@@ -2354,7 +2355,7 @@ export async function postVoucher(
       }
       const isPurchaseSide = ['purchase', 'purchase_return', 'debit_note'].includes(voucherType);
       if (isPurchaseSide && primaryAccount?.systemCode === 'INVENTORY_MAIN') {
-        const nonStock = lineItems.filter((it) => !it.productId);
+        const nonStock = lineItems.filter((it) => !it.productId || isService(params.products?.find((p) => p.id === it.productId)));
         if (nonStock.length > 0) {
           throw new Error(
             `Inventory can only be debited for stock products. "${nonStock[0].name}" is not a stock product — select a product or choose Purchase Account / an expense account.`
@@ -2811,7 +2812,7 @@ export async function postVoucher(
           for (const item of items) {
             if (!item.productId) continue;
             const prod = liveProductsMap.get(item.productId);
-            if (!prod) continue;
+            if (!prod || isService(prod)) continue;
 
             let stockDelta = 0;
             let movementType: StockMovement['movementType'] = 'sale';

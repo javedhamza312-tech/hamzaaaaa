@@ -6,8 +6,9 @@ import {
   Barcode,
   Boxes,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
-  Edit2,
   PackageMinus,
   PackagePlus,
   PackageX,
@@ -20,7 +21,9 @@ import {
 } from 'lucide-react';
 import { WarehouseStockPanel } from './WarehouseStockPanel';
 import { BarcodeLabelsPanel } from './BarcodeLabelsPanel';
-import { computeWarehouseStock, defaultWarehouseName } from '../lib/accountingEngine';
+import { ProductScreen } from './ProductScreen';
+import { computeWarehouseStock, defaultWarehouseName, isService, SERVICE_CATEGORY } from '../lib/accountingEngine';
+import { productLedger } from '../lib/productActivity';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
@@ -36,7 +39,16 @@ import { Product, round2, todayISO } from '../types/accounting';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 
-type InvSubTab = 'products' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
+type InvSubTab = 'products' | 'units' | 'services' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
+const MORE_TABS: [InvSubTab, string][] = [
+  ['categories', 'Categories'],
+  ['labels', 'Barcode Labels'],
+  ['movements', 'Stock Ops & Audit'],
+  ['alerts', 'Alerts'],
+  ['valuation', 'Valuation (FIFO/Avg)'],
+  ['ledger', 'Product Ledger'],
+];
+
 type StockStatusFilter = 'all' | 'in_stock' | 'low' | 'out' | 'over' | 'expiring';
 
 function daysUntilExpiry(expiryDate?: string): number | null {
@@ -59,8 +71,15 @@ export const InventoryTab: React.FC = () => {
     warehouses,
     taxRates,
     stockMovements,
+    setActiveTab,
     t,
   } = useBook();
+  const stockProducts = useMemo(() => products.filter((p) => !isService(p)), [products]);
+  const services = useMemo(() => products.filter(isService), [products]);
+  const [openId, setOpenId] = useState('');
+  const [unitFilter, setUnitFilter] = useState('');
+  const [serviceForm, setServiceForm] = useState(false);
+  const [moveError, setMoveError] = useState('');
   const [subTab, setSubTab] = useState<InvSubTab>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
@@ -129,12 +148,12 @@ export const InventoryTab: React.FC = () => {
   const currency = business?.currency || 'PKR';
 
   const stockAlerts = useMemo(() => {
-    const outOfStock = products.filter((p) => p.currentStock <= 0);
-    const lowStock = products.filter((p) => p.currentStock > 0 && p.currentStock <= p.minStock);
-    const overStock = products.filter(
+    const outOfStock = stockProducts.filter((p) => p.currentStock <= 0);
+    const lowStock = stockProducts.filter((p) => p.currentStock > 0 && p.currentStock <= p.minStock);
+    const overStock = stockProducts.filter(
       (p) => (p.maxStock || 0) > 0 && p.currentStock > (p.maxStock || 0)
     );
-    const expiringSoon = products.filter((p) => {
+    const expiringSoon = stockProducts.filter((p) => {
       const days = daysUntilExpiry(p.expiryDate);
       return days !== null && days <= 30;
     });
@@ -151,11 +170,12 @@ export const InventoryTab: React.FC = () => {
       expiringSoon,
       totalAlerts: uniqueAlertIds.size,
     };
-  }, [products]);
+  }, [stockProducts]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const matches = stockProducts.filter((p) => {
+      if (unitFilter && p.unit !== unitFilter) return false;
       if (catFilter !== 'All' && (p.category || 'Uncategorized') !== catFilter) return false;
       if (statusFilter === 'out' && p.currentStock > 0) return false;
       if (statusFilter === 'low' && (p.currentStock <= 0 || p.currentStock > p.minStock)) return false;
@@ -179,60 +199,56 @@ export const InventoryTab: React.FC = () => {
       }
       return true;
     });
-  }, [products, catFilter, statusFilter, search]);
+    return matches.sort((a, b) => a.name.localeCompare(b.name));
+  }, [stockProducts, unitFilter, catFilter, statusFilter, search]);
+
+  const units = useMemo(() => {
+    const byUnit = new Map<string, { items: number; conversions: Set<string> }>();
+    for (const p of products) {
+      const entry = byUnit.get(p.unit) || { items: 0, conversions: new Set<string>() };
+      if (!isService(p)) entry.items++;
+      if (p.secondaryUnit && p.conversionFactor) {
+        entry.conversions.add(`1 ${p.secondaryUnit} = ${p.conversionFactor} ${p.unit}`);
+      }
+      byUnit.set(p.unit, entry);
+    }
+    return [...byUnit].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [products]);
 
   const valuationData = useMemo(
     () =>
       computeInventoryValuation(
-        products,
+        stockProducts,
         stockMovements,
         valuationViewMethod === 'product_default' ? undefined : valuationViewMethod
       ),
-    [products, stockMovements, valuationViewMethod]
+    [stockProducts, stockMovements, valuationViewMethod]
   );
 
   const retailTotal = useMemo(
-    () => round2(products.reduce((s, p) => s + Math.max(0, p.currentStock) * p.saleRate, 0)),
-    [products]
+    () => round2(stockProducts.reduce((s, p) => s + Math.max(0, p.currentStock) * p.saleRate, 0)),
+    [stockProducts]
   );
 
   const productLedgerRows = useMemo(() => {
-    const targetId = ledgerProductId || products[0]?.id || '';
-    const prod = products.find((p) => p.id === targetId);
-    if (!prod) return { prod: null, rows: [] };
-
-    const moves = stockMovements
-      .filter((m) => m.productId === prod.id)
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    let running = 0;
-    const rows = moves.map((m) => {
-      let delta = 0;
-      if (['in', 'purchase', 'sales_return'].includes(m.movementType)) delta = Math.abs(m.quantity);
-      else if (['out', 'sale', 'purchase_return', 'damaged'].includes(m.movementType)) {
-        delta = -Math.abs(m.quantity);
-      } else if (m.movementType === 'adjustment' || m.movementType === 'count') {
-        delta = m.quantity;
-      }
-      running = round2(running + delta);
-      return { ...m, delta, running };
-    });
-
-    return { prod, rows };
-  }, [ledgerProductId, products, stockMovements]);
+    const targetId = ledgerProductId || stockProducts[0]?.id || '';
+    const prod = stockProducts.find((p) => p.id === targetId);
+    return { prod: prod || null, rows: prod ? productLedger(prod.id, stockMovements) : [] };
+  }, [ledgerProductId, stockProducts, stockMovements]);
 
   const selectedMoveProduct = useMemo(
     () => products.find((p) => p.id === moveProductId) || null,
     [products, moveProductId]
   );
 
-  const openAddProduct = (prefillBarcode = '') => {
+  const openAddProduct = (prefillBarcode = '', service = false) => {
+    setServiceForm(service);
     setEditingProduct(null);
     setPName('');
     setPVariant('');
     setPSku('');
     setPBarcode(prefillBarcode);
-    setPCategory(categories[0]?.name || '');
+    setPCategory(service ? SERVICE_CATEGORY : categories.find((c) => c.name !== SERVICE_CATEGORY)?.name || '');
     setPUnit('Pcs');
     setPSecondaryUnit('');
     setPConversionFactor('');
@@ -241,7 +257,7 @@ export const InventoryTab: React.FC = () => {
     setPWholesaleRate('0');
     setPTaxRateId('');
     setPOpeningStock('0');
-    setPMinStock('5');
+    setPMinStock(service ? '0' : '5');
     setPMaxStock('0');
     setPBatchNumber('');
     setPExpiryDate('');
@@ -254,6 +270,7 @@ export const InventoryTab: React.FC = () => {
   };
 
   const openEditProduct = (p: Product) => {
+    setServiceForm(isService(p));
     setEditingProduct(p);
     setPName(p.name);
     setPVariant(p.variant || '');
@@ -342,12 +359,13 @@ export const InventoryTab: React.FC = () => {
     type: 'in' | 'out' | 'adjustment' | 'transfer' | 'damaged' | 'count',
     prod?: Product
   ) => {
-    const target = prod || products[0];
+    const target = prod || stockProducts[0];
     if (!target) {
       setBannerNotice('Please add at least one product first before recording a stock movement.');
       return;
     }
     setBannerNotice(null);
+    setMoveError('');
     setMoveModalType(type);
     setMoveProductId(target.id);
     setMoveQty('1');
@@ -380,6 +398,7 @@ export const InventoryTab: React.FC = () => {
     const prod = products.find((p) => p.id === moveProductId);
     if (!prod) return;
     setSavingMove(true);
+    setMoveError('');
     try {
       const res = await recordStockMovement(activeBusinessId, {
         product: prod,
@@ -408,7 +427,8 @@ export const InventoryTab: React.FC = () => {
           (res.ledgerPosted ? ' Inventory value change posted to the ledger.' : '')
       );
     } catch (err) {
-      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to record stock movement.'));
+      // Shown in the form: a message behind it would not be seen.
+      setMoveError(getFriendlyErrorMessage(err, 'Failed to record stock movement.'));
     } finally {
       setSavingMove(false);
     }
@@ -417,6 +437,10 @@ export const InventoryTab: React.FC = () => {
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBusinessId || !newCatName.trim() || !can('manageInventory')) return;
+    if (newCatName.trim().toLowerCase() === SERVICE_CATEGORY.toLowerCase()) {
+      setBannerNotice('"Service" is used for services: add those from the Service tab.');
+      return;
+    }
     await createProductCategory(activeBusinessId, newCatName.trim());
     setNewCatName('');
   };
@@ -451,97 +475,130 @@ export const InventoryTab: React.FC = () => {
         </div>
       )}
 
-      {/* Top Inventory KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-        <div className="bg-white border border-slate-200 rounded p-2.5">
-          <div className="text-slate-500">Total Products</div>
-          <div className="font-bold font-mono-num text-sm text-slate-900 mt-0.5">{products.length}</div>
+      <div className="bg-[#087C46] text-white rounded-md overflow-hidden">
+        <div className="h-14 px-2 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="min-h-[36px] ps-2 pe-3 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold flex items-center cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5 rtl:rotate-180" /> Back
+          </button>
+          <h2 className="flex-1 text-center text-base font-bold">Inventory</h2>
+          {can('manageInventory') && (subTab === 'products' || subTab === 'services') ? (
+            <button
+              type="button"
+              aria-label={subTab === 'services' ? 'Add Service' : 'Add Product'}
+              onClick={() =>
+                openAddProduct(
+                  subTab === 'products' && /^\d{4,}$/.test(search.trim()) ? search.trim() : '',
+                  subTab === 'services'
+                )
+              }
+              className="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-6 h-6" />
+            </button>
+          ) : (
+            <span className="w-10" />
+          )}
         </div>
-        <div className="bg-white border border-slate-200 rounded p-2.5">
-          <div className="text-slate-500">Out of Stock</div>
-          <div className="font-bold font-mono-num text-sm text-red-600 mt-0.5">
-            {stockAlerts.outOfStock.length}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded p-2.5">
-          <div className="text-slate-500">Low / Expiring Alerts</div>
-          <div className="font-bold font-mono-num text-sm text-orange-600 mt-0.5">
-            {stockAlerts.lowStock.length + stockAlerts.expiringSoon.length}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded p-2.5">
-          <div className="text-slate-500">Weighted Avg Value</div>
-          <div className="font-bold font-mono-num text-sm text-[#087C46] mt-0.5">
-            {formatCurrency(valuationData.totalWeightedValue, currency)}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded p-2.5 col-span-2 sm:col-span-1">
-          <div className="text-slate-500">FIFO Value</div>
-          <div className="font-bold font-mono-num text-sm text-blue-700 mt-0.5">
-            {formatCurrency(valuationData.totalFifoValue, currency)}
-          </div>
+        <div role="tablist" className="bg-slate-100 p-1 flex gap-1">
+          {(
+            [
+              ['products', 'Inventory Item'],
+              ['units', 'Units Of Measure'],
+              ['services', 'Service'],
+              ['warehouses', 'Warehouse'],
+              ['more', 'More'],
+            ] as const
+          ).map(([key, label]) => {
+            const inMore = MORE_TABS.some(([k]) => k === subTab);
+            const selected = key === 'more' ? inMore : subTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setSubTab(key === 'more' ? (inMore ? subTab : 'categories') : key)}
+                className={`flex-1 min-w-0 min-h-[40px] px-1 rounded-full text-[11px] sm:text-xs leading-tight font-bold cursor-pointer ${
+                  selected ? 'bg-white text-slate-900 shadow' : 'text-slate-700'
+                }`}
+              >
+                {label}
+                {key === 'more' && stockAlerts.totalAlerts > 0 ? ` (${stockAlerts.totalAlerts})` : ''}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Sub-navigation bar */}
-      <div className="bg-white border border-slate-200 rounded-md p-2 flex items-center gap-1.5 overflow-x-auto">
-        {(
-          [
-            ['products', `Products (${products.length})`],
-            ['categories', `Categories (${categories.length})`],
-            ['warehouses', 'Warehouse Stock'],
-            ['labels', 'Barcode Labels'],
-            ['movements', 'Stock Ops & Audit'],
-            ['alerts', `Alerts (${stockAlerts.totalAlerts})`],
-            ['valuation', 'Valuation (FIFO/Avg)'],
-            ['ledger', 'Product Ledger'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setSubTab(key)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded whitespace-nowrap cursor-pointer ${
-              subTab === key
-                ? 'bg-[#087C46] text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {MORE_TABS.some(([key]) => key === subTab) && (
+        <div className="flex gap-1.5 overflow-x-auto">
+          {MORE_TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSubTab(key)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap cursor-pointer ${
+                subTab === key ? 'bg-[#087C46] text-white' : 'bg-white border border-slate-200 text-slate-700'
+              }`}
+            >
+              {label}
+              {key === 'alerts' ? ` (${stockAlerts.totalAlerts})` : ''}
+            </button>
+          ))}
+        </div>
+      )}
 
       {subTab === 'warehouses' && <WarehouseStockPanel onTransfer={(p) => openStockMove('transfer', p)} />}
 
       {subTab === 'labels' && <BarcodeLabelsPanel />}
 
-      {/* PRODUCTS LIST */}
+      {/* ITEM LIST */}
       {subTab === 'products' && (
-        <div className="space-y-3">
-          <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[180px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search Name, Variant, SKU, Barcode, Batch..."
-                  className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setScannerMode('search')}
-                className="min-h-[38px] px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"
-                title="Scan Barcode"
-              >
-                <Camera className="w-4 h-4 text-[#087C46]" /> Scan
-              </button>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Name, SKU, Barcode..."
+                aria-label="Search items"
+                className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setScannerMode('search')}
+              aria-label="Scan Barcode"
+              title="Scan Barcode"
+              className="w-10 h-10 border border-slate-300 bg-white rounded-full flex items-center justify-center cursor-pointer"
+            >
+              <Camera className="w-4 h-4 text-[#087C46]" />
+            </button>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StockStatusFilter)}
+              aria-label="Stock filter"
+              className="min-h-[40px] border border-slate-300 rounded px-2 text-xs bg-white"
+            >
+              <option value="all">All stock</option>
+              <option value="in_stock">Healthy Stock</option>
+              <option value="low">Low Stock ({stockAlerts.lowStock.length})</option>
+              <option value="out">Out of Stock ({stockAlerts.outOfStock.length})</option>
+              <option value="over">Overstock ({stockAlerts.overStock.length})</option>
+              <option value="expiring">Expiring in 30 days ({stockAlerts.expiringSoon.length})</option>
+            </select>
+            {categories.length > 0 && (
               <select
                 value={catFilter}
                 onChange={(e) => setCatFilter(e.target.value)}
-                className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
+                aria-label="Category filter"
+                className="min-h-[40px] border border-slate-300 rounded px-2 text-xs bg-white"
               >
                 <option value="All">All Categories</option>
                 {categories.map((c) => (
@@ -550,186 +607,141 @@ export const InventoryTab: React.FC = () => {
                   </option>
                 ))}
               </select>
-              <button
-                onClick={() => openAddProduct(search.trim() && /^\d{4,}$/.test(search.trim()) ? search.trim() : '')}
-                className="min-h-[38px] px-3.5 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Add Product
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ['all', 'All'],
-                  ['in_stock', 'Healthy Stock'],
-                  ['low', `Low Stock (${stockAlerts.lowStock.length})`],
-                  ['out', `Out of Stock (${stockAlerts.outOfStock.length})`],
-                  ['over', `Overstock (${stockAlerts.overStock.length})`],
-                  ['expiring', `Expiring <=30d (${stockAlerts.expiringSoon.length})`],
-                ] as const
-              ).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setStatusFilter(k)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                    statusFilter === k
-                      ? 'bg-[#087C46] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+            )}
           </div>
+          {unitFilter && (
+            <button
+              type="button"
+              onClick={() => setUnitFilter('')}
+              className="px-3 py-1 rounded-full bg-emerald-100 text-[#087C46] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              Unit: {unitFilter} <X className="w-3 h-3" />
+            </button>
+          )}
 
           <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+            <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
+              <span>Name</span>
+              <span>Units Left</span>
+            </div>
             {filteredProducts.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <p className="text-sm text-slate-500">No products match the current filters.</p>
-                <button
-                  onClick={() => openAddProduct()}
-                  className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
-                >
-                  + Add Product
-                </button>
-              </div>
+              <p className="p-8 text-center text-sm text-slate-500">
+                {stockProducts.length === 0 ? 'No items yet. Press + to add one.' : 'No items match.'}
+              </p>
             ) : (
               <div className="divide-y divide-slate-200">
-                <div className="px-3.5 py-2 flex justify-between text-xs font-bold text-slate-900 uppercase">
-                  <span>Item name</span>
-                  <span>Units left</span>
-                </div>
                 {filteredProducts.map((p) => {
-                  const isOut = p.currentStock <= 0;
-                  const isLow = !isOut && p.currentStock <= p.minStock;
-                  const isOver = (p.maxStock || 0) > 0 && p.currentStock > (p.maxStock || 0);
+                  const low = p.minStock > 0 && p.currentStock <= p.minStock;
                   const expDays = daysUntilExpiry(p.expiryDate);
                   return (
-                    <div
+                    <button
                       key={p.id}
-                      className="px-3.5 py-2.5 space-y-1.5 hover:bg-slate-50"
+                      type="button"
+                      data-item={p.name}
+                      onClick={() => setOpenId(p.id)}
+                      className="w-full min-h-[60px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {p.imageUrl ? (
-                          <img
-                            src={p.imageUrl}
-                            alt={p.name}
-                            className="w-14 h-14 rounded border border-slate-200 object-cover shrink-0 bg-white"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-400">
-                            <Boxes className="w-4 h-4" />
-                          </div>
+                      {p.imageUrl && (
+                        <img src={p.imageUrl} alt="" className="w-10 h-10 rounded border border-slate-200 object-cover shrink-0" />
+                      )}
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold text-slate-900 truncate">
+                          {p.name}
+                          {p.variant ? ` · ${p.variant}` : ''}
+                        </span>
+                        {low && <span className="block text-[11px] font-semibold text-orange-600">Low stock</span>}
+                        {expDays !== null && expDays <= 30 && (
+                          <span className="block text-[11px] font-semibold text-red-600">
+                            {expDays < 0 ? 'Expired' : `Expires in ${expDays} days`}
+                          </span>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-slate-900 truncate">
-                              {p.name}
-                            </span>
-                            {p.variant && (
-                              <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
-                                {p.variant}
-                              </span>
-                            )}
-                            {isOut && (
-                              <span className="text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded uppercase">
-                                Out of Stock
-                              </span>
-                            )}
-                            {isLow && (
-                              <span className="text-[10px] font-bold text-orange-700 bg-orange-50 px-1.5 py-0.5 rounded uppercase">
-                                Low Stock
-                              </span>
-                            )}
-                            {isOver && (
-                              <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded uppercase">
-                                Overstock
-                              </span>
-                            )}
-                            {expDays !== null && expDays <= 30 && (
-                              <span className="text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded uppercase">
-                                {expDays < 0 ? 'Expired' : `Exp ${expDays}d`}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div
-                          className={`shrink-0 text-right text-[15px] font-semibold tabular-nums ${isOut || isLow ? 'text-red-600' : 'text-green-700'}`}
-                        >
-                          {p.currentStock} {p.unit}
-                          {p.secondaryUnit && p.conversionFactor ? (
-                            <span className="block text-[11px] font-normal text-slate-500">
-                              {round2(p.currentStock / p.conversionFactor)} {p.secondaryUnit}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap justify-between gap-x-4 text-[13px] italic text-slate-700">
-                        <span>Purchase Price: {formatNumber(p.purchaseRate)}</span>
-                        <span>Sale Price: {formatNumber(p.saleRate)}</span>
-                        {(p.wholesaleRate || 0) > 0 && <span>Wholesale: {formatNumber(p.wholesaleRate || 0)}</span>}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[11px] text-slate-500 flex flex-wrap gap-2 mt-0.5">
-                            <span>{p.category || 'General'}</span>
-                            {p.sku && <span>· SKU: {p.sku}</span>}
-                            {p.barcode && (
-                              <span className="flex items-center gap-0.5">
-                                · <Barcode className="w-3 h-3" /> {p.barcode}
-                              </span>
-                            )}
-                            {p.secondaryUnit && p.conversionFactor && (
-                              <span>
-                                · 1 {p.secondaryUnit} = {p.conversionFactor} {p.unit}
-                              </span>
-                            )}
-                            {p.batchNumber && <span>· Batch: {p.batchNumber}</span>}
-                            {p.expiryDate && <span>· Exp: {p.expiryDate}</span>}
-                            <span>· {p.valuationMethod === 'fifo' ? 'FIFO' : 'W.Avg'}</span>
-                            <span>· {p.location || 'Main Warehouse'}</span>
-                          </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => openStockMove('in', p)}
-                            className="p-1.5 text-[#087C46] hover:bg-emerald-50 rounded cursor-pointer"
-                            title="Stock In"
-                          >
-                            <PackagePlus className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => openStockMove('out', p)}
-                            className="p-1.5 text-orange-600 hover:bg-orange-50 rounded cursor-pointer"
-                            title="Stock Out"
-                          >
-                            <PackageMinus className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => openEditProduct(p)}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
-                            title="Edit Product"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => activeBusinessId && can('manageInventory') && void confirmAndDelete(() => deleteProduct(activeBusinessId, p.id))}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                            title="Delete Product"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                      </span>
+                      <span className="shrink-0 text-end text-sm font-bold font-mono-num text-[#087C46]">
+                        {formatNumber(p.currentStock)} {p.unit}
+                      </span>
+                      <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
                   );
                 })}
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* UNITS OF MEASURE */}
+      {subTab === 'units' && (
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
+            <span>Unit</span>
+            <span>Items</span>
+          </div>
+          {units.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500">
+              Units appear here when you give an item a unit (Pcs, kg, mt…).
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {units.map(([unit, info]) => (
+                <button
+                  key={unit}
+                  type="button"
+                  onClick={() => {
+                    setUnitFilter(unit);
+                    setSearch('');
+                    setCatFilter('All');
+                    setStatusFilter('all');
+                    setSubTab('products');
+                  }}
+                  className="w-full min-h-[56px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold text-slate-900">{unit}</span>
+                    {info.conversions.size > 0 && (
+                      <span className="block text-[11px] text-slate-500">{[...info.conversions].join(' · ')}</span>
+                    )}
+                  </span>
+                  <span className="text-sm font-bold text-[#087C46]">{info.items}</span>
+                  <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SERVICES */}
+      {subTab === 'services' && (
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
+            <span>Name</span>
+            <span>Sale Rate</span>
+          </div>
+          {services.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500">
+              No services yet. Press + to add one (labour, freight…). A service has no stock.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {[...services]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-item={p.name}
+                    onClick={() => setOpenId(p.id)}
+                    className="w-full min-h-[56px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer"
+                  >
+                    <span className="flex-1 min-w-0 text-sm font-semibold text-slate-900 truncate">{p.name}</span>
+                    <span className="text-sm font-bold font-mono-num text-[#087C46]">
+                      {formatNumber(p.saleRate)} / {p.unit}
+                    </span>
+                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1045,12 +1057,12 @@ export const InventoryTab: React.FC = () => {
           <div className="flex items-center gap-2">
             <Boxes className="w-4 h-4 text-[#087C46]" />
             <select
-              value={ledgerProductId || products[0]?.id || ''}
+              value={ledgerProductId || stockProducts[0]?.id || ''}
               onChange={(e) => setLedgerProductId(e.target.value)}
               className="flex-1 border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
             >
-              {products.length === 0 && <option value="">No products available</option>}
-              {products.map((p) => (
+              {stockProducts.length === 0 && <option value="">No products available</option>}
+              {stockProducts.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} (Current: {p.currentStock} {p.unit})
                 </option>
@@ -1115,7 +1127,7 @@ export const InventoryTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
             <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
               <h3 className="text-sm font-bold">
-                {editingProduct ? 'Edit Product' : 'Add Product'}
+                {editingProduct ? 'Edit' : 'Add'} {serviceForm ? 'Service' : 'Product'}
               </h3>
               <button onClick={() => setProductModalOpen(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1180,7 +1192,7 @@ export const InventoryTab: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Product Name *
+                    {serviceForm ? 'Service Name *' : 'Product Name *'}
                   </label>
                   <input
                     type="text"
@@ -1249,12 +1261,14 @@ export const InventoryTab: React.FC = () => {
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
                   <select
+                    disabled={serviceForm}
                     value={pCategory}
                     onChange={(e) => setPCategory(e.target.value)}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white"
                   >
                     <option value="">General</option>
-                    {categories.map((c) => (
+                    {serviceForm && <option value={SERVICE_CATEGORY}>{SERVICE_CATEGORY}</option>}
+                    {categories.filter((c) => c.name !== SERVICE_CATEGORY).map((c) => (
                       <option key={c.id} value={c.name}>
                         {c.name}
                       </option>
@@ -1266,6 +1280,7 @@ export const InventoryTab: React.FC = () => {
                   <input
                     type="text"
                     required
+                    list="hisabpro-units-list"
                     value={pUnit}
                     onChange={(e) => setPUnit(e.target.value)}
                     placeholder="Pcs, Kg"
@@ -1340,6 +1355,8 @@ export const InventoryTab: React.FC = () => {
                 </div>
               </div>
 
+              {!serviceForm && (
+              <>
               <div className="grid grid-cols-4 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1464,6 +1481,32 @@ export const InventoryTab: React.FC = () => {
                   ))}
                 </datalist>
               </div>
+              </>
+              )}
+              {serviceForm && (
+                <label className="block text-xs font-semibold text-slate-700">
+                  Default Tax
+                  <select
+                    value={pTaxRateId}
+                    onChange={(e) => setPTaxRateId(e.target.value)}
+                    className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white font-normal"
+                  >
+                    <option value="">None</option>
+                    {taxRates
+                      .filter((tr) => tr.isActive)
+                      .map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.name} ({tr.rate}%)
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              <datalist id="hisabpro-units-list">
+                {units.map(([unit]) => (
+                  <option key={unit} value={unit} />
+                ))}
+              </datalist>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1501,7 +1544,12 @@ export const InventoryTab: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSaveMovement} className="p-4 space-y-3 text-sm">
+            <form onSubmit={handleSaveMovement} className="p-4 space-y-3 text-sm max-h-[84vh] overflow-y-auto">
+              {moveError && (
+                <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded">
+                  {moveError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Product</label>
                 <select
@@ -1520,7 +1568,7 @@ export const InventoryTab: React.FC = () => {
                   }}
                   className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
                 >
-                  {products.map((p) => (
+                  {stockProducts.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} (Stock: {p.currentStock} {p.unit})
                     </option>
@@ -1690,6 +1738,23 @@ export const InventoryTab: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {openId && products.some((p) => p.id === openId) && (
+        <ProductScreen
+          key={openId}
+          product={products.find((p) => p.id === openId)!}
+          notice={bannerNotice}
+          onClose={() => {
+            setOpenId('');
+            setBannerNotice(null);
+          }}
+          onEdit={() => openEditProduct(products.find((p) => p.id === openId)!)}
+          onDelete={() =>
+            activeBusinessId && void confirmAndDelete(() => deleteProduct(activeBusinessId, openId))
+          }
+          onStockOperation={(operation) => openStockMove(operation, products.find((p) => p.id === openId))}
+        />
       )}
 
       {scannerMode && (

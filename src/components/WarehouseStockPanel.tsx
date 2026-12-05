@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, Plus } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { computeWarehouseStock, defaultWarehouseName, formatNumber } from '../lib/accountingEngine';
+import { computeWarehouseStock, defaultWarehouseName, formatNumber, isService } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { saveWarehouse } from '../services/firestoreService';
 import { Product } from '../types/accounting';
@@ -18,7 +18,7 @@ export const WarehouseStockPanel: React.FC<{ onTransfer: (product: Product) => v
   const rows = useMemo(
     () =>
       products
-        .filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
+        .filter((p) => !isService(p) && p.name.toLowerCase().includes(search.trim().toLowerCase()))
         .map((product) => ({
           product,
           split: computeWarehouseStock({ product, movements: stockMovements, defaultWarehouse: home }),
