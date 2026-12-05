@@ -21,15 +21,15 @@ const HELP: [string, string][] = [
   ],
   [
     'Backup',
-    'More has a Backup card. “Download backup” saves a full copy of this business to your device. Keep a copy somewhere safe.',
+    'Open More, Settings, Backup & Data. “Download backup” saves a full copy of this business to your device. Keep a copy somewhere safe.',
   ],
   [
     'Close a year',
-    'More, Business Settings, “Close Year & Lock Period”. Entries on or before the closing date are locked.',
+    'More, Settings, Business Settings, “Close Year & Lock Period”. Entries on or before the closing date are locked.',
   ],
   [
     'Start again',
-    'The owner can use “Reset all entries” in More. It permanently deletes the transactions of the business after downloading a backup.',
+    'The owner can use “Reset all entries” under More, Settings, Backup & Data. It permanently deletes the transactions of the business after downloading a backup.',
   ],
 ];
 
@@ -79,11 +79,11 @@ const HELP_UR: [string, string][] = [
     'چیک پرنٹ کرنا',
     'ادائیگی میں بینک اکاؤنٹ چنیں اور چیک نمبر لکھیں۔ پھر اکاؤنٹس میں Cheque Register کھول کر چیک کے سامنے Print دبائیں۔ اصل چیک سے پہلے سادہ کاغذ پر آزمائیں۔ چیک باؤنس ہو تو وہیں Bounce دبائیں: رسید یا ادائیگی واپس ہو جاتی ہے اور رقم دوبارہ واجب الادا ہو جاتی ہے۔',
   ],
-  ['بیک اپ', 'مزید میں Backup کا خانہ ہے۔ “Download backup” اس کاروبار کی مکمل نقل آپ کے آلے پر محفوظ کرتا ہے۔ اسے سنبھال کر رکھیں۔'],
-  ['سال بند کرنا', 'مزید، Business Settings، “Close Year & Lock Period”۔ بندش کی تاریخ تک کے اندراجات مقفل ہو جاتے ہیں۔'],
+  ['بیک اپ', 'مزید، سیٹنگز، بیک اپ اور ڈیٹا کھولیں۔ “Download backup” اس کاروبار کی مکمل نقل آپ کے آلے پر محفوظ کرتا ہے۔ اسے سنبھال کر رکھیں۔'],
+  ['سال بند کرنا', 'مزید، سیٹنگز، کاروبار کی سیٹنگز، “Close Year & Lock Period”۔ بندش کی تاریخ تک کے اندراجات مقفل ہو جاتے ہیں۔'],
   [
     'نئے سرے سے شروع کرنا',
-    'مالک مزید میں “Reset all entries” استعمال کر سکتا ہے۔ یہ پہلے بیک اپ ڈاؤن لوڈ کرتا ہے، پھر کاروبار کے لین دین مستقل طور پر حذف کر دیتا ہے۔',
+    'مالک مزید، سیٹنگز، بیک اپ اور ڈیٹا میں “Reset all entries” استعمال کر سکتا ہے۔ یہ پہلے بیک اپ ڈاؤن لوڈ کرتا ہے، پھر کاروبار کے لین دین مستقل طور پر حذف کر دیتا ہے۔',
   ],
 ];
 

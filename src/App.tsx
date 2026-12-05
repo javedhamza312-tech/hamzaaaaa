@@ -171,12 +171,22 @@ const BookWorkspace: React.FC = () => {
   };
 
   const onExpenses = activeTab === 'accounts' && accountCategoryPreset === 'Expense Accounts';
+  // The five places of the Book Keeper phone app. Inventory is reached from More.
   const phoneNav = [
     { key: 'dashboard', label: t.tabs.dashboard, icon: <LayoutDashboard className="w-5 h-5" />, active: activeTab === 'dashboard', onClick: () => setActiveTab('dashboard') },
-    { key: 'customers', label: t.dashboard.customers, icon: <Users className="w-5 h-5" />, active: activeTab === 'accounts' && accountCategoryPreset === 'Customers', onClick: () => openAccounts('Customers') },
-    { key: 'invoices', label: isUrdu ? 'انوائس' : 'Invoices', icon: <FileText className="w-5 h-5" />, active: activeTab === 'transactions' && transactionFilterPreset.type === 'sales', onClick: () => openTransactions({ type: 'sales' }) },
-    { key: 'expense', label: isUrdu ? 'اخراجات' : 'Expense', icon: <Wallet className="w-5 h-5" />, active: onExpenses, onClick: () => openAccounts('Expense Accounts') },
-    { key: 'more', label: t.tabs.more, icon: <MoreHorizontal className="w-5 h-5" />, active: activeTab === 'more', onClick: () => setActiveTab('more') },
+    { key: 'accounts', label: t.tabs.accounts, icon: <Users className="w-5 h-5" />, active: activeTab === 'accounts', onClick: () => openAccounts('All') },
+    { key: 'transactions', label: t.tabs.transactions, icon: <ArrowLeftRight className="w-5 h-5" />, active: activeTab === 'transactions', onClick: () => openTransactions({}) },
+    { key: 'reports', label: t.tabs.reports, icon: <BarChart3 className="w-5 h-5" />, active: activeTab === 'reports', onClick: () => setActiveTab('reports') },
+    {
+      key: 'more',
+      label: t.tabs.more,
+      icon: <MoreHorizontal className="w-5 h-5" />,
+      active: activeTab === 'more' || activeTab === 'inventory',
+      onClick: () => {
+        setNavNonce((n) => n + 1);
+        setActiveTab('more');
+      },
+    },
   ];
 
   const activeTitle = navItems.find((n) => n.key === activeTab)?.label || t.appName;
@@ -350,7 +360,7 @@ const BookWorkspace: React.FC = () => {
               )}
               {activeTab === 'inventory' && <InventoryTab />}
               {activeTab === 'reports' && <ReportsTab />}
-              {activeTab === 'more' && <MoreTab />}
+              {activeTab === 'more' && <MoreTab key={navNonce} initialSection={dropboxLinked ? 'backup' : undefined} />}
             </Suspense>
           )}
         </main>

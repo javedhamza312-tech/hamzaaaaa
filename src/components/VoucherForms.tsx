@@ -626,6 +626,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         accounts,
         products,
         business,
+        knownVouchers: vouchers,
         isDraft: saveAsDraft,
         existingDraftId: prefill?.editDraft?.id,
         warehouseName: isInvoiceForm ? warehouseName || defaultWarehouseName(warehouses) : undefined,

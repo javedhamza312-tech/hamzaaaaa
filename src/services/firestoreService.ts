@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocsFromCache,
   getDocs,
   query,
   runTransaction,
@@ -144,6 +145,36 @@ async function queryBusinessSubDocs(
     if (!merged.has(d.id)) merged.set(d.id, d);
   });
   return Array.from(merged.values());
+}
+
+/**
+ * The records already on this device. The app listens to these collections, so they are complete
+ * and current; downloading them all again before every save made saving slower as the books grew.
+ */
+async function localBusinessSubDocs(businessId: string, subCol: string): Promise<QueryDocumentSnapshot[]> {
+  try {
+    const snap = await getDocsFromCache(
+      query(collection(db, 'businesses', businessId, subCol), where('businessId', '==', businessId))
+    );
+    if (snap.docs.length > 0) return snap.docs;
+  } catch {
+    // no local copy: ask the server below
+  }
+  return queryBusinessSubDocs(businessId, subCol);
+}
+
+/**
+ * Vouchers that could carry this number: the server's exact matches (another device may just have
+ * used it) and the caller's list. Reading thousands from the device's database takes seconds, so
+ * screens pass the list they already hold.
+ */
+async function vouchersForNumberCheck(businessId: string, voucherNumber: string, known?: Voucher[]): Promise<Voucher[]> {
+  const col = collection(db, 'businesses', businessId, 'vouchers');
+  const [server, local] = await Promise.all([
+    getDocs(query(col, where('businessId', '==', businessId), where('voucherNumber', '==', voucherNumber))),
+    known ?? localBusinessSubDocs(businessId, 'vouchers').then((docs) => docs.map((d) => d.data() as Voucher)),
+  ]);
+  return [...server.docs.map((d) => d.data() as Voucher), ...local];
 }
 
 /** Only the records of one voucher, so deleting stays quick however many entries the business has. */
@@ -1179,7 +1210,7 @@ export async function createAccount(
 
   // Duplicate guard: same name in the same category under the same business.
   try {
-    const existing = await queryBusinessSubDocs(uid, 'accounts');
+    const existing = await localBusinessSubDocs(uid, 'accounts');
     const dup = existing
       .map((d) => d.data() as Account)
       .find(
@@ -1241,25 +1272,8 @@ export async function createAccount(
     handleFirestoreError(error, OperationType.CREATE, `businesses/${uid}/accounts/${id}`);
   }
 
-  // Read back from the server so callers only show success once Firestore confirms the document.
-  return verifyAccountPersisted(uid, id);
-}
-
-async function verifyAccountPersisted(businessId: string, accountId: string): Promise<Account> {
-  let snap;
-  try {
-    snap = await getDocFromServer(doc(db, 'businesses', businessId, 'accounts', accountId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `businesses/${businessId}/accounts/${accountId}`);
-  }
-  if (!snap.exists()) {
-    throw new Error('The account could not be verified in the database after saving. Please check your connection and try again.');
-  }
-  const saved = snap.data() as Account;
-  if (saved.businessId && saved.businessId !== businessId) {
-    throw new Error('Saved account is linked to the wrong business. Please contact support.');
-  }
-  return saved;
+  // commit() resolves only when the server has accepted the write (and rejects otherwise).
+  return payload as unknown as Account;
 }
 
 /** Lists account ids referenced by any posting/master record — such accounts must never be hard-deleted. */
@@ -1327,7 +1341,7 @@ export async function setAccountActive(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `businesses/${businessId}/accounts/${account.id}`);
   }
-  return verifyAccountPersisted(businessId, account.id);
+  return { ...account, isActive: active };
 }
 
 export async function updateAccount(
@@ -1389,7 +1403,6 @@ export async function updateAccount(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/accounts/${accountId}`);
   }
-  await verifyAccountPersisted(uid, accountId);
 }
 
 export async function deleteAccount(uid: string, accountId: string): Promise<void> {
@@ -2178,6 +2191,8 @@ export async function postVoucher(
     idempotencyKey?: string;
     warehouseName?: string;
     allowClosedPeriod?: boolean;
+    /** The vouchers the screen already has, for the duplicate number check. */
+    knownVouchers?: Voucher[];
   }
 ): Promise<Voucher> {
   const {
@@ -2257,31 +2272,27 @@ export async function postVoucher(
   }
 
   // Idempotency and duplicate voucher number guard (wrapped for safe error reporting)
-  let dupDocs: QueryDocumentSnapshot[] = [];
+  let sameNumber: Voucher[] = [];
   try {
-    dupDocs = await queryBusinessSubDocs(uid, 'vouchers');
+    sameNumber = await vouchersForNumberCheck(uid, cleanVoucherNumber, params.knownVouchers);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, `businesses/${uid}/vouchers`);
   }
 
   if (idempotencyKey) {
-    const existingByKey = dupDocs.find(
-      (d) => (d.data() as Voucher).idempotencyKey === idempotencyKey
-    );
+    const existingByKey = sameNumber.find((v) => v.idempotencyKey === idempotencyKey);
     if (existingByKey) {
-      return existingByKey.data() as Voucher;
+      return existingByKey;
     }
   }
 
-  const hasDuplicate = dupDocs.some((d) => {
-    if (existingDraftId && d.id === existingDraftId) return false;
-    const data = d.data() as Voucher;
-    return (
-      data.voucherType === voucherType &&
-      data.status !== 'cancelled' &&
-      (data.voucherNumber || '').trim().toLowerCase() === cleanVoucherNumber.toLowerCase()
-    );
-  });
+  const hasDuplicate = sameNumber.some(
+    (v) =>
+      v.id !== existingDraftId &&
+      v.voucherType === voucherType &&
+      v.status !== 'cancelled' &&
+      (v.voucherNumber || '').trim().toLowerCase() === cleanVoucherNumber.toLowerCase()
+  );
   if (hasDuplicate) {
     throw new Error(`Duplicate ${voucherType} number "${cleanVoucherNumber}" already exists.`);
   }
@@ -2546,69 +2557,61 @@ export async function postVoucher(
     await runTransaction(db, async (tx) => {
       finalJournalLines = journalLines;
       alreadyPosted = null;
-      // PHASE 1: ALL READS BEFORE WRITES
+      // PHASE 1: ALL READS BEFORE WRITES — sent together, one round trip instead of one each.
       const businessRef = doc(db, 'businesses', uid);
-      const businessSnap = await tx.get(businessRef);
+      const productIdsToRead =
+        !isDraft && shouldMoveStock
+          ? Array.from(new Set((items || []).map((it) => it.productId).filter((id): id is string => Boolean(id))))
+          : [];
+      const accountIds = isDraft ? [] : Array.from(accountIdsToVerify);
+      const readLinked =
+        !isDraft &&
+        linkedVoucher &&
+        ['receipt', 'payment', 'credit_note', 'sales_return', 'debit_note', 'purchase_return'].includes(voucherType);
+
+      const [businessSnap, voucherSnap, accSnaps, productSnaps, linkedSnap] = await Promise.all([
+        tx.get(businessRef),
+        tx.get(voucherRef),
+        Promise.all(accountIds.map((id) => tx.get(doc(db, 'businesses', uid, 'accounts', id)))),
+        Promise.all(productIdsToRead.map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))),
+        readLinked ? tx.get(doc(db, 'businesses', uid, 'vouchers', linkedVoucher.id)) : null,
+      ]);
 
       // Idempotency / duplicate-submit guard: the voucher id is deterministic for an idempotency
       // key, so a retried or double-clicked save finds the first posting and writes nothing.
-      if (!existingDraftId) {
-        const priorSnap = await tx.get(voucherRef);
-        if (priorSnap.exists()) {
-          alreadyPosted = priorSnap.data() as Voucher;
-          return;
-        }
+      if (!existingDraftId && voucherSnap.exists()) {
+        alreadyPosted = voucherSnap.data() as Voucher;
+        return;
       }
 
       // Every ledger account referenced must exist in THIS business and be active right now.
-      if (!isDraft) {
-        const ids = Array.from(accountIdsToVerify);
-        const accSnaps = await Promise.all(ids.map((id) => tx.get(doc(db, 'businesses', uid, 'accounts', id))));
-        accSnaps.forEach((s, i) => {
-          if (!s.exists()) {
-            throw new Error(`Ledger account "${ids[i]}" no longer exists in this business. Refresh and try again.`);
-          }
-          const acc = s.data() as Account;
-          if (acc.businessId && acc.businessId !== uid) {
-            throw new Error(`Ledger account "${acc.name}" belongs to a different business.`);
-          }
-          if (!isActiveAccount(acc)) {
-            throw new Error(`Ledger account "${acc.name}" is inactive and cannot receive postings.`);
-          }
-        });
-      }
+      accSnaps.forEach((s, i) => {
+        if (!s.exists()) {
+          throw new Error(`Ledger account "${accountIds[i]}" no longer exists in this business. Refresh and try again.`);
+        }
+        const acc = s.data() as Account;
+        if (acc.businessId && acc.businessId !== uid) {
+          throw new Error(`Ledger account "${acc.name}" belongs to a different business.`);
+        }
+        if (!isActiveAccount(acc)) {
+          throw new Error(`Ledger account "${acc.name}" is inactive and cannot receive postings.`);
+        }
+      });
 
       let existingDraftSnapExists = false;
-      if (existingDraftId) {
-        const dSnap = await tx.get(voucherRef);
-        if (dSnap.exists()) {
-          const existingVoucher = dSnap.data() as Voucher;
-          if (existingVoucher.status !== 'draft') {
-            throw new Error(
-              'Only draft invoices can be edited directly. Create a new invoice or cancel the existing one.'
-            );
-          }
-          existingDraftSnapExists = true;
+      if (existingDraftId && voucherSnap.exists()) {
+        if ((voucherSnap.data() as Voucher).status !== 'draft') {
+          throw new Error(
+            'Only draft invoices can be edited directly. Create a new invoice or cancel the existing one.'
+          );
         }
+        existingDraftSnapExists = true;
       }
-
-      const distinctProductIds = Array.from(
-        new Set(
-          (items || [])
-            .map((it) => it.productId)
-            .filter((id): id is string => Boolean(id))
-        )
-      );
 
       const liveProductsMap = new Map<string, Product>();
-      if (!isDraft && distinctProductIds.length > 0 && shouldMoveStock) {
-        for (const prodId of distinctProductIds) {
-          const pSnap = await tx.get(doc(db, 'businesses', uid, 'products', prodId));
-          if (pSnap.exists()) {
-            liveProductsMap.set(prodId, pSnap.data() as Product);
-          }
-        }
-      }
+      productSnaps.forEach((snap, i) => {
+        if (snap.exists()) liveProductsMap.set(productIdsToRead[i], snap.data() as Product);
+      });
 
       // Purchases move the item's average cost (not for bills in another currency).
       const reviseItemCost =
@@ -2619,19 +2622,7 @@ export async function postVoucher(
         (!exchangeRate || Number(exchangeRate) === 1) &&
         (await mayChangeItemCost(tx, uid, businessSnap.data()));
 
-      let liveLinkedVoucher: Voucher | null = null;
-      if (
-        !isDraft &&
-        linkedVoucher &&
-        ['receipt', 'payment', 'credit_note', 'sales_return', 'debit_note', 'purchase_return'].includes(
-          voucherType
-        )
-      ) {
-        const lvSnap = await tx.get(doc(db, 'businesses', uid, 'vouchers', linkedVoucher.id));
-        if (lvSnap.exists()) {
-          liveLinkedVoucher = lvSnap.data() as Voucher;
-        }
-      }
+      const liveLinkedVoucher: Voucher | null = linkedSnap?.exists() ? (linkedSnap.data() as Voucher) : null;
 
       if (!isDraft && shouldMoveStock) {
         const missingProduct = (items || []).find((it) => it.productId && !liveProductsMap.has(it.productId));
@@ -3420,9 +3411,8 @@ export async function recordInvoicePayment(
   try {
     await runTransaction(db, async (tx) => {
       const bizRef = doc(db, 'businesses', uid);
-      const bizSnap = await tx.get(bizRef);
       const invRef = doc(db, 'businesses', uid, 'vouchers', invoice.id);
-      const invSnap = await tx.get(invRef);
+      const [bizSnap, invSnap] = await Promise.all([tx.get(bizRef), tx.get(invRef)]);
       if (!invSnap.exists()) throw new Error('Target invoice not found.');
       const liveInv = invSnap.data() as Voucher;
 
@@ -5285,12 +5275,17 @@ export async function postManufacturingJournal(
 
   try {
     await runTransaction(db, async (tx) => {
-      if ((await tx.get(voucherRef)).exists()) return;
-      const closed = String((await tx.get(doc(db, 'businesses', uid))).data()?.closedThroughDate || '');
+      const [existing, bizSnap, productSnaps] = await Promise.all([
+        tx.get(voucherRef),
+        tx.get(doc(db, 'businesses', uid)),
+        Promise.all(ids.map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))),
+      ]);
+      if (existing.exists()) return;
+      const closed = String(bizSnap.data()?.closedThroughDate || '');
       if (closed && date <= closed) throw closedPeriodError(closed, date);
 
       const products = new Map<string, Product>();
-      for (const snap of await Promise.all(ids.map((id) => tx.get(doc(db, 'businesses', uid, 'products', id))))) {
+      for (const snap of productSnaps) {
         if (!snap.exists()) throw new Error('One of the items no longer exists. Refresh and try again.');
         products.set(snap.id, snap.data() as Product);
       }

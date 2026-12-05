@@ -1202,6 +1202,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         accounts,
         products,
         business,
+        knownVouchers: vouchers,
         isDraft: saveAsDraft,
         existingDraftId: editDraft?.id,
         warehouseName: warehouseName || defaultWarehouseName(warehouses),
