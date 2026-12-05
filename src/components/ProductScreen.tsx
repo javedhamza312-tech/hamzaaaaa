@@ -228,8 +228,8 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
   let year = '';
 
   return (
-    <div role="dialog" aria-label={product.name} className="fixed inset-0 z-40 bg-slate-100 overflow-y-auto">
-      <div className="max-w-2xl mx-auto min-h-full bg-slate-100">
+    <div role="dialog" aria-label={product.name} className="fixed inset-0 z-40 bg-slate-100 overflow-y-auto lg:top-12 lg:start-[calc(max(0px,(100%-80rem)/2)+14rem)]">
+      <div className="max-w-2xl lg:max-w-5xl mx-auto min-h-full bg-slate-100">
         <div className="sticky top-0 z-30 bg-[#087C46] text-white">
           <div className="h-14 px-2 flex items-center gap-2">
             <button
@@ -394,9 +394,9 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
             </table>
           </div>
         ) : (
-          <div className="pb-6">
+          <div className="pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:content-start">
             {list.length === 0 && (
-              <p className="py-8 text-center text-sm text-slate-500">
+              <p className="lg:col-span-2 py-8 text-center text-sm text-slate-500">
                 {search ? 'Nothing matches your search' : 'No transactions yet'}
               </p>
             )}
@@ -407,7 +407,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
               return (
                 <React.Fragment key={entry.key}>
                   {heading && (
-                    <div className="mt-2 px-3 py-2 flex justify-between bg-emerald-100 border-y border-emerald-300 text-sm text-[#087C46]">
+                    <div className="lg:col-span-2 mt-2 px-3 py-2 flex justify-between bg-emerald-100 border-y border-emerald-300 text-sm text-[#087C46]">
                       <span>Year</span>
                       <span>{label}</span>
                     </div>
@@ -420,7 +420,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
               <button
                 type="button"
                 onClick={() => setLimit((n) => n + 100)}
-                className="w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
+                className="lg:col-span-2 w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
               >
                 Show more ({list.length - limit} older)
               </button>

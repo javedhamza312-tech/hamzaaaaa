@@ -99,6 +99,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   const voucherMessage = useVoucherMessage();
   const [sigPadOpen, setSigPadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const qrUrl = useMemo(
     () => generateQrDataUrl(buildVoucherQrPayload(voucher, business), 120),
@@ -373,7 +374,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
         {/* Scrollable Invoice Document Sheet */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 print:bg-white print:p-0">
           <div
-            className={`bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden mx-auto ${fontClass} ${
+            className={`paper bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden mx-auto ${fontClass} ${
               paperSizeOverride === 'receipt_80mm' ? 'max-w-[320px]' : 'max-w-2xl'
             }`}
           >
@@ -813,7 +814,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
         {/* Action Toolbar */}
         <div className="bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
-          <div className="flex items-center gap-2">
+          <div className={`${moreOpen ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2`}>
             <button
               type="button"
               onClick={() => logoInputRef.current?.click()}
@@ -864,7 +865,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
             <button
               type="button"
               onClick={handleCopyWhatsApp}
-              className="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              className={`px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold ${moreOpen ? 'flex' : 'hidden'} sm:flex items-center gap-1 cursor-pointer`}
             >
               {copiedWa ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedWa ? 'Copied' : 'Copy'}
@@ -872,7 +873,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
             <a
               href={mailUrl}
-              className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 hover:bg-slate-50"
+              className={`px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold ${moreOpen ? 'flex' : 'hidden'} sm:flex items-center gap-1 hover:bg-slate-50`}
             >
               <Mail className="w-3.5 h-3.5 text-blue-600" /> Email
             </a>
@@ -900,6 +901,14 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 hover:brightness-95 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Print
+            </button>
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+              className="sm:hidden px-3 py-1.5 border border-slate-300 bg-white text-slate-800 rounded text-xs font-semibold cursor-pointer"
+            >
+              {moreOpen ? 'Less' : 'More'}
             </button>
           </div>
         </div>

@@ -344,8 +344,8 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const ledgerRows = ledger.rows.slice(showAllLedger ? 0 : -200);
 
   return (
-    <div role="dialog" aria-label={account.name} className="fixed inset-0 z-40 bg-slate-100 overflow-y-auto">
-      <div className="max-w-2xl mx-auto min-h-full bg-slate-100">
+    <div role="dialog" aria-label={account.name} className="fixed inset-0 z-40 bg-slate-100 overflow-y-auto lg:top-12 lg:start-[calc(max(0px,(100%-80rem)/2)+14rem)]">
+      <div className="max-w-2xl lg:max-w-5xl mx-auto min-h-full bg-slate-100">
         <div className="sticky top-0 z-30 bg-[#087C46] text-white">
           <div className="h-14 px-2 flex items-center gap-2">
             <button
@@ -354,7 +354,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               onClick={() => (view === 'ledger' ? setView('vouchers') : openAccount(null))}
               className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="w-6 h-6 rtl:rotate-180" />
             </button>
             <h2 className="flex-1 min-w-0 text-base font-bold truncate text-center">{account.name}</h2>
             <button
@@ -540,9 +540,9 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
             </div>
           </div>
         ) : (
-          <div className="pb-6">
+          <div className="pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:content-start">
             {list.length === 0 && (
-              <p className="py-8 text-center text-sm text-slate-500">
+              <p className="lg:col-span-2 py-8 text-center text-sm text-slate-500">
                 {search ? 'Nothing matches your search' : unpaidOnly ? 'No unpaid vouchers' : 'No transactions yet'}
               </p>
             )}
@@ -560,7 +560,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               return (
                 <React.Fragment key={v.id}>
                   {heading && (
-                    <div className="mx-0 mt-2 px-3 py-2 flex justify-between bg-emerald-100 border-y border-emerald-300 text-sm text-[#087C46]">
+                    <div className="lg:col-span-2 mx-0 mt-2 px-3 py-2 flex justify-between bg-emerald-100 border-y border-emerald-300 text-sm text-[#087C46]">
                       <span>Year</span>
                       <span>{label}</span>
                     </div>
@@ -618,7 +618,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               <button
                 type="button"
                 onClick={() => setLimit((n) => n + 100)}
-                className="w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
+                className="lg:col-span-2 w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
               >
                 Show more ({list.length - limit} older)
               </button>

@@ -112,7 +112,7 @@ export const MiscSettings: React.FC = () => {
             onClick={() => void save({ sendAfterSave: !messageSettings.sendAfterSave })}
             dir="ltr"
             className={`w-14 h-8 rounded-full p-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 ${
-              messageSettings.sendAfterSave ? 'bg-[#00A86B]' : 'bg-slate-300'
+              messageSettings.sendAfterSave ? 'bg-[#087C46]' : 'bg-slate-300'
             }`}
           >
             <span

@@ -153,7 +153,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 playsInline
                 className="w-full h-full object-cover"
               />
-              <div className="pointer-events-none absolute inset-6 border-2 border-[#00A86B]/80 rounded" />
+              <div className="pointer-events-none absolute inset-6 border-2 border-[#087C46]/80 rounded" />
             </div>
           ) : (
             <div className="bg-slate-50 border border-slate-200 rounded p-4 text-center space-y-1">

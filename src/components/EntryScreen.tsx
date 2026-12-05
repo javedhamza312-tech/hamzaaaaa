@@ -35,7 +35,7 @@ export const EntryScreen: React.FC<{
         aria-label={title}
         className="bg-white w-full h-[100dvh] sm:h-[92dvh] sm:max-h-[860px] sm:max-w-xl sm:rounded-xl flex flex-col overflow-hidden shadow-2xl"
       >
-        <header className="bg-[#00A86B] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 gap-1.5 sm:gap-2">
+        <header className="bg-[#087C46] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -101,7 +101,7 @@ export const PopupHeader: React.FC<{
   danger?: boolean;
 }> = ({ title, subtitle, onClose, danger }) => (
   <header
-    className={`px-3 sm:px-4 py-2.5 flex items-center gap-2 shrink-0 text-white ${danger ? 'bg-red-600' : 'bg-[#00A86B]'}`}
+    className={`px-3 sm:px-4 py-2.5 flex items-center gap-2 shrink-0 text-white ${danger ? 'bg-red-600' : 'bg-[#087C46]'}`}
   >
     <button
       type="button"

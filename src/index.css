@@ -30,6 +30,15 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Phones: the smallest labels are hard to read at arm's length. */
+@media screen and (max-width: 767px) {
+  .text-\[10px\]:not(.invoice-preview *),
+  .text-\[11px\]:not(.invoice-preview *) {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+}
+
 /* Phones: behave like an app. */
 @media (max-width: 767px) {
   html {
@@ -127,4 +136,157 @@
 .entry-field > select:focus {
   outline: none;
   border-color: #087c46;
+}
+
+/* Dark mode (screen only: printed pages and the invoice sheet stay light). */
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    --color-slate-50: #1a231f;
+    --color-slate-100: #212c27;
+    --color-slate-200: #2e3b35;
+    --color-slate-300: #44544c;
+    --color-slate-400: #7e8f86;
+    --color-slate-500: #98a89f;
+    --color-slate-600: #b3c1b9;
+    --color-slate-700: #cbd6d0;
+    --color-slate-800: #e0e8e4;
+    --color-slate-900: #f0f5f2;
+    --color-emerald-50: color-mix(in srgb, #10b981 12%, #141c18);
+    --color-emerald-100: color-mix(in srgb, #10b981 20%, #141c18);
+    --color-emerald-200: color-mix(in srgb, #10b981 32%, #141c18);
+    --color-emerald-300: color-mix(in srgb, #10b981 45%, #141c18);
+    --color-emerald-700: color-mix(in srgb, #10b981 55%, #ffffff);
+    --color-emerald-800: color-mix(in srgb, #10b981 40%, #ffffff);
+    --color-emerald-900: color-mix(in srgb, #10b981 28%, #ffffff);
+    --color-green-50: color-mix(in srgb, #22c55e 12%, #141c18);
+    --color-green-100: color-mix(in srgb, #22c55e 20%, #141c18);
+    --color-green-200: color-mix(in srgb, #22c55e 32%, #141c18);
+    --color-green-300: color-mix(in srgb, #22c55e 45%, #141c18);
+    --color-green-700: color-mix(in srgb, #22c55e 55%, #ffffff);
+    --color-green-800: color-mix(in srgb, #22c55e 40%, #ffffff);
+    --color-green-900: color-mix(in srgb, #22c55e 28%, #ffffff);
+    --color-amber-50: color-mix(in srgb, #f59e0b 12%, #141c18);
+    --color-amber-100: color-mix(in srgb, #f59e0b 20%, #141c18);
+    --color-amber-200: color-mix(in srgb, #f59e0b 32%, #141c18);
+    --color-amber-300: color-mix(in srgb, #f59e0b 45%, #141c18);
+    --color-amber-700: color-mix(in srgb, #f59e0b 55%, #ffffff);
+    --color-amber-800: color-mix(in srgb, #f59e0b 40%, #ffffff);
+    --color-amber-900: color-mix(in srgb, #f59e0b 28%, #ffffff);
+    --color-orange-50: color-mix(in srgb, #f97316 12%, #141c18);
+    --color-orange-100: color-mix(in srgb, #f97316 20%, #141c18);
+    --color-orange-200: color-mix(in srgb, #f97316 32%, #141c18);
+    --color-orange-300: color-mix(in srgb, #f97316 45%, #141c18);
+    --color-orange-700: color-mix(in srgb, #f97316 55%, #ffffff);
+    --color-orange-800: color-mix(in srgb, #f97316 40%, #ffffff);
+    --color-orange-900: color-mix(in srgb, #f97316 28%, #ffffff);
+    --color-red-50: color-mix(in srgb, #ef4444 12%, #141c18);
+    --color-red-100: color-mix(in srgb, #ef4444 20%, #141c18);
+    --color-red-200: color-mix(in srgb, #ef4444 32%, #141c18);
+    --color-red-300: color-mix(in srgb, #ef4444 45%, #141c18);
+    --color-red-700: color-mix(in srgb, #ef4444 55%, #ffffff);
+    --color-red-800: color-mix(in srgb, #ef4444 40%, #ffffff);
+    --color-red-900: color-mix(in srgb, #ef4444 28%, #ffffff);
+    --color-rose-50: color-mix(in srgb, #f43f5e 12%, #141c18);
+    --color-rose-100: color-mix(in srgb, #f43f5e 20%, #141c18);
+    --color-rose-200: color-mix(in srgb, #f43f5e 32%, #141c18);
+    --color-rose-300: color-mix(in srgb, #f43f5e 45%, #141c18);
+    --color-rose-700: color-mix(in srgb, #f43f5e 55%, #ffffff);
+    --color-rose-800: color-mix(in srgb, #f43f5e 40%, #ffffff);
+    --color-rose-900: color-mix(in srgb, #f43f5e 28%, #ffffff);
+    --color-blue-50: color-mix(in srgb, #3b82f6 12%, #141c18);
+    --color-blue-100: color-mix(in srgb, #3b82f6 20%, #141c18);
+    --color-blue-200: color-mix(in srgb, #3b82f6 32%, #141c18);
+    --color-blue-300: color-mix(in srgb, #3b82f6 45%, #141c18);
+    --color-blue-700: color-mix(in srgb, #3b82f6 55%, #ffffff);
+    --color-blue-800: color-mix(in srgb, #3b82f6 40%, #ffffff);
+    --color-blue-900: color-mix(in srgb, #3b82f6 28%, #ffffff);
+    --hp-bg: #0f1512;
+    --hp-text: #e6eeea;
+  }
+  /* The invoice itself is paper. */
+  html.dark .paper {
+    color-scheme: light;
+    color: #17251d;
+    --color-slate-50:  oklch(98.4% 0.003 247.858);
+    --color-slate-100:  oklch(96.8% 0.007 247.896);
+    --color-slate-200:  oklch(92.9% 0.013 255.508);
+    --color-slate-300:  oklch(86.9% 0.022 252.894);
+    --color-slate-400:  oklch(70.4% 0.04 256.788);
+    --color-slate-500:  oklch(55.4% 0.046 257.417);
+    --color-slate-600:  oklch(44.6% 0.043 257.281);
+    --color-slate-700:  oklch(37.2% 0.044 257.287);
+    --color-slate-800:  oklch(27.9% 0.041 260.031);
+    --color-slate-900:  oklch(20.8% 0.042 265.755);
+    --color-emerald-50:  oklch(97.9% 0.021 166.113);
+    --color-emerald-100:  oklch(95% 0.052 163.051);
+    --color-emerald-200:  oklch(90.5% 0.093 164.15);
+    --color-emerald-300:  oklch(84.5% 0.143 164.978);
+    --color-emerald-700:  oklch(50.8% 0.118 165.612);
+    --color-emerald-800:  oklch(43.2% 0.095 166.913);
+    --color-emerald-900:  oklch(37.8% 0.077 168.94);
+    --color-green-50:  oklch(98.2% 0.018 155.826);
+    --color-green-100:  oklch(96.2% 0.044 156.743);
+    --color-green-200:  oklch(92.5% 0.084 155.995);
+    --color-green-300:  oklch(87.1% 0.15 154.449);
+    --color-green-700:  oklch(52.7% 0.154 150.069);
+    --color-green-800:  oklch(44.8% 0.119 151.328);
+    --color-green-900:  oklch(39.3% 0.095 152.535);
+    --color-amber-50:  oklch(98.7% 0.022 95.277);
+    --color-amber-100:  oklch(96.2% 0.059 95.617);
+    --color-amber-200:  oklch(92.4% 0.12 95.746);
+    --color-amber-300:  oklch(87.9% 0.169 91.605);
+    --color-amber-700:  oklch(55.5% 0.163 48.998);
+    --color-amber-800:  oklch(47.3% 0.137 46.201);
+    --color-amber-900:  oklch(41.4% 0.112 45.904);
+    --color-orange-50:  oklch(98% 0.016 73.684);
+    --color-orange-100:  oklch(95.4% 0.038 75.164);
+    --color-orange-200:  oklch(90.1% 0.076 70.697);
+    --color-orange-300:  oklch(83.7% 0.128 66.29);
+    --color-orange-700:  oklch(55.3% 0.195 38.402);
+    --color-orange-800:  oklch(47% 0.157 37.304);
+    --color-orange-900:  oklch(40.8% 0.123 38.172);
+    --color-red-50:  oklch(97.1% 0.013 17.38);
+    --color-red-100:  oklch(93.6% 0.032 17.717);
+    --color-red-200:  oklch(88.5% 0.062 18.334);
+    --color-red-300:  oklch(80.8% 0.114 19.571);
+    --color-red-700:  oklch(50.5% 0.213 27.518);
+    --color-red-800:  oklch(44.4% 0.177 26.899);
+    --color-red-900:  oklch(39.6% 0.141 25.723);
+    --color-rose-50:  oklch(96.9% 0.015 12.422);
+    --color-rose-100:  oklch(94.1% 0.03 12.58);
+    --color-rose-200:  oklch(89.2% 0.058 10.001);
+    --color-rose-300:  oklch(81% 0.117 11.638);
+    --color-rose-700:  oklch(51.4% 0.222 16.935);
+    --color-rose-800:  oklch(45.5% 0.188 13.697);
+    --color-rose-900:  oklch(41% 0.159 10.272);
+    --color-blue-50:  oklch(97% 0.014 254.604);
+    --color-blue-100:  oklch(93.2% 0.032 255.585);
+    --color-blue-200:  oklch(88.2% 0.059 254.128);
+    --color-blue-300:  oklch(80.9% 0.105 251.813);
+    --color-blue-700:  oklch(48.8% 0.243 264.376);
+    --color-blue-800:  oklch(42.4% 0.199 265.638);
+    --color-blue-900:  oklch(37.9% 0.146 265.522);
+  }
+  html.dark :is(.bg-white, dialog):not(.paper, .paper *) { background-color: #17201c; color: #e6eeea; }
+  html.dark :is(.bg-\[\#F5F8F6\], .bg-\[\#F7F9FA\]):not(.paper *) { background-color: #0f1512; }
+  html.dark :is(.bg-\[\#F0F2F5\], .border-\[\#F0F2F5\]):not(.paper *) { background-color: #0b100d; border-color: #0b100d; }
+  html.dark :is(.text-\[\#17251D\], .text-black):not(.paper, .paper *) { color: #e6eeea; }
+  html.dark :is(.text-\[\#087C46\], .entry-field > :first-child):not(.paper *) { color: #4ade9a; }
+  /* White pill buttons on green headers stay white. */
+  html.dark .bg-white.text-\[\#087C46\] { background-color: #ffffff; color: #087c46; }
+  html.dark .bg-slate-900\/40 { background-color: rgb(0 0 0 / 0.6); }
+  html.dark .bg-slate-600 { background-color: #475569; }
+  html.dark .hover\:bg-slate-700:hover { background-color: #334155; }
+  html.dark :is(input, select, textarea):not(.paper *)::placeholder { color: #7e8f86; }
+  html.dark option, html.dark optgroup { background-color: #17201c; color: #e6eeea; }
+  /* Pale text on green bars stays pale. */
+  html.dark header,
+  html.dark .text-white {
+    --color-emerald-50:  oklch(97.9% 0.021 166.113);
+    --color-emerald-100:  oklch(95% 0.052 163.051);
+    --color-emerald-200:  oklch(90.5% 0.093 164.15);
+    --color-amber-200:  oklch(92.4% 0.12 95.746);
+    --color-amber-300:  oklch(87.9% 0.169 91.605);
+  }
 }

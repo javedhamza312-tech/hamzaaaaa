@@ -8,6 +8,8 @@ import {
   Building2,
   FileText,
   Globe,
+  Moon,
+  Sun,
   LayoutDashboard,
   Menu,
   MoreHorizontal,
@@ -68,6 +70,7 @@ const BookWorkspace: React.FC = () => {
     business,
     activeTab,
     setActiveTab,
+    openAccount,
     openVoucherModal,
     activeVoucherModal,
     activeAccountId,
@@ -97,6 +100,23 @@ const BookWorkspace: React.FC = () => {
   }, [ready]);
 
   // Coming back from Dropbox's permission page.
+  // An open account screen sits over the page, so changing section closes it.
+  useEffect(() => {
+    openAccount(null);
+  }, [activeTab]);
+
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    document.documentElement.classList.toggle('dark', next);
+    try {
+      localStorage.setItem('hp-theme', next ? 'dark' : 'light');
+    } catch {
+      // Private browsing: the choice lasts until the page is closed.
+    }
+  };
+
   const [dropboxLinked, setDropboxLinked] = useState(false);
   useEffect(() => {
     if (!user || emailPending) return;
@@ -239,6 +259,15 @@ const BookWorkspace: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            aria-label={darkMode ? 'Light mode' : 'Dark mode'}
+            title={darkMode ? 'Light mode' : 'Dark mode'}
+            className="w-9 h-9 rounded flex items-center justify-center hover:bg-white/15 cursor-pointer"
+          >
+            {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          </button>
           {pendingInvites.length > 0 && (
             <button
               onClick={() => setActiveTab('more')}
@@ -288,7 +317,11 @@ const BookWorkspace: React.FC = () => {
               return (
                 <button
                   key={item.key}
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => {
+                    openAccount(null);
+                    setNavNonce((n) => n + 1);
+                    setActiveTab(item.key);
+                  }}
                   className={`w-full min-h-[42px] px-3 py-2 rounded text-left text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-[#087C46] text-white shadow-xs'
@@ -362,8 +395,8 @@ const BookWorkspace: React.FC = () => {
                   initialFilter={transactionFilterPreset}
                 />
               )}
-              {activeTab === 'inventory' && <InventoryTab />}
-              {activeTab === 'reports' && <ReportsTab />}
+              {activeTab === 'inventory' && <InventoryTab key={navNonce} />}
+              {activeTab === 'reports' && <ReportsTab key={navNonce} />}
               {activeTab === 'more' && <MoreTab key={navNonce} initialSection={dropboxLinked ? 'backup' : undefined} />}
             </Suspense>
           )}
