@@ -31,7 +31,7 @@ export function TabHeader<K extends string>({
         >
           <ChevronLeft className="w-5 h-5 rtl:rotate-180" /> {ur ? 'واپس' : 'Back'}
         </button>
-        <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold">{title}</h2>
+        <h2 className="flex-1 min-w-0 line-clamp-2 break-words text-center text-base leading-tight font-bold">{title}</h2>
         {action ? (
           <button
             type="button"

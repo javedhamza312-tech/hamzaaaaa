@@ -281,7 +281,7 @@ const BookWorkspace: React.FC = () => {
       {/* Main Content Layout: Desktop Left Sidebar + Fluid Content | Mobile Full-Width + Bottom 6 Tabs */}
       <div className="flex-1 flex max-w-7xl w-full mx-auto">
         {/* Desktop Sidebar (mirrors the 6 permanent tabs cleanly for wide viewports) */}
-        <aside className="hidden lg:flex flex-col w-56 shrink-0 bg-white border-r border-slate-200 py-3 px-2.5 justify-between no-print">
+        <aside className="hidden lg:flex flex-col w-56 shrink-0 bg-white border-r border-slate-200 py-3 px-2.5 justify-between sticky top-12 self-start h-[calc(100vh-3rem)] overflow-y-auto no-print">
           <div className="space-y-1">
             {navItems.map((item) => {
               const active = activeTab === item.key;

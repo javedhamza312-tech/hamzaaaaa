@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { generateFinancialReports } from '../src/lib/accountingEngine.ts';
 import { productsAsOf } from '../src/lib/stockAsOf.ts';
+import { buildProfitAndLoss, buildTradingAccount, statementRows } from '../src/lib/statements.ts';
 import type { Account, AccountCategory, JournalEntry, Product, StockMovement } from '../src/types/accounting.ts';
 
 let passed = 0;
@@ -88,5 +89,22 @@ test('purchase-account (periodic) books also split by period', () => {
   const run = (dateFrom?: string, dateTo?: string) =>
     generateFinancialReports({ accounts, journalEntries: periodic, vouchers: [], products: [product], taxRates: [], stockMovements: movements, dateFrom, dateTo });
   assert.equal(run('2026-06-01', '2026-06-30').netProfit + run('2026-07-01', '2026-07-31').netProfit, run().netProfit);
+});
+test('the Profit & Loss and Trading Account statements add up', () => {
+  for (const [from, to] of [['2026-06-01', '2026-06-30'], ['2026-07-01', '2026-07-31'], [undefined, undefined]]) {
+    const fin = report(from, to);
+    const pl = buildProfitAndLoss(fin, { accounts, journalEntries: journal, dateFrom: from, dateTo: to });
+    const total = (title: string) => pl.sections.find((s) => s.title === title)!.total!.amount;
+    const gross = total('Sales') - total('Cost of Sales');
+    assert.equal(gross, fin.grossProfit);
+    assert.equal(gross + total('Other Income') - total('Operating Expenses'), pl.result.amount);
+    assert.equal(pl.result.amount, fin.netProfit);
+    for (const title of ['Other Income', 'Operating Expenses']) {
+      const section = pl.sections.find((s) => s.title === title)!;
+      assert.equal(section.lines.reduce((sum, l) => sum + l.amount, 0), section.total!.amount);
+    }
+    assert.equal(buildTradingAccount(fin).result.amount, fin.grossProfit);
+    assert.equal(statementRows(pl, String).at(-1)![2], String(fin.netProfit));
+  }
 });
 console.log(`\n${passed} tests passed`);
