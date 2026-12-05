@@ -20,6 +20,10 @@ const HELP: [string, string][] = [
     'In a payment, choose a bank account and enter the cheque number. Then open Accounts, Cheque Register, and press Print beside it. Test on plain paper before using a real cheque. If a cheque bounces, press Bounce there: a receipt or payment is reversed, so the amount is due again.',
   ],
   [
+    'Messages to customers',
+    'More, Settings, Miscellaneous (Messages). Change the text of each message and use tags such as %%name%% or %%amount%%. Turn on “Send message after saving” to be asked after each new sale, purchase, receipt, payment, estimate or order. The website only prepares the message: you press send in WhatsApp or SMS.',
+  ],
+  [
     'Backup',
     'Open More, Settings, Backup & Data. “Download backup” saves a full copy of this business to your device. Keep a copy somewhere safe.',
   ],
@@ -66,6 +70,10 @@ const PRIVACY: [string, string][] = [
 
 // Names of screens and buttons that are shown in English stay in English.
 const HELP_UR: [string, string][] = [
+  [
+    'گاہک کو پیغام',
+    'More، Settings، Miscellaneous (Messages)۔ ہر پیغام کی عبارت خود بدلیں اور %%name%% یا %%amount%% جیسے ٹیگ استعمال کریں۔ “محفوظ کرنے کے بعد پیغام بھیجیں” آن کریں تو ہر نئی سیل، خریداری، رسید، ادائیگی، تخمینے یا آرڈر کے بعد پوچھا جائے گا۔ ویب سائٹ صرف پیغام تیار کرتی ہے: بھیجنے کا بٹن WhatsApp یا SMS میں آپ دباتے ہیں۔',
+  ],
   ['سیل یا خریداری درج کرنا', 'ڈیش بورڈ پر + کا بٹن دبائیں اور چنیں کہ کیا درج کرنا ہے۔ محفوظ شدہ اندراجات لین دین میں نظر آتے ہیں۔'],
   [
     'غلط اندراج ٹھیک کرنا',

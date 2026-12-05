@@ -657,6 +657,10 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Expression-budget-aware, like isValidVoucher: with one isValidOptStr / optional-number check per
+    // field, every estimate, quotation, order and challan the app writes went over Firestore's
+    // 1000-expression limit and was refused. A wrong type still denies: comparing or concatenating
+    // it is an evaluation error. Short free-text fields share one length limit.
     function isValidCommercialDoc(data, businessId, docId, expectedDocType) {
       return data.keys().hasAll(['id', 'userId', 'docType', 'docNumber', 'date', 'items', 'grandTotal', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -672,45 +676,32 @@ service cloud.firestore {
         ])
         && data.id == docId
         && isValidId(data.userId)
-        && (!('businessId' in data) || data.businessId == businessId)
+        && data.get('businessId', businessId) == businessId
         && data.docType == expectedDocType
-        && isValidReqStr(data, 'docNumber', 1, 50)
-        && isValidReqStr(data, 'date', 10, 10)
-        && isValidOptStr(data, 'validUntil', 10)
-        && isValidOptStr(data, 'poNumber', 60)
-        && isValidOptStr(data, 'partyAccountId', 128)
-        && isValidOptStr(data, 'partyName', 120)
-        && isValidOptStr(data, 'customerPhone', 30)
-        && isValidOptStr(data, 'customerAddress', 250)
-        && isValidOptStr(data, 'customerNtn', 40)
+        && data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 50
+        && data.date is string && data.date.size() == 10
+        && data.get('partyName', '') is string && data.get('partyName', '').size() <= 120
+        && data.get('termsAndConditions', '') is string && data.get('termsAndConditions', '').size() <= 1000
+        && data.get('narration', '') is string && data.get('narration', '').size() <= 400
+        && ('' + data.get('validUntil', '') + data.get('poNumber', '') + data.get('partyAccountId', '')
+          + data.get('customerPhone', '') + data.get('customerAddress', '') + data.get('customerNtn', '')
+          + data.get('otherChargeLabel', '') + data.get('vehicleNumber', '') + data.get('driverName', '')
+          + data.get('warehouseName', '') + data.get('receiverName', '') + data.get('templateId', '')
+          + data.get('convertedVoucherId', '') + data.get('convertedVoucherNumber', '')).size() <= 1200
         && data.items is list && data.items.size() <= 50
-        && (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0))
-        && (!('itemDiscountTotal' in data) || (data.itemDiscountTotal is number && data.itemDiscountTotal >= 0))
-        && (!('invoiceDiscountAmount' in data) || (data.invoiceDiscountAmount is number && data.invoiceDiscountAmount >= 0))
-        && (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0))
-        && (!('discountType' in data) || (data.discountType in ['percent', 'fixed']))
-        && (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100))
-        && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
-        && (!('taxEnabled' in data) || (data.taxEnabled is bool))
-        && (!('taxScope' in data) || (data.taxScope in ['item', 'invoice']))
-        && (!('taxMode' in data) || (data.taxMode in ['exclusive', 'inclusive']))
-        && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100))
-        && (!('taxableAmount' in data) || (data.taxableAmount is number && data.taxableAmount >= 0))
-        && (!('taxBreakdown' in data) || (data.taxBreakdown is list && data.taxBreakdown.size() <= 20))
-        && (!('otherCharges' in data) || (data.otherCharges is number && data.otherCharges >= 0))
-        && isValidOptStr(data, 'otherChargeLabel', 80)
-        && (!('otherChargesList' in data) || (data.otherChargesList is list && data.otherChargesList.size() <= 20))
+        && data.get('taxBreakdown', []) is list && data.get('taxBreakdown', []).size() <= 20
+        && data.get('otherChargesList', []) is list && data.get('otherChargesList', []).size() <= 20
         && data.grandTotal is number && data.grandTotal >= 0
+        && data.get('subtotal', 0) >= 0 && data.get('itemDiscountTotal', 0) >= 0
+        && data.get('invoiceDiscountAmount', 0) >= 0 && data.get('discountAmount', 0) >= 0
+        && data.get('taxAmount', 0) >= 0 && data.get('taxableAmount', 0) >= 0 && data.get('otherCharges', 0) >= 0
+        && data.get('discountPercent', 0) >= 0 && data.get('discountPercent', 0) <= 100
+        && data.get('taxRatePercent', 0) >= 0 && data.get('taxRatePercent', 0) <= 100
+        && data.get('discountType', 'percent') in ['percent', 'fixed']
+        && data.get('taxEnabled', false) is bool
+        && data.get('taxScope', 'invoice') in ['item', 'invoice']
+        && data.get('taxMode', 'exclusive') in ['exclusive', 'inclusive']
         && data.status in ['draft', 'sent', 'pending', 'accepted', 'rejected', 'expired', 'partial_delivered', 'delivered', 'converted', 'cancelled']
-        && isValidOptStr(data, 'vehicleNumber', 60)
-        && isValidOptStr(data, 'driverName', 100)
-        && isValidOptStr(data, 'warehouseName', 80)
-        && isValidOptStr(data, 'receiverName', 100)
-        && isValidOptStr(data, 'templateId', 128)
-        && isValidOptStr(data, 'termsAndConditions', 1000)
-        && isValidOptStr(data, 'narration', 400)
-        && isValidOptStr(data, 'convertedVoucherId', 128)
-        && isValidOptStr(data, 'convertedVoucherNumber', 50)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -729,38 +720,34 @@ service cloud.firestore {
         ])
         && data.id == ruleId
         && isValidId(data.userId)
-        && (!('businessId' in data) || data.businessId == businessId)
-        && isValidReqStr(data, 'ruleNumber', 1, 50)
-        && isValidReqStr(data, 'title', 1, 120)
-        && isValidOptStr(data, 'partyAccountId', 128)
-        && isValidReqStr(data, 'partyName', 1, 120)
-        && isValidOptStr(data, 'customerPhone', 30)
-        && isValidOptStr(data, 'customerAddress', 250)
-        && isValidOptStr(data, 'customerNtn', 40)
+        && data.get('businessId', businessId) == businessId
+        // Cheap forms, like isValidCommercialDoc: a fully filled rule must fit the 1000-expression limit.
+        && data.ruleNumber is string && data.ruleNumber.size() >= 1 && data.ruleNumber.size() <= 50
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.get('termsAndConditions', '') is string && data.get('termsAndConditions', '').size() <= 1000
+        && data.get('narration', '') is string && data.get('narration', '').size() <= 400
+        && ('' + data.get('partyAccountId', '') + data.get('customerPhone', '') + data.get('customerAddress', '')
+          + data.get('customerNtn', '') + data.get('templateId', '')).size() <= 600
         && data.items is list && data.items.size() <= 50
-        && (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0))
-        && (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0))
-        && (!('discountType' in data) || (data.discountType in ['percent', 'fixed']))
-        && (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100))
-        && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
-        && (!('taxEnabled' in data) || (data.taxEnabled is bool))
-        && (!('taxMode' in data) || (data.taxMode in ['exclusive', 'inclusive']))
-        && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100))
-        && (!('taxBreakdown' in data) || (data.taxBreakdown is list && data.taxBreakdown.size() <= 20))
-        && (!('otherCharges' in data) || (data.otherCharges is number && data.otherCharges >= 0))
+        && data.get('taxBreakdown', []) is list && data.get('taxBreakdown', []).size() <= 20
         && data.grandTotal is number && data.grandTotal >= 0
+        && data.get('subtotal', 0) >= 0 && data.get('discountAmount', 0) >= 0
+        && data.get('taxAmount', 0) >= 0 && data.get('otherCharges', 0) >= 0
+        && data.get('discountPercent', 0) >= 0 && data.get('discountPercent', 0) <= 100
+        && data.get('taxRatePercent', 0) >= 0 && data.get('taxRatePercent', 0) <= 100
+        && data.get('discountType', 'percent') in ['percent', 'fixed']
+        && data.get('taxEnabled', false) is bool
+        && data.get('taxMode', 'exclusive') in ['exclusive', 'inclusive']
         && data.frequency in ['daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly', 'custom']
-        && (!('customIntervalDays' in data) || (data.customIntervalDays is number && data.customIntervalDays >= 1))
-        && isValidReqStr(data, 'startDate', 10, 10)
-        && isValidOptStr(data, 'endDate', 10)
-        && isValidReqStr(data, 'nextRunDate', 10, 10)
-        && isValidOptStr(data, 'lastRunDate', 10)
+        && data.get('customIntervalDays', 1) >= 1
+        && data.startDate is string && data.startDate.size() == 10
+        && data.nextRunDate is string && data.nextRunDate.size() == 10
+        && ('' + data.get('endDate', '')).size() <= 10
+        && ('' + data.get('lastRunDate', '')).size() <= 10
         && data.generatedCount is number && data.generatedCount >= 0
         && data.status in ['active', 'paused', 'cancelled', 'completed']
         && data.autoMode in ['draft', 'issued']
-        && isValidOptStr(data, 'templateId', 128)
-        && isValidOptStr(data, 'termsAndConditions', 1000)
-        && isValidOptStr(data, 'narration', 400)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1659,6 +1646,28 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(businessId) && isValidId(templateId)
           && hasPerm(businessId, 'manageBusiness') && parentBusinessExists(businessId);
+      }
+
+      // Message templates and "send after saving", one document per business.
+      match /preferences/{preferenceId} {
+        allow get: if preferenceId == 'messaging' && isValidId(businessId) && isReadMemberOrOwner(businessId);
+        allow create, update: if preferenceId == 'messaging' && isValidId(businessId) && isVerified()
+          && parentBusinessExists(businessId)
+          && hasPerm(businessId, 'manageBusiness')
+          && incoming().keys().hasOnly(['businessId', 'sendAfterSave', 'mode', 'templates', 'updatedAt'])
+          && incoming().businessId == businessId
+          && incoming().sendAfterSave is bool
+          && incoming().mode in ['whatsapp', 'sms', 'share']
+          && incoming().templates is map
+          && incoming().templates.keys().hasOnly(['invoice', 'purchase', 'estimate', 'purchaseOrder', 'receipt', 'payment', 'outstanding'])
+          && incoming().templates.get('invoice', '').size() <= 1000
+          && incoming().templates.get('purchase', '').size() <= 1000
+          && incoming().templates.get('estimate', '').size() <= 1000
+          && incoming().templates.get('purchaseOrder', '').size() <= 1000
+          && incoming().templates.get('receipt', '').size() <= 1000
+          && incoming().templates.get('payment', '').size() <= 1000
+          && incoming().templates.get('outstanding', '').size() <= 1000
+          && incoming().updatedAt == request.time;
       }
 
       match /invoiceItems/{itemId} {

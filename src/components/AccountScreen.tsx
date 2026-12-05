@@ -1,3 +1,4 @@
+import { messageUrl, templateText } from '../lib/messageTemplates';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -129,6 +130,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
     journalEntries,
     payments,
     invoiceTemplates,
+    messageSettings,
     can,
     openAccount,
     requestAccountAction,
@@ -251,7 +253,22 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
       ]),
     });
 
-  const reminder = () => reminderText(account, unpaid, business, formatDate);
+  const reminder = () =>
+    reminderText(account, unpaid, business, formatDate, templateText(messageSettings, 'outstanding'));
+
+  // Message button: a customer or supplier gets the outstanding amount message, by the chosen mode.
+  const sendReminder = () => {
+    const mode = messageSettings.mode;
+    if (mode === 'share' && typeof navigator.share === 'function') {
+      void navigator.share({ text: reminder() }).catch(() => undefined);
+      return;
+    }
+    window.open(
+      messageUrl(mode === 'sms' ? 'sms' : 'whatsapp', mode === 'sms' ? account.phone : account.whatsappNumber || account.phone, reminder()),
+      '_blank',
+      'noopener'
+    );
+  };
 
   const accountMenu: MenuItem[] = [
     { label: 'Statement PDF', run: statement },
@@ -418,7 +435,14 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
 
         <div className="bg-[#087C46] px-3 py-5 flex justify-around gap-2">
           {phoneAction('tel', 'Call', <Phone className="w-5 h-5" />)}
-          {phoneAction('sms', 'Message', <MessageSquare className="w-5 h-5" />)}
+          {isParty
+            ? action(
+                'Message',
+                <button type="button" aria-label="Message" onClick={sendReminder} className={live}>
+                  <MessageSquare className="w-5 h-5" />
+                </button>
+              )
+            : phoneAction('sms', 'Message', <MessageSquare className="w-5 h-5" />)}
           {action(
             'Ledger',
             <button

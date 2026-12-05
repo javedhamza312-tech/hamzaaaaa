@@ -32,12 +32,12 @@ import {
 import {
   buildEmailShareUrl,
   buildVoucherQrPayload,
-  buildWhatsAppInvoiceText,
-  buildWhatsAppShareUrl,
   exportInvoicePDF,
   exportPaymentReceiptPDF,
   generateQrDataUrl,
 } from '../lib/exportUtils';
+import { messageUrl } from '../lib/messageTemplates';
+import { useVoucherMessage } from '../lib/useMessageText';
 import {
   BusinessProfile,
   InvoiceTemplateConfig,
@@ -96,6 +96,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
     voucher.signatureName || getSignatoryName(uid, business?.ownerName || '')
   );
   const [copiedWa, setCopiedWa] = useState(false);
+  const voucherMessage = useVoucherMessage();
   const [sigPadOpen, setSigPadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -204,7 +205,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
   const handleCopyWhatsApp = async () => {
     try {
-      const text = buildWhatsAppInvoiceText(voucher, business);
+      const text = voucherMessage(voucher);
       await navigator.clipboard.writeText(text);
       setCopiedWa(true);
       setTimeout(() => setCopiedWa(false), 2000);
@@ -270,8 +271,9 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
     setSigPadOpen(false);
   };
 
-  const waUrl = buildWhatsAppShareUrl(voucher, business);
-  const mailUrl = buildEmailShareUrl(voucher, business);
+  const message = voucherMessage(voucher);
+  const waUrl = messageUrl('whatsapp', voucher.customerPhone, message);
+  const mailUrl = buildEmailShareUrl(voucher, business, undefined, message);
   const initials =
     (business?.businessName || 'HP')
       .split(/\s+/)

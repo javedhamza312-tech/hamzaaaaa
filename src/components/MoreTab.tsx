@@ -6,6 +6,7 @@ import {
   ChevronRight,
   DatabaseBackup,
   MessagesSquare,
+  MessageSquare,
   Monitor,
   Package,
   Settings,
@@ -25,6 +26,7 @@ import {
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
+import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { ResetEntriesPanel } from './ResetEntriesPanel';
@@ -72,6 +74,7 @@ export type MoreSection =
   | 'signin'
   | 'taxes'
   | 'desktop'
+  | 'misc'
   | 'help';
 
 /** Where the Back button of each page leads. */
@@ -87,6 +90,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   audit: 'settings',
   backup: 'settings',
   signin: 'settings',
+  misc: 'settings',
 };
 
 type MoreRow = { label: string; icon: React.ReactNode; color: string; badge?: number; onClick: () => void };
@@ -428,6 +432,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     signin: ur ? 'سائن ان کے طریقے' : 'Sign-in Methods',
     taxes: ur ? 'ٹیکس' : 'Taxes',
     desktop: ur ? 'ڈیسک ٹاپ ورژن' : 'Desktop Version',
+    misc: ur ? 'متفرق (پیغامات)' : 'Miscellaneous (Messages)',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
   };
   const row = (id: MoreSection, icon: React.ReactNode, color: string, badge = 0): MoreRow => ({
@@ -457,6 +462,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   ];
   const settingsRows: MoreRow[] = [
     row('business', <Building2 className="w-5 h-5" />, 'bg-[#087C46]'),
+    row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#00A86B]'),
     row('numbering', <Hash className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('workspace', <ShieldCheck className="w-5 h-5" />, 'bg-[#5856D6]', pendingInvites.length),
     row('backup', <DatabaseBackup className="w-5 h-5" />, 'bg-[#007AFF]'),
@@ -483,6 +489,10 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       )}
 
       {section === 'settings' && <MoreList rows={settingsRows} />}
+      {section === 'misc' && <MiscSettings />}
+      {section === 'business' && (
+        <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#00A86B]')]} />
+      )}
 
       {section === 'desktop' && (
         <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3 text-sm text-slate-700">

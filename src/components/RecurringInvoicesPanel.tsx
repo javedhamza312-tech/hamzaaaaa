@@ -20,7 +20,9 @@ import {
 import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { buildEmailShareUrl, buildWhatsAppShareUrl } from '../lib/exportUtils';
+import { buildEmailShareUrl } from '../lib/exportUtils';
+import { messageUrl } from '../lib/messageTemplates';
+import { useVoucherMessage } from '../lib/useMessageText';
 import {
   deleteRecurringRule,
   generateInvoiceFromRecurringRule,
@@ -60,6 +62,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
     invoiceTemplates,
     nextVoucherNumber,
   } = useBook();
+  const voucherMessage = useVoucherMessage();
 
   const currency = business?.currency || 'PKR';
   const today = todayISO();
@@ -490,7 +493,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={buildWhatsAppShareUrl(inv, business)}
+                    href={messageUrl('whatsapp', inv.customerPhone, voucherMessage(inv))}
                     target="_blank"
                     rel="noreferrer"
                     className="px-2.5 py-1 bg-[#25D366] text-white rounded text-[11px] font-bold flex items-center gap-1"
@@ -498,7 +501,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                     <MessageCircle className="w-3 h-3" /> WhatsApp Reminder
                   </a>
                   <a
-                    href={buildEmailShareUrl(inv, business)}
+                    href={buildEmailShareUrl(inv, business, undefined, voucherMessage(inv))}
                     className="px-2.5 py-1 border border-slate-300 bg-white text-slate-700 rounded text-[11px] font-semibold flex items-center gap-1"
                   >
                     <Mail className="w-3 h-3" /> Email

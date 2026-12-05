@@ -1,6 +1,7 @@
 /** What the account screen lists: the vouchers of one account, grouped by financial year. */
-import type { AccountWithBalance, BusinessProfile, JournalEntry, Voucher } from '../types/accounting';
+import { todayISO, type AccountWithBalance, type BusinessProfile, type JournalEntry, type Voucher } from '../types/accounting';
 import { formatCurrency } from './accountingEngine';
+import { DEFAULT_TEMPLATES, fillTemplate, messageUrl } from './messageTemplates';
 
 /**
  * Every voucher that touches the account: as party or sales/purchase account, or through a ledger
@@ -58,29 +59,34 @@ export function reminderText(
   account: AccountWithBalance,
   unpaid: Voucher[],
   business: BusinessProfile | null,
-  formatDate: (date: string) => string
+  formatDate: (date: string) => string,
+  template: string = DEFAULT_TEMPLATES.outstanding
 ): string {
   const currency = business?.currency || 'PKR';
-  return [
-    `Dear ${account.name},`,
-    `This is a polite account statement reminder from ${business?.businessName || 'HISABPRO'}.`,
-    `Current Outstanding Balance: ${formatCurrency(account.netBalance, currency)} (${account.balanceSide})`,
-    ...(unpaid.length
-      ? [
-          `Open Documents (${unpaid.length}):`,
-          ...unpaid
-            .slice(0, 5)
-            .map((v) => `• #${v.voucherNumber} (${formatDate(v.date)}): Due ${formatCurrency(v.remainingAmount, currency)}`),
-        ]
-      : []),
-    ...(business?.phone ? [`For queries call: ${business.phone}`] : []),
-    'Thank you for your business.',
-  ].join('\n');
+  const open = unpaid.length
+    ? [
+        `Open Documents (${unpaid.length}):`,
+        ...unpaid
+          .slice(0, 5)
+          .map((v) => `• #${v.voucherNumber} (${formatDate(v.date)}): Due ${formatCurrency(v.remainingAmount, currency)}`),
+      ].join('\n')
+    : '';
+  return fillTemplate(template, {
+    company: business?.businessName || 'HISABPRO',
+    phone: business?.phone || '',
+    name: account.name,
+    outstanding: `${formatCurrency(account.netBalance, currency)} (${account.balanceSide})`,
+    amount: formatCurrency(account.netBalance, currency),
+    balance: formatCurrency(account.netBalance, currency),
+    date: formatDate(todayISO()),
+    item: open,
+    due: '',
+    number: '',
+    narration: '',
+    paid: '',
+  });
 }
 
 /** A local 03xx number is sent to WhatsApp as 923xx; without a number WhatsApp asks for the contact. */
-export function whatsAppUrl(account: AccountWithBalance, text: string): string {
-  const raw = (account.whatsappNumber || account.phone || '').replace(/[^0-9]/g, '');
-  const number = raw.startsWith('0') && raw.length === 11 ? `92${raw.slice(1)}` : raw;
-  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-}
+export const whatsAppUrl = (account: AccountWithBalance, text: string): string =>
+  messageUrl('whatsapp', account.whatsappNumber || account.phone, text);

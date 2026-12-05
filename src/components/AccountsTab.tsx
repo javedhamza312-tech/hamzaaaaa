@@ -1,3 +1,4 @@
+import { templateText } from '../lib/messageTemplates';
 import { AccountLink } from './AccountLink';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDelete } from '../lib/confirmDelete';
@@ -81,6 +82,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     journalEntries,
     vouchers,
     openAccount,
+    messageSettings,
     accountRequest,
     clearAccountRequest,
     t,
@@ -784,7 +786,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     </button>
                     {owesUs && (
                       <a
-                        href={whatsAppUrl(acc, reminderText(acc, unpaidByParty.get(acc.id) || [], business, formatDate))}
+                        href={whatsAppUrl(acc, reminderText(acc, unpaidByParty.get(acc.id) || [], business, formatDate, templateText(messageSettings, 'outstanding')))}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Send WhatsApp reminder to ${acc.name}`}

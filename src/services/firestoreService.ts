@@ -20,6 +20,7 @@ import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
 import { paidAfterRemoving } from '../lib/settlement';
+import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import {
   averageCost,
   computeManufacturing,
@@ -736,6 +737,25 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
     await provisionBusinessAccountsAndWarehouse(uid, uid);
   } catch (err) {
     console.error('[ChartOfAccounts] provisioning failed for', uid, err);
+  }
+}
+
+export async function saveMessageSettings(businessId: string, settings: MessageSettings): Promise<void> {
+  const templates: Record<string, string> = {};
+  for (const key of TEMPLATE_KEYS) {
+    const text = settings.templates[key];
+    if (text?.trim()) templates[key] = text.slice(0, MAX_TEMPLATE_LENGTH);
+  }
+  try {
+    await setDoc(doc(db, 'businesses', businessId, 'preferences', 'messaging'), {
+      businessId,
+      sendAfterSave: Boolean(settings.sendAfterSave),
+      mode: settings.mode,
+      templates,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/preferences/messaging`);
   }
 }
 
