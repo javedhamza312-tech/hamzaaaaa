@@ -472,6 +472,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         ))}
       </section>
 
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-2">
       {/* INVOICES */}
       <section className="bg-white rounded-sm shadow-sm border border-slate-200 px-3 pt-2 pb-3">
         <h2 className="text-base text-slate-900">{isUrdu ? 'انوائس' : 'Invoices'}</h2>
@@ -500,7 +501,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       <button
         onClick={() => setShowSummary((open) => !open)}
         aria-expanded={showSummary}
-        className="w-full min-h-[44px] bg-[#087C46] hover:bg-[#066237] text-white text-base rounded-sm shadow-sm cursor-pointer"
+        className="w-full min-h-[44px] lg:min-h-[36px] lg:order-last lg:col-span-2 bg-[#087C46] hover:bg-[#066237] text-white text-base lg:text-sm rounded-sm shadow-sm cursor-pointer"
       >
         {isUrdu ? 'کاروبار کا خلاصہ' : 'Business Summary'}
       </button>
@@ -522,6 +523,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </button>
         ))}
       </section>
+      </div>
 
       {/* Empty Business Onboarding Prompt */}
       {vouchers.length === 0 && (
@@ -973,7 +975,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
           <div
             className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 z-50 flex flex-col gap-2.5 no-print ${
-              isUrdu ? 'left-4 lg:left-6 items-start' : 'right-4 lg:right-6 items-end'
+              isUrdu ? 'left-4 lg:left-2 items-start' : 'right-4 lg:right-2 items-end'
             }`}
           >
             {fabOpen && (

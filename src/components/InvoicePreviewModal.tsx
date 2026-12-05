@@ -295,13 +295,23 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
       <div className="bg-white w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header + Template Switcher */}
         <div className="bg-[#087C46] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
-          <div>
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Preview"
+              className="w-10 h-10 -ms-2 rounded-full flex items-center justify-center hover:bg-white/15 shrink-0 cursor-pointer"
+            >
+              <X className="w-6 h-6" strokeWidth={2.5} />
+            </button>
+          <div className="min-w-0">
             <h3 className="text-sm font-bold">
               {activeTemplate?.invoiceTitle || 'Invoice Preview'} — #{voucher.voucherNumber}
             </h3>
             <p className="text-[11px] text-emerald-100">
               {voucher.partyName || 'Cash Sale'} · {formatDate(voucher.date)}
             </p>
+          </div>
           </div>
           <div className="flex items-center gap-2">
             <select
@@ -341,7 +351,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPaperSizeOverride('a4')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
+                className={`min-h-[32px] lg:min-h-0 px-2.5 py-0.5 rounded cursor-pointer ${
                   paperSizeOverride === 'a4' ? 'bg-white text-[#087C46] font-bold' : 'text-white'
                 }`}
               >
@@ -350,22 +360,13 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPaperSizeOverride('receipt_80mm')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
+                className={`min-h-[32px] lg:min-h-0 px-2.5 py-0.5 rounded cursor-pointer ${
                   paperSizeOverride === 'receipt_80mm' ? 'bg-white text-[#087C46] font-bold' : 'text-white'
                 }`}
               >
                 80mm
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Preview"
-              className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
         </div>
 

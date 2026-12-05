@@ -193,4 +193,4 @@ export const EntryAddCard: React.FC<{ label: string; onClick: () => void }> = ({
 
 /** Small green "add new" button next to a select. */
 export const ENTRY_CHIP =
-  'px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[#087C46] text-[11px] font-bold hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer';
+  'min-h-[34px] lg:min-h-0 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[#087C46] text-[11px] font-bold hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer';
