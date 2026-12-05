@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Printer, Wand2 } from 'lucide-react';
-import jsPDF from 'jspdf';
+import type jsPDF from 'jspdf';
+import { loadPdfLibs } from '../lib/exportLibs';
 import { useBook } from '../context/BookContext';
 import { canEncodeBarcode, code128Widths, generateProductCode } from '../lib/barcode';
 import { formatCurrency } from '../lib/accountingEngine';
@@ -13,7 +14,12 @@ const codeOf = (p: Product) => (p.barcode || p.sku || '').trim();
 /** jsPDF's built-in font only has Latin characters. */
 const latin = (text: string) => text.replace(/[^\x20-\x7e]/g, '').trim();
 
-function buildLabelPdf(labels: Array<{ product: Product; code: string }>, businessName: string, currency: string): jsPDF {
+async function buildLabelPdf(
+  labels: Array<{ product: Product; code: string }>,
+  businessName: string,
+  currency: string
+): Promise<jsPDF> {
+  const { jsPDF } = await loadPdfLibs();
   // A4 sheet, 3 columns x 8 rows (70 x 37 mm labels).
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   labels.forEach(({ product, code }, index) => {
@@ -98,7 +104,9 @@ export const BarcodeLabelsPanel: React.FC = () => {
       setMessage('Print up to 480 labels at a time.');
       return;
     }
-    buildLabelPdf(labels, business?.businessName || '', business?.currency || 'PKR').save('barcode-labels.pdf');
+    void buildLabelPdf(labels, business?.businessName || '', business?.currency || 'PKR').then((doc) =>
+      doc.save('barcode-labels.pdf')
+    );
     setMessage(`${labels.length} labels saved to barcode-labels.pdf. Print it at 100% (actual size).`);
   };
 

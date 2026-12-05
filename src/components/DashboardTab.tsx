@@ -26,7 +26,14 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
-import { formatCurrency, formatNumber, generateFinancialReports, isService } from '../lib/accountingEngine';
+import {
+  computeAccountBalances,
+  formatCurrency,
+  formatNumber,
+  generateFinancialReports,
+  isService,
+  periodAmount,
+} from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
 // Loaded when first opened, so the dashboard stays light.
@@ -73,6 +80,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     journalEntries,
     products,
     taxRates,
+    stockMovements,
     dateFilter,
     setDateFilter,
     setActiveTab,
@@ -182,20 +190,26 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       vouchers,
       products,
       taxRates,
+      stockMovements,
       dateFrom: dateFilter.from || undefined,
       dateTo: dateFilter.to || undefined,
     });
 
-    const totalIncome = round2(
-      accountsWithBalances
-        .filter((a) => a.category === 'Income Accounts')
-        .reduce((s, a) => s + a.displayBalance, 0)
+    // Income and expenses of the chosen period, like the profit beside them.
+    const periodBalances = computeAccountBalances(
+      accounts,
+      journalEntries,
+      dateFilter.from || undefined,
+      dateFilter.to || undefined
     );
-    const totalExpenses = round2(
-      accountsWithBalances
-        .filter((a) => a.category === 'Expense Accounts')
-        .reduce((s, a) => s + a.displayBalance, 0)
-    );
+    const periodTotal = (cat: string) =>
+      round2(
+        periodBalances
+          .filter((a) => a.category === cat)
+          .reduce((s, a) => s + periodAmount(a, dateFilter.from || undefined), 0)
+      );
+    const totalIncome = periodTotal('Income Accounts');
+    const totalExpenses = periodTotal('Expense Accounts');
 
     const inventoryValue = round2(
       products.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchaseRate, 0)
@@ -229,6 +243,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     journalEntries,
     products,
     taxRates,
+    stockMovements,
     dateFilter,
     today,
   ]);

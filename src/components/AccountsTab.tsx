@@ -46,7 +46,6 @@ import {
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { isReversibleCheque } from '../lib/cheques';
-import { ChequePrintModal } from './ChequePrintModal';
 import { isUnpaid, reminderText, whatsAppUrl } from '../lib/accountActivity';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
 
@@ -55,6 +54,9 @@ interface AccountsTabProps {
   autoOpenCreate?: boolean;
   onAutoOpenConsumed?: () => void;
 }
+
+// Carries the PDF library, so it is fetched only when a cheque is printed.
+const ChequePrintModal = React.lazy(() => import('./ChequePrintModal').then((m) => ({ default: m.ChequePrintModal })));
 
 const CATEGORY_ICON: Record<AccountCategory, { icon: React.ReactNode; color: string }> = {
   'Cash-in-hand': { icon: <Wallet className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
@@ -764,7 +766,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                           </span>
                         )}
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
+                          <div dir="auto" className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {isParty ? acc.phone || 'No phone saved' : t.categories[acc.category]}
                             {!isParty && acc.subGroup ? ` · ${acc.subGroup}` : ''}
@@ -1097,6 +1099,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       )}
 
       {printingCheque && (
+        <React.Suspense fallback={null}>
         <ChequePrintModal
           voucherNumber={printingCheque.voucherNumber}
           payee={printingCheque.partyName}
@@ -1105,6 +1108,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           currency={currency}
           onClose={() => setPrintingCheque(null)}
         />
+        </React.Suspense>
       )}
 
       {/* Add / Edit Account Modal */}

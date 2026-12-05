@@ -23,6 +23,7 @@ import {
   requireSystemAccount,
 } from './chartOfAccounts';
 import { noteUnitCost } from './costing';
+import { productsAsOf } from './stockAsOf';
 
 /**
  * Items in this category are services (labour, freight…): they are sold and bought like any item
@@ -1373,6 +1374,23 @@ export interface FinancialStatements {
   }>;
 }
 
+/** The day before an ISO date. */
+const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+
+/**
+ * What an income or expense account earned or spent. With a start date, only what was entered from
+ * that day on (opening and earlier entries belong to earlier periods).
+ */
+export function periodAmount(b: AccountWithBalance, dateFrom?: string): number {
+  if (!dateFrom) return b.displayBalance;
+  return isDebitNature(b.category) ? subMoney(b.totalDebit, b.totalCredit) : subMoney(b.totalCredit, b.totalDebit);
+}
+
+const inventorySigned = (balances: AccountWithBalance[]) => {
+  const ledger = balances.find((b) => b.systemCode === 'INVENTORY_MAIN');
+  return ledger ? (ledger.balanceSide === 'Dr' ? ledger.netBalance : -ledger.netBalance) : 0;
+};
+
 export function generateFinancialReports(params: {
   accounts: Account[];
   journalEntries: JournalEntry[];
@@ -1409,47 +1427,58 @@ export function generateFinancialReports(params: {
   const trialTotalDebit = round2(trialBalance.reduce((s, r) => addMoney(s, r.debit), 0));
   const trialTotalCredit = round2(trialBalance.reduce((s, r) => addMoney(s, r.credit), 0));
 
-  const openingStockValue = round2(
-    products.reduce((s, p) => addMoney(s, p.openingStock * openingRate(p, stockMovements)), 0)
-  );
+  const stockValue = (list: Product[], movements: StockMovement[]) => {
+    const v = computeInventoryValuation(list, movements, valuationMethod);
+    return valuationMethod === 'fifo' ? v : { ...v, totalSelectedValue: v.totalWeightedValue };
+  };
 
-  const valuation = computeInventoryValuation(products, stockMovements, valuationMethod);
+  // Closing stock is the stock held at the end of the period, not today's.
+  const atEnd = dateTo ? productsAsOf(products, stockMovements, dateTo) : { products, movements: stockMovements };
+  const valuation = stockValue(atEnd.products, atEnd.movements);
   const closingStockValue =
     valuationMethod === 'fifo' ? valuation.totalFifoValue : valuation.totalWeightedValue;
   const closingStockFifoValue = valuation.totalFifoValue;
 
-  const salesAccount = balances.find((b) => b.systemCode === 'SALES_MAIN');
-  const purchaseAccount = balances.find((b) => b.systemCode === 'PURCHASE_MAIN');
-  const discAllowed = balances.find((b) => b.systemCode === 'DISCOUNT_ALLOWED');
-  const discReceived = balances.find((b) => b.systemCode === 'DISCOUNT_RECEIVED');
-
-  const netSales = subMoney(
-    salesAccount ? salesAccount.displayBalance : 0,
-    discAllowed ? discAllowed.displayBalance : 0
-  );
-  const netPurchases = subMoney(
-    purchaseAccount ? purchaseAccount.displayBalance : 0,
-    discReceived ? discReceived.displayBalance : 0
-  );
-
   // Perpetual-inventory support. Stock bought through the Inventory account (INVENTORY_MAIN) and
   // issued through Cost of Goods Sold is already in the ledger; stock bought through the legacy
-  // Purchase Account (periodic method) is not. Only the part of closing stock NOT already carried
-  // by the Inventory ledger is added back, so mixed legacy + new data is never double-counted:
-  //   cost of sales = opening stock + net purchases − (closing stock − inventory ledger) + COGS ledger
-  const inventoryLedger = balances.find((b) => b.systemCode === 'INVENTORY_MAIN');
-  const cogsLedger = balances.find((b) => b.systemCode === 'COST_OF_GOODS_SOLD');
-  const inventoryLedgerSigned = inventoryLedger
-    ? inventoryLedger.balanceSide === 'Dr'
-      ? inventoryLedger.netBalance
-      : -inventoryLedger.netBalance
-    : 0;
-  const cogsPosted = cogsLedger ? cogsLedger.displayBalance : 0;
-  const closingStockOutsideLedger = subMoney(closingStockValue, inventoryLedgerSigned);
+  // Purchase Account (periodic method) is not. Only the part of stock NOT already carried by the
+  // Inventory ledger is added back, so mixed legacy + new data is never double-counted:
+  //   cost of sales = stock outside the ledger at the start + net purchases + COGS ledger
+  //                   − stock outside the ledger at the end
+  // Grouped once: looking through every movement for every product is slow with large books.
+  const movementsOf = new Map<string, StockMovement[]>();
+  for (const m of stockMovements) {
+    const list = movementsOf.get(m.productId);
+    if (list) list.push(m);
+    else movementsOf.set(m.productId, [m]);
+  }
+  let openingStockValue = round2(
+    products.reduce((s, p) => addMoney(s, p.openingStock * openingRate(p, movementsOf.get(p.id) || [])), 0)
+  );
+  let startOutsideLedger = openingStockValue;
+  if (dateFrom) {
+    const start = dayBefore(dateFrom);
+    const atStart = productsAsOf(products, stockMovements, start);
+    const held = stockValue(atStart.products, atStart.movements);
+    openingStockValue = valuationMethod === 'fifo' ? held.totalFifoValue : held.totalWeightedValue;
+    startOutsideLedger = subMoney(
+      openingStockValue,
+      inventorySigned(computeAccountBalances(accounts, journalEntries, undefined, start))
+    );
+  }
+
+  const byCode = (code: string) => {
+    const found = balances.find((b) => b.systemCode === code);
+    return found ? periodAmount(found, dateFrom) : 0;
+  };
+  const netSales = subMoney(byCode('SALES_MAIN'), byCode('DISCOUNT_ALLOWED'));
+  const netPurchases = subMoney(byCode('PURCHASE_MAIN'), byCode('DISCOUNT_RECEIVED'));
+  const cogsPosted = byCode('COST_OF_GOODS_SOLD');
+  const closingStockOutsideLedger = subMoney(closingStockValue, inventorySigned(balances));
 
   const grossProfit = subMoney(
     addMoney(netSales, closingStockOutsideLedger),
-    addMoney(addMoney(openingStockValue, netPurchases), cogsPosted)
+    addMoney(addMoney(startOutsideLedger, netPurchases), cogsPosted)
   );
 
   const otherIncome = round2(
@@ -1460,7 +1489,7 @@ export function generateFinancialReports(params: {
           b.systemCode !== 'SALES_MAIN' &&
           b.systemCode !== 'DISCOUNT_RECEIVED'
       )
-      .reduce((s, b) => addMoney(s, b.displayBalance), 0)
+      .reduce((s, b) => addMoney(s, periodAmount(b, dateFrom)), 0)
   );
 
   const operatingExpenses = round2(
@@ -1472,7 +1501,7 @@ export function generateFinancialReports(params: {
           b.systemCode !== 'DISCOUNT_ALLOWED' &&
           b.systemCode !== 'COST_OF_GOODS_SOLD'
       )
-      .reduce((s, b) => addMoney(s, b.displayBalance), 0)
+      .reduce((s, b) => addMoney(s, periodAmount(b, dateFrom)), 0)
   );
 
   const netProfit = subMoney(addMoney(grossProfit, otherIncome), operatingExpenses);

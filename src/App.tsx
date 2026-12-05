@@ -22,6 +22,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox } from './lib/dropbox';
+import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
 
 // Screens other than the dashboard are downloaded separately, so the app opens sooner.
@@ -90,6 +91,7 @@ const BookWorkspace: React.FC = () => {
     if (!ready) return;
     const timer = window.setTimeout(() => {
       Object.values(screenFiles).forEach((load) => void load().catch(() => undefined));
+      preloadExportLibs();
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [ready]);

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Upload } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { loadExcel } from '../lib/exportLibs';
 import { useBook } from '../context/BookContext';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { IMPORT_COLUMNS, ImportKind, ImportRow, parseImportTable } from '../lib/importData';
@@ -31,7 +31,8 @@ export const ImportDataPanel: React.FC = () => {
     setProgress('');
   };
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
+    const XLSX = await loadExcel();
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([IMPORT_COLUMNS[kind]]), LABELS[kind]);
     XLSX.writeFile(book, `hisabpro-${kind}-template.xlsx`);
@@ -41,6 +42,7 @@ export const ImportDataPanel: React.FC = () => {
     setMessage('');
     reset();
     try {
+      const XLSX = await loadExcel();
       const book = XLSX.read(await file.arrayBuffer(), { type: 'array' });
       const table = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[book.SheetNames[0]], { header: 1, raw: false, defval: '' });
       const category = kind === 'customers' ? 'Customers' : 'Suppliers';

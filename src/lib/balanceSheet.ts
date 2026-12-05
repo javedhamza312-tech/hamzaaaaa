@@ -1,7 +1,6 @@
 import type { Account, JournalEntry, Product, StockMovement, TaxRate, Voucher } from '../types/accounting';
 import { round2 } from '../types/accounting';
-import { computeAccountBalances, generateFinancialReports, isService } from './accountingEngine';
-import { movementDelta } from './productActivity';
+import { computeAccountBalances, generateFinancialReports } from './accountingEngine';
 
 export interface BalanceSheetLine {
   name: string;
@@ -55,30 +54,13 @@ export function buildBalanceSheet(params: {
 }): BalanceSheet {
   const { accounts, journalEntries, vouchers, taxRates, asOf } = params;
 
-  // Stock as it stood on the date: undo what moved later. Opening stock is an opening balance, so
-  // it counts from the start whatever day it was typed in.
-  const later = (m: StockMovement) => Boolean(asOf) && m.date > (asOf as string) && m.voucherNumber !== 'OPENING';
-  const movedLater = new Map<string, number>();
-  for (const m of params.stockMovements) {
-    if (later(m)) movedLater.set(m.productId, (movedLater.get(m.productId) || 0) + movementDelta(m));
-  }
-  const stockMovements = params.stockMovements.filter((m) => !later(m));
-  const products = params.products
-    // Decided on today's stock, so an item is not mistaken for a service by the rewind below.
-    .filter((p) => !isService(p))
-    .map((p) =>
-      movedLater.has(p.id)
-        ? { ...p, currentStock: round2((Number(p.currentStock) || 0) - (movedLater.get(p.id) || 0)) }
-        : p
-    );
-
   const fin = generateFinancialReports({
     accounts,
     journalEntries,
     vouchers,
-    products,
+    products: params.products,
     taxRates,
-    stockMovements,
+    stockMovements: params.stockMovements,
     dateTo: asOf,
   });
   const balances = computeAccountBalances(accounts, journalEntries, undefined, asOf);
