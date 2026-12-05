@@ -1067,8 +1067,8 @@ export const ReportsTab: React.FC = () => {
                   onClick={() => setActiveReport(rm.key)}
                   className="bg-white rounded-sm shadow-sm border border-slate-200 border-l-[5px] border-l-[#8BC34A] px-2.5 py-2 text-left cursor-pointer hover:shadow min-w-0"
                 >
-                  <span className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
-                  <span className="block text-[12px] leading-snug text-slate-700 mt-0.5">{rm.desc}</span>
+                  <span dir="auto" className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
+                  <span dir="auto" className="block text-[12px] leading-snug text-slate-700 mt-0.5">{rm.desc}</span>
                 </button>
               ))}
             </div>

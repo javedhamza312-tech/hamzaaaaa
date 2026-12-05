@@ -1,6 +1,4 @@
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
+import { loadExcel, loadPdfLibs } from './exportLibs';
 import QRCode from 'qrcode';
 import {
   BusinessProfile,
@@ -102,12 +100,13 @@ function resolveVoucherTitle(voucher: Voucher, template?: InvoiceTemplateConfig 
   return map[voucher.voucherType] || voucher.voucherType.toUpperCase();
 }
 
-export function exportInvoicePDF(
+export async function exportInvoicePDF(
   voucher: Voucher,
   business: BusinessProfile | null,
   paymentsForVoucher?: PaymentRecord[],
   template?: InvoiceTemplateConfig | null
-): void {
+): Promise<void> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const isReceipt80 = template?.paperSize === 'receipt_80mm';
   const doc = isReceipt80
     ? new jsPDF({ unit: 'mm', format: [80, 220] })
@@ -570,11 +569,11 @@ export function exportInvoicePDF(
   doc.save(`${voucher.voucherNumber}.pdf`);
 }
 
-export function exportCommercialDocPDF(
+export async function exportCommercialDocPDF(
   cdoc: CommercialDocument,
   business: BusinessProfile | null,
   template?: InvoiceTemplateConfig | null
-): void {
+): Promise<void> {
   const pseudoVoucher: Voucher = {
     id: cdoc.id,
     userId: cdoc.userId,
@@ -652,11 +651,12 @@ export function exportCommercialDocPDF(
   );
 }
 
-export function exportPaymentReceiptPDF(
+export async function exportPaymentReceiptPDF(
   payment: PaymentRecord,
   invoice: Voucher | undefined,
   business: BusinessProfile | null
-): void {
+): Promise<void> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const currency = business?.currency || 'PKR';
 
@@ -748,14 +748,15 @@ export function buildEmailShareUrl(
   return `mailto:${emailTo || ''}?subject=${subject}&body=${body}`;
 }
 
-export function exportReportPDF(params: {
+export async function exportReportPDF(params: {
   title: string;
   subtitle: string;
   columns: string[];
   rows: (string | number)[][];
   business: BusinessProfile | null;
   summaryLines?: Array<[string, string]>;
-}): void {
+}): Promise<void> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const { title, subtitle, columns, rows, business, summaryLines } = params;
   const doc = new jsPDF({ orientation: columns.length > 6 ? 'landscape' : 'portrait' });
 
@@ -792,16 +793,18 @@ export function exportReportPDF(params: {
   doc.save(`hisabpro_${safeName}.pdf`);
 }
 
-export function exportReportExcel(params: {
+export async function exportReportExcel(params: {
   filename: string;
   sheetName: string;
   columns: string[];
   rows: (string | number)[][];
-}): void {
+}): Promise<void> {
+  const XLSX = await loadExcel();
   const { filename, sheetName, columns, rows } = params;
   const ws = XLSX.utils.aoa_to_sheet([columns, ...rows]);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  // Excel refuses these characters in a sheet name, and names over 31 letters.
+  XLSX.utils.book_append_sheet(wb, ws, sheetName.replace(/[:\\/?*[\]]/g, '-').slice(0, 31));
   XLSX.writeFile(wb, `${filename}.xlsx`);
 }
 
