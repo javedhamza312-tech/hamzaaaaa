@@ -5,9 +5,18 @@ interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
+// The browser offers installing once, soon after the page loads: keep it for screens opened later.
+let offered: InstallPromptEvent | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    offered = event as InstallPromptEvent;
+  });
+}
+
 /** "Install app" on Android/desktop Chrome; short instructions on iPhone. Hidden once installed. */
 export const InstallAppButton: React.FC = () => {
-  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
+  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(offered);
 
   useEffect(() => {
     const onPrompt = (event: Event) => {
@@ -29,7 +38,10 @@ export const InstallAppButton: React.FC = () => {
     return (
       <button
         type="button"
-        onClick={() => void prompt.prompt().finally(() => setPrompt(null))}
+        onClick={() => void prompt.prompt().finally(() => {
+          offered = null;
+          setPrompt(null);
+        })}
         className="w-full min-h-[44px] border border-[#087C46] text-[#087C46] font-semibold text-sm rounded-md flex items-center justify-center gap-2 cursor-pointer"
       >
         <Download className="w-4 h-4" /> Install HisabPro app

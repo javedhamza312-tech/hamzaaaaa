@@ -252,6 +252,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // isDirectBusinessOwner() for an update of the business itself: the document is already at hand.
+    function ownsThisBusiness(businessId) {
+      return request.auth.uid == businessId
+        || existing().get('ownerId', existing().get('userId', '')) == request.auth.uid;
+    }
+
+    // One read of the member: repeating hasPerm() here ran team members out of the expression budget.
+    function mayEditBusinessProfile(m) {
+      return memberHasAnyPerm(m, ['manageBusiness'])
+        && (m.data.role == 'Owner' || incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'ownerName', 'businessLogo', 'email', 'phone', 'website', 'address', 'city', 'country',
+          'ntn', 'strn', 'currency', 'timeZone', 'language', 'dateFormat', 'numberFormatLocale', 'exchangeRates',
+          'financialYearStart', 'financialYearEnd', 'closedThroughDate',
+          'taxProfile', 'registrationDetails', 'invoiceFooter', 'defaultTerms', 'bankDetails',
+          'defaultTemplateId', 'enableYearPrefix', 'prefixes', 'sequences', 'updatedAt'
+        ]));
+    }
+
     function isValidBusinessProfile(data, businessId) {
       return data.keys().hasAll(['userId', 'businessName', 'currency', 'language', 'initialized', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -267,34 +285,45 @@ service cloud.firestore {
         && (!('ownerId' in data) || isValidId(data.ownerId))
         && isValidId(data.userId)
         && isValidReqStr(data, 'businessName', 1, 120)
-        && isValidOptStr(data, 'ownerName', 100)
-        && isValidOptStr(data, 'businessLogo', 1200)
-        && isValidOptStr(data, 'email', 150)
-        && isValidOptStr(data, 'phone', 30)
-        && isValidOptStr(data, 'website', 150)
-        && isValidOptStr(data, 'address', 250)
-        && isValidOptStr(data, 'city', 60)
-        && isValidOptStr(data, 'country', 80)
-        && isValidOptStr(data, 'ntn', 40)
-        && isValidOptStr(data, 'strn', 40)
+        // Optional texts. Concatenating them proves each one is text, and the sizes keep every limit.
+        // isValidOptStr() per field pushed any profile update over the 1000-expression budget.
+        && (data.businessName
+          + data.get('ownerName', '') + data.get('businessLogo', '') + data.get('email', '')
+          + data.get('phone', '') + data.get('website', '') + data.get('address', '')
+          + data.get('city', '') + data.get('country', '') + data.get('ntn', '')
+          + data.get('strn', '') + data.get('timeZone', '') + data.get('numberFormatLocale', '')
+          + data.get('financialYearStart', '') + data.get('financialYearEnd', '') + data.get('closedThroughDate', '')
+          + data.get('invoiceFooter', '') + data.get('defaultTerms', '') + data.get('bankDetails', '')
+          + data.get('defaultTemplateId', '')) is string
+        && data.get('ownerName', '').size() <= 100
+        && data.get('businessLogo', '').size() <= 1200
+        && data.get('email', '').size() <= 150
+        && data.get('phone', '').size() <= 30
+        && data.get('website', '').size() <= 150
+        && data.get('address', '').size() <= 250
+        && data.get('city', '').size() <= 60
+        && data.get('country', '').size() <= 80
+        && data.get('ntn', '').size() <= 40
+        && data.get('strn', '').size() <= 40
+        && data.get('timeZone', '').size() <= 60
+        && data.get('numberFormatLocale', '').size() <= 20
+        && data.get('financialYearStart', '').size() <= 10
+        && data.get('financialYearEnd', '').size() <= 10
+        && data.get('closedThroughDate', '').size() <= 10
+        && data.get('invoiceFooter', '').size() <= 300
+        && data.get('defaultTerms', '').size() <= 1000
+        && data.get('bankDetails', '').size() <= 400
+        && data.get('defaultTemplateId', '').size() <= 128
         && isValidReqStr(data, 'currency', 2, 10)
-        && isValidOptStr(data, 'timeZone', 60)
         && data.language in ['en', 'ur']
         && (!('dateFormat' in data) || (data.dateFormat in ['YYYY-MM-DD', 'DD-MM-YYYY', 'MM/DD/YYYY']))
-        && isValidOptStr(data, 'numberFormatLocale', 20)
-        && (!('exchangeRates' in data) || (data.exchangeRates is list && data.exchangeRates.size() <= 30 && (data.exchangeRates.size() == 0 || data.exchangeRates[0] is map)))
-        && isValidOptStr(data, 'financialYearStart', 10)
-        && isValidOptStr(data, 'financialYearEnd', 10)
-        && isValidOptStr(data, 'closedThroughDate', 10)
-        && (!('taxProfile' in data) || (data.taxProfile is map && data.taxProfile.size() <= 10))
-        && (!('registrationDetails' in data) || (data.registrationDetails is map && data.registrationDetails.size() <= 10))
-        && isValidOptStr(data, 'invoiceFooter', 300)
-        && isValidOptStr(data, 'defaultTerms', 1000)
-        && isValidOptStr(data, 'bankDetails', 400)
-        && isValidOptStr(data, 'defaultTemplateId', 128)
-        && (!('enableYearPrefix' in data) || (data.enableYearPrefix is bool))
-        && (!('prefixes' in data) || (data.prefixes is map && data.prefixes.size() <= 24))
-        && (!('sequences' in data) || (data.sequences is map && data.sequences.size() <= 24))
+        && data.get('exchangeRates', []) is list && data.get('exchangeRates', []).size() <= 30
+        && (data.get('exchangeRates', []).size() == 0 || data.exchangeRates[0] is map)
+        && data.get('taxProfile', {}) is map && data.get('taxProfile', {}).size() <= 10
+        && data.get('registrationDetails', {}) is map && data.get('registrationDetails', {}).size() <= 10
+        && data.get('enableYearPrefix', false) is bool
+        && data.get('prefixes', {}) is map && data.get('prefixes', {}).size() <= 24
+        && data.get('sequences', {}) is map && data.get('sequences', {}).size() <= 24
         && data.initialized is bool
         && (!('migrationVersion' in data) || (data.migrationVersion is number && data.migrationVersion >= 1))
         && data.createdAt is timestamp
@@ -1056,18 +1085,7 @@ service cloud.firestore {
         && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
         && (!('createdAt' in existing()) ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
-        && (
-          isBusinessOwner(businessId) ||
-          (hasPerm(businessId, 'manageBusiness') && incoming().diff(existing()).affectedKeys().hasOnly([
-            'businessName', 'ownerName', 'businessLogo', 'email', 'phone', 'website', 'address', 'city', 'country',
-            'ntn', 'strn', 'currency', 'timeZone', 'language', 'dateFormat', 'numberFormatLocale', 'exchangeRates',
-            'financialYearStart', 'financialYearEnd', 'closedThroughDate',
-            'taxProfile', 'registrationDetails', 'invoiceFooter', 'defaultTerms', 'bankDetails',
-            'defaultTemplateId', 'enableYearPrefix', 'prefixes', 'sequences', 'updatedAt'
-          ])) ||
-          ((hasPerm(businessId, 'createInvoices') || hasPerm(businessId, 'recordPayments'))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['sequences', 'updatedAt']))
-        );
+        && (ownsThisBusiness(businessId) || mayEditBusinessProfile(memberDoc(businessId)));
       allow delete: if false;
 
       match /members/{memberUid} {
