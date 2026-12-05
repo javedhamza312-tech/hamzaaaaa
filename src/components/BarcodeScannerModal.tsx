@@ -139,7 +139,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             <Camera className="w-4 h-4" />
             <h3 className="text-sm font-bold">{title}</h3>
           </div>
-          <button type="button" onClick={onClose} className="cursor-pointer" aria-label="Close scanner">
+          <button type="button" onClick={onClose} className="w-10 h-10 -me-2 flex items-center justify-center cursor-pointer" aria-label="Close scanner">
             <X className="w-4 h-4" />
           </button>
         </div>

@@ -21,6 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { PopupHeader } from './EntryScreen';
 import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays, isService } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
@@ -1423,7 +1424,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setCustomerSearch('');
                     setCustomerModalOpen(true);
                   }}
-                  className={`text-left text-[14px] sm:text-[15px] truncate cursor-pointer flex-1 min-w-[60px] ${
+                  className={`min-h-[34px] lg:min-h-0 text-left text-[14px] sm:text-[15px] truncate cursor-pointer flex-1 min-w-[60px] ${
                     partySelectionMode === 'unselected' ? 'text-[#9CA3AF]' : 'text-black font-normal'
                   }`}
                 >
@@ -1432,7 +1433,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => openAddCustomerSheet('choose')}
-                  className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[#087C46] text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[34px] lg:min-h-0 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[#087C46] text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3 h-3 shrink-0" />
                   <span>Add Customer</span>
@@ -1456,7 +1457,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setCustomerHistoryModalOpen(true)}
-                    className="text-[11px] font-semibold text-[#087C46] hover:underline flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-[32px] lg:min-h-0 text-[11px] font-semibold text-[#087C46] hover:underline flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <History className="w-3 h-3" />
                     History ({customerHistory.allCustomerInvoices.length})
@@ -1514,7 +1515,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setSalesAccountModalOpen(true)}
-                className="text-left text-[14px] sm:text-[15px] text-black truncate w-full min-w-0 cursor-pointer"
+                className="min-h-[34px] lg:min-h-0 text-left text-[14px] sm:text-[15px] text-black truncate w-full min-w-0 cursor-pointer"
               >
                 {selectedSalesAccount?.name || 'Sales'}
               </button>
@@ -1676,7 +1677,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     setDiscountTaxFocusTab('charges');
                     setDiscountTaxModalOpen(true);
                   }}
-                  className="text-right text-[13px] sm:text-[15px] font-medium text-[#087C46] leading-tight min-w-0 cursor-pointer"
+                  className="min-h-[34px] lg:min-h-0 text-right text-[13px] sm:text-[15px] font-medium text-[#087C46] leading-tight min-w-0 cursor-pointer"
                 >
                   Add Other Charge
                 </button>
@@ -1873,7 +1874,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTemplateStrip((v) => !v)}
-                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+                className="min-h-[36px] lg:min-h-0 text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
               >
                 {showTemplateStrip ? 'Hide Template & Terms' : '+ Invoice Template & Terms'}
               </button>
@@ -2100,16 +2101,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       {customerModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
           <div className="bg-white w-full max-w-md max-h-[88dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <h3 className="font-bold text-base">Select Customer or Cash</h3>
-              <button
-                type="button"
-                onClick={() => setCustomerModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <PopupHeader title="Select Customer or Cash" onClose={() => setCustomerModalOpen(false)} />
 
             <div className="p-3 border-b border-slate-200 space-y-2">
               <div className="relative">
@@ -2262,25 +2254,15 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       {customerHistoryModalOpen && selectedCustomer && (
         <div className="fixed inset-0 z-[65] bg-black/50 flex items-center justify-center p-3 overflow-hidden">
           <div className="bg-white w-full max-w-md max-h-[85dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <div className="min-w-0">
-                <h3 className="font-bold text-sm truncate">{selectedCustomer.name} — History</h3>
-                <p className="text-[11px] text-emerald-100">
-                  Outstanding: {currency} {formatNumber(selectedCustomer.displayBalance)}{' '}
-                  {selectedCustomer.balanceSide}
-                  {Number(selectedCustomer.creditLimit || 0) > 0
-                    ? ` · Limit: ${currency} ${formatNumber(Number(selectedCustomer.creditLimit))}`
-                    : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCustomerHistoryModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <PopupHeader
+              title={`${selectedCustomer.name} — History`}
+              subtitle={`Outstanding: ${currency} ${formatNumber(selectedCustomer.displayBalance)} ${selectedCustomer.balanceSide}${
+                Number(selectedCustomer.creditLimit || 0) > 0
+                  ? ` · Limit: ${currency} ${formatNumber(Number(selectedCustomer.creditLimit))}`
+                  : ''
+              }`}
+              onClose={() => setCustomerHistoryModalOpen(false)}
+            />
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-4 space-y-4 text-xs">
               <div className="bg-slate-50 border border-slate-200 rounded p-2.5 space-y-1 text-[11px]">
                 <div className="font-semibold text-slate-800">
@@ -2405,16 +2387,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       {salesAccountModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
           <div className="bg-white w-full max-w-sm max-h-[80dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <h3 className="font-bold text-base">Select Sales Account</h3>
-              <button
-                type="button"
-                onClick={() => setSalesAccountModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <PopupHeader title="Select Sales Account" onClose={() => setSalesAccountModalOpen(false)} />
             <div className="divide-y divide-slate-100 flex-1 min-h-0 overflow-y-auto overscroll-contain">
               {salesAccounts.map((acc) => (
                 <button
@@ -2443,18 +2416,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       {itemModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden">
           <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <h3 className="font-bold text-base">
-                {editingItemIdx !== null ? 'Edit Item / Service' : 'Add Item / Service'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setItemModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <PopupHeader title={editingItemIdx !== null ? 'Edit Item / Service' : 'Add Item / Service'} onClose={() => setItemModalOpen(false)} />
 
             <div className="p-4 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5">
               {/* Product vs Service Mode Tabs */}
@@ -2728,7 +2690,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => setDraftItemDiscType('percent')}
-                          className={`px-1.5 py-0.5 cursor-pointer ${
+                          className={`min-h-[32px] min-w-[36px] lg:min-h-0 lg:min-w-0 px-1.5 py-0.5 cursor-pointer ${
                             draftItemDiscType === 'percent'
                               ? 'bg-[#00A86B] text-white'
                               : 'bg-white text-slate-600'
@@ -2739,7 +2701,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => setDraftItemDiscType('fixed')}
-                          className={`px-1.5 py-0.5 cursor-pointer ${
+                          className={`min-h-[32px] min-w-[36px] lg:min-h-0 lg:min-w-0 px-1.5 py-0.5 cursor-pointer ${
                             draftItemDiscType === 'fixed'
                               ? 'bg-[#00A86B] text-white'
                               : 'bg-white text-slate-600'
@@ -2842,18 +2804,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       {discountTaxModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden">
           <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#00A86B] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <h3 className="font-bold text-base">
-                {discountTaxFocusTab === 'charges' ? 'Additional Charges & Tax' : 'Discount & Tax'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDiscountTaxModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <PopupHeader title={discountTaxFocusTab === 'charges' ? 'Additional Charges & Tax' : 'Discount & Tax'} onClose={() => setDiscountTaxModalOpen(false)} />
 
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-4 space-y-4 bg-[#F7F9FA]">
               {/* 1. DISCOUNT */}

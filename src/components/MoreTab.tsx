@@ -1155,7 +1155,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               Include Financial Year Tag (e.g. INV-2026-0001)
             </label>
           </div>
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded">
+          <div className="grid lg:grid-cols-2 lg:gap-x-3 border border-slate-200 rounded">
             {ALL_NUMBERING_KEYS.map((key: NumberingDocKey) => {
               const labelMap: Record<string, string> = {
                 ...t.vouchers,
@@ -1168,7 +1168,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 recurring: 'Recurring Rule',
               };
               return (
-                <div key={key} className="px-3 py-2 grid grid-cols-12 gap-2 items-center text-xs">
+                <div key={key} className="px-3 py-2 grid grid-cols-12 gap-2 items-center text-xs border-b border-slate-100">
                   <div className="col-span-5 font-semibold text-slate-800">{labelMap[key] || key}</div>
                   <div className="col-span-4">
                     <input

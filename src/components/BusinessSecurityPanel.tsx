@@ -603,7 +603,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Navigation Strip */}
-      <div className="bg-white border border-slate-200 rounded-md p-2 flex flex-wrap items-center gap-1.5">
+      <div className="bg-white border border-slate-200 rounded-md p-2 flex items-center gap-1.5 overflow-x-auto lg:flex-wrap">
         {(
           [
             { key: 'businesses', label: `Businesses (${memberships.length || 1})`, icon: Building2 },
@@ -617,7 +617,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
               tab === key ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -1077,7 +1077,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {/* 4. SUPPLIERS / WAREHOUSES / EXPENSES / TAX PROFILES */}
       {tab === 'operations' && (
         <div className="space-y-3">
-          <div className="bg-white border border-slate-200 rounded-md p-2 flex flex-wrap gap-1.5">
+          <div className="bg-white border border-slate-200 rounded-md p-2 flex gap-1.5 overflow-x-auto lg:flex-wrap">
             {(
               [
                 ['suppliers', `Suppliers (${listedSuppliers.length})`, Truck],
@@ -1090,7 +1090,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 key={k}
                 type="button"
                 onClick={() => setOpsSubTab(k)}
-                className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   opsSubTab === k ? 'bg-[#087C46] text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
