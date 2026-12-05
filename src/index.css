@@ -60,6 +60,29 @@
   }
 }
 
+/* While an invoice preview is open, print the invoice alone, over as many pages as it needs. */
+@media print {
+  body:has(.invoice-preview) :not(:has(.invoice-preview), .invoice-preview, .invoice-preview *) {
+    display: none !important;
+  }
+  body:has(.invoice-preview) :has(.invoice-preview),
+  .invoice-preview,
+  .invoice-preview > div,
+  .invoice-preview > div > div {
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+}
+
 /* Quick-action menu entrance */
 @keyframes fab-in {
   from { opacity: 0; translate: 0 10px; }

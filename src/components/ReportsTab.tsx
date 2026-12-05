@@ -1,3 +1,4 @@
+import { AccountLink } from './AccountLink';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -957,7 +958,7 @@ export const ReportsTab: React.FC = () => {
                     <tr key={rIdx} className="hover:bg-slate-50">
                       {row.map((cell, cIdx) => (
                         <td key={cIdx} className="px-3 py-2 font-mono-num whitespace-nowrap">
-                          {cell}
+                          {typeof cell === 'string' ? <AccountLink name={cell} /> : cell}
                         </td>
                       ))}
                     </tr>

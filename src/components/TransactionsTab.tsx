@@ -1,3 +1,5 @@
+import { AccountLink } from './AccountLink';
+import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import React, { useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
@@ -135,27 +137,6 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher } | null>(null);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
-
-  const exportManufacturingPDF = (v: Voucher) =>
-    exportReportPDF({
-      title: `Manufacturing Journal #${v.voucherNumber}`,
-      subtitle: `Date: ${formatDate(v.date)} · Currency: ${currency}`,
-      columns: ['', 'Item', 'Location', 'Quantity', 'Rate', 'Amount'],
-      rows: (v.items || []).map((it) => [
-        it.role === 'produced' ? 'Produced' : 'Consumed',
-        it.name,
-        it.location || '-',
-        `${it.quantity} ${it.unit || ''}`,
-        formatNumber(it.rate),
-        formatNumber(it.lineTotal),
-      ]),
-      summaryLines: [
-        ['Cost Of Components', formatNumber(v.subtotal || 0)],
-        ['Manufacturing Expenses', formatNumber(v.otherCharges || 0)],
-        ['Total Cost', formatNumber(v.grandTotal)],
-      ],
-      business,
-    });
 
   const partyAccounts = useMemo(
     () => accounts.filter((a) => a.category === 'Customers' || a.category === 'Suppliers'),
@@ -814,7 +795,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                             </div>
                           </td>
                           <td className="px-3 py-2.5 font-medium text-slate-900">
-                            {v.partyName || v.primaryAccountName || 'Cash'}
+                            <AccountLink
+                              id={v.partyAccountId || v.primaryAccountId}
+                              name={v.partyName || v.primaryAccountName || 'Cash'}
+                            />
                           </td>
                           <td className="px-3 py-2.5 font-mono-num text-slate-600">{formatDate(v.date)}</td>
                           <td className="px-3 py-2.5 font-mono-num text-slate-600">
@@ -896,7 +880,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                 type="button"
                                 onClick={() =>
                                   isManufacturing(v)
-                                    ? exportManufacturingPDF(v)
+                                    ? exportManufacturingPDF(v, business, formatDate(v.date))
                                     : exportInvoicePDF(v, business, relatedPayments, tpl)
                                 }
                                 title="Download PDF"
@@ -1016,7 +1000,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                         </td>
                         <td className="px-3 py-2.5">{COMMERCIAL_LABELS[cdoc.docType]}</td>
                         <td className="px-3 py-2.5 font-medium text-slate-900">
-                          {cdoc.partyName || 'Walk-in'}
+                          <AccountLink id={cdoc.partyAccountId} name={cdoc.partyName || 'Walk-in'} />
                         </td>
                         <td className="px-3 py-2.5 font-mono-num text-slate-600">{formatDate(cdoc.date)}</td>
                         <td className="px-3 py-2.5 text-right font-mono-num font-bold">
@@ -1199,7 +1183,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 <div>
                   <span className="text-slate-500">Party / Account:</span>
                   <div className="font-bold text-slate-900">
-                    {selectedVoucher.partyName || selectedVoucher.primaryAccountName || 'Cash'}
+                    <AccountLink
+                      id={selectedVoucher.partyAccountId || selectedVoucher.primaryAccountId}
+                      name={selectedVoucher.partyName || selectedVoucher.primaryAccountName || 'Cash'}
+                      onOpen={() => setSelectedVoucher(null)}
+                    />
                   </div>
                 </div>
                 <div>
@@ -1316,7 +1304,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     <tbody className="divide-y divide-slate-100">
                       {selectedVoucher.journalLines.map((jl, idx) => (
                         <tr key={idx}>
-                          <td className="px-2 py-1.5">{jl.accountName}</td>
+                          <td className="px-2 py-1.5"><AccountLink id={jl.accountId} name={jl.accountName} onOpen={() => setSelectedVoucher(null)} />
+                          </td>
                           <td className="px-2 py-1.5 text-right font-mono-num">
                             {jl.debit > 0 ? formatNumber(jl.debit) : '-'}
                           </td>
@@ -1381,7 +1370,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     )}
                     <button
                       type="button"
-                      onClick={() => exportManufacturingPDF(selectedVoucher)}
+                      onClick={() => exportManufacturingPDF(selectedVoucher, business, formatDate(selectedVoucher.date))}
                       className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <FileDown className="w-3.5 h-3.5" /> PDF

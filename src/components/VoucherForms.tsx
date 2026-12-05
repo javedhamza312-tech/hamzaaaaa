@@ -81,7 +81,7 @@ export const VoucherFormModal: React.FC = () => {
 
   return (
     <VoucherFormInner
-      key={`${type}_${activeBusinessId}_${voucherPrefill?.mode || ''}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.linkedVoucher?.id || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}`}
+      key={`${type}_${activeBusinessId}_${voucherPrefill?.mode || ''}_${voucherPrefill?.partyId || ''}_${voucherPrefill?.paymentAccountId || ''}_${voucherPrefill?.linkedVoucher?.id || ''}_${voucherPrefill?.editDraft?.id || ''}_${voucherPrefill?.duplicateFrom?.id || ''}`}
       type={type}
       uid={activeBusinessId}
       business={business}
@@ -204,9 +204,12 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     }
     return '';
   });
-  const [paymentAccountId, setPaymentAccountId] = useState<string>(() => seedVoucher?.paymentAccountId || '');
+  const [paymentAccountId, setPaymentAccountId] = useState<string>(
+    () => seedVoucher?.paymentAccountId || prefill?.paymentAccountId || ''
+  );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    seedVoucher?.paymentMethod || 'Cash'
+    seedVoucher?.paymentMethod ||
+      (accounts.find((a) => a.id === prefill?.paymentAccountId)?.category === 'Bank Accounts' ? 'Bank Transfer' : 'Cash')
   );
   const [linkedVoucherId, setLinkedVoucherId] = useState<string>(
     prefill?.linkedVoucher?.id || seedVoucher?.linkedVoucherId || ''
