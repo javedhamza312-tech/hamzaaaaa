@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Printer, X } from 'lucide-react';
+import { PopupHeader } from './EntryScreen';
 import { buildChequePdf, chequeWords, loadChequeOffset, PAYEE_FONT, saveChequeOffset } from '../lib/chequePrint';
 import { NumericInput } from './NumericInput';
 
@@ -48,12 +49,7 @@ export const ChequePrintModal: React.FC<Props> = (props) => {
         aria-label="Print cheque"
         className="bg-white rounded-md w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl text-xs text-slate-700"
       >
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-          <h3 className="text-sm font-bold">Print cheque</h3>
-          <button type="button" aria-label="Close" onClick={props.onClose} className="cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <PopupHeader title="Print cheque" onClose={props.onClose} />
         <div className="p-4 space-y-3">
           <label className="block font-semibold">
             Pay to

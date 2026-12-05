@@ -530,8 +530,8 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           onSubmit={handleSaveBusiness}
           className="bg-white border border-slate-200 rounded-md p-4 space-y-4 text-sm"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Business Name *
               </label>
@@ -543,7 +543,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Owner / Proprietor
               </label>
@@ -554,7 +554,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
               <input
                 type="text"
@@ -563,7 +563,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">City</label>
               <input
                 type="text"
@@ -573,7 +573,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 NTN (National Tax Number)
               </label>
@@ -584,7 +584,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 STRN (Sales Tax Reg #)
               </label>
@@ -597,7 +597,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
             </div>
           </div>
 
-          <div>
+          <div className="entry-field">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Business Address
             </label>
@@ -609,8 +609,8 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">Currency</label>
               <input
                 type="text"
@@ -619,7 +619,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
                 <Globe className="w-3.5 h-3.5" /> Language
               </label>
@@ -632,7 +632,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 <option value="ur">اردو (Urdu)</option>
               </select>
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year Start
               </label>
@@ -643,7 +643,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
               />
             </div>
-            <div>
+            <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year End
               </label>

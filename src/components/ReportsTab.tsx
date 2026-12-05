@@ -4,7 +4,6 @@ import { buildBalanceSheet } from '../lib/balanceSheet';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
-  ArrowLeft,
   BarChart3,
   BookOpen,
   Boxes,
@@ -713,19 +712,10 @@ export const ReportsTab: React.FC = () => {
     } | Currency: ${currency}`;
     return (
       <div className="space-y-3">
+        <TabHeader title={reportData.title} onBack={() => setActiveReport(null)} />
+
         <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveReport(null)}
-              className="p-1.5 hover:bg-slate-100 rounded text-slate-700 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">{reportData.title}</h3>
-              <p className="text-[11px] text-slate-500">{subtitle}</p>
-            </div>
-          </div>
+          <p className="text-[11px] text-slate-500">{subtitle}</p>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
