@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { confirmAndDelete } from '../lib/confirmDelete';
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -38,6 +38,8 @@ import {
 import { Product, round2, todayISO } from '../types/accounting';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
+import { ENTRY_CHIP, ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 
 type InvSubTab = 'products' | 'units' | 'services' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
 const MORE_TABS: [InvSubTab, string][] = [
@@ -112,6 +114,8 @@ export const InventoryTab: React.FC = () => {
   const [savingProduct, setSavingProduct] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const imgInputRef = useRef<HTMLInputElement | null>(null);
+  const productFormRef = useRef<HTMLFormElement | null>(null);
+  const moveFormRef = useRef<HTMLFormElement | null>(null);
 
   // Barcode Scanner
   const [scannerMode, setScannerMode] = useState<'search' | 'product_field' | null>(null);
@@ -172,8 +176,9 @@ export const InventoryTab: React.FC = () => {
     };
   }, [stockProducts]);
 
+  const deferredSearch = useDeferredValue(search);
   const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const matches = stockProducts.filter((p) => {
       if (unitFilter && p.unit !== unitFilter) return false;
       if (catFilter !== 'All' && (p.category || 'Uncategorized') !== catFilter) return false;
@@ -200,7 +205,7 @@ export const InventoryTab: React.FC = () => {
       return true;
     });
     return matches.sort((a, b) => a.name.localeCompare(b.name));
-  }, [stockProducts, unitFilter, catFilter, statusFilter, search]);
+  }, [stockProducts, unitFilter, catFilter, statusFilter, deferredSearch]);
 
   const units = useMemo(() => {
     const byUnit = new Map<string, { items: number; conversions: Set<string> }>();
@@ -397,6 +402,22 @@ export const InventoryTab: React.FC = () => {
     if (!activeBusinessId || !moveModalType || !can('manageInventory')) return;
     const prod = products.find((p) => p.id === moveProductId);
     if (!prod) return;
+    // Taking out more than is there is nearly always a typing slip, so it is asked first.
+    const takenOut =
+      moveModalType === 'out' || moveModalType === 'damaged'
+        ? Math.abs(Number(moveQty) || 0)
+        : moveModalType === 'adjustment'
+          ? -(Number(moveQty) || 0)
+          : 0;
+    if (
+      takenOut > 0 &&
+      takenOut > prod.currentStock + 0.0001 &&
+      !(await confirmDelete(
+        `Only ${prod.currentStock} ${prod.unit} of "${prod.name}" is in stock. Take out ${takenOut} anyway? Stock will become negative.`
+      ))
+    ) {
+      return;
+    }
     setSavingMove(true);
     setMoveError('');
     try {
@@ -441,8 +462,12 @@ export const InventoryTab: React.FC = () => {
       setBannerNotice('"Service" is used for services: add those from the Service tab.');
       return;
     }
-    await createProductCategory(activeBusinessId, newCatName.trim());
-    setNewCatName('');
+    try {
+      await createProductCategory(activeBusinessId, newCatName.trim());
+      setNewCatName('');
+    } catch (err) {
+      setBannerNotice(getFriendlyErrorMessage(err, 'Failed to add category.'));
+    }
   };
 
   const handleBarcodeDetected = (code: string) => {
@@ -475,64 +500,33 @@ export const InventoryTab: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-[#087C46] text-white rounded-md overflow-hidden">
-        <div className="h-14 px-2 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('dashboard')}
-            className="min-h-[36px] ps-2 pe-3 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold flex items-center cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5 rtl:rotate-180" /> Back
-          </button>
-          <h2 className="flex-1 text-center text-base font-bold">Inventory</h2>
-          {can('manageInventory') && (subTab === 'products' || subTab === 'services') ? (
-            <button
-              type="button"
-              aria-label={subTab === 'services' ? 'Add Service' : 'Add Product'}
-              onClick={() =>
-                openAddProduct(
-                  subTab === 'products' && /^\d{4,}$/.test(search.trim()) ? search.trim() : '',
-                  subTab === 'services'
-                )
+      <TabHeader
+        title={t.tabs.inventory}
+        action={
+          can('manageInventory') && (subTab === 'products' || subTab === 'services')
+            ? {
+                label: subTab === 'services' ? 'Add Service' : 'Add Product',
+                onClick: () =>
+                  openAddProduct(
+                    subTab === 'products' && /^\d{4,}$/.test(search.trim()) ? search.trim() : '',
+                    subTab === 'services'
+                  ),
               }
-              className="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
-            >
-              <Plus className="w-6 h-6" />
-            </button>
-          ) : (
-            <span className="w-10" />
-          )}
-        </div>
-        <div role="tablist" className="bg-slate-100 p-1 flex gap-1">
-          {(
-            [
-              ['products', 'Inventory Item'],
-              ['units', 'Units Of Measure'],
-              ['services', 'Service'],
-              ['warehouses', 'Warehouse'],
-              ['more', 'More'],
-            ] as const
-          ).map(([key, label]) => {
-            const inMore = MORE_TABS.some(([k]) => k === subTab);
-            const selected = key === 'more' ? inMore : subTab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setSubTab(key === 'more' ? (inMore ? subTab : 'categories') : key)}
-                className={`flex-1 min-w-0 min-h-[40px] px-1 rounded-full text-[11px] sm:text-xs leading-tight font-bold cursor-pointer ${
-                  selected ? 'bg-white text-slate-900 shadow' : 'text-slate-700'
-                }`}
-              >
-                {label}
-                {key === 'more' && stockAlerts.totalAlerts > 0 ? ` (${stockAlerts.totalAlerts})` : ''}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+            : undefined
+        }
+        tabs={[
+          ['products', 'Inventory Item'],
+          ['units', 'Units Of Measure'],
+          ['services', 'Service'],
+          ['warehouses', 'Warehouse'],
+          ['more', stockAlerts.totalAlerts > 0 ? `More (${stockAlerts.totalAlerts})` : 'More'],
+        ]}
+        selected={MORE_TABS.some(([k]) => k === subTab) ? 'more' : subTab}
+        onSelect={(key) => {
+          if (key !== 'more') setSubTab(key as InvSubTab);
+          else if (!MORE_TABS.some(([k]) => k === subTab)) setSubTab('categories');
+        }}
+      />
 
       {MORE_TABS.some(([key]) => key === subTab) && (
         <div className="flex gap-1.5 overflow-x-auto">
@@ -620,10 +614,7 @@ export const InventoryTab: React.FC = () => {
           )}
 
           <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-            <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
-              <span>Name</span>
-              <span>Units Left</span>
-            </div>
+            <ListHeading start="Name" end="Units Left" />
             {filteredProducts.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500">
                 {stockProducts.length === 0 ? 'No items yet. Press + to add one.' : 'No items match.'}
@@ -639,7 +630,7 @@ export const InventoryTab: React.FC = () => {
                       type="button"
                       data-item={p.name}
                       onClick={() => setOpenId(p.id)}
-                      className="w-full min-h-[60px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer"
+                      className={`w-full min-h-[60px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer ${LIST_ROW_LAZY}`}
                     >
                       {p.imageUrl && (
                         <img src={p.imageUrl} alt="" className="w-10 h-10 rounded border border-slate-200 object-cover shrink-0" />
@@ -1121,438 +1112,185 @@ export const InventoryTab: React.FC = () => {
         </div>
       )}
 
-      {/* ADD / EDIT PRODUCT MODAL */}
+      {/* ADD / EDIT PRODUCT */}
       {productModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                {editingProduct ? 'Edit' : 'Add'} {serviceForm ? 'Service' : 'Product'}
-              </h3>
-              <button onClick={() => setProductModalOpen(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveProduct} className="p-4 space-y-3 text-sm max-h-[84vh] overflow-y-auto">
-              {formError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded">
-                  {formError}
-                </div>
+        <EntryScreen
+          title={`${editingProduct ? 'Edit' : 'Add'} ${serviceForm ? 'Service' : 'Product'}`}
+          onClose={() => setProductModalOpen(false)}
+          onSave={() => productFormRef.current?.requestSubmit()}
+          saving={savingProduct}
+          error={formError}
+        >
+          <form ref={productFormRef} onSubmit={handleSaveProduct}>
+            <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+            <EntrySection first>
+            <EntryRow label={serviceForm ? 'Service Name *' : 'Product Name *'}>
+              <input type="text" aria-label={serviceForm ? 'Service Name' : 'Product Name'} value={pName} onChange={(e) => setPName(e.target.value)} required className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Variant">
+              <input type="text" aria-label="Variant" value={pVariant} onChange={(e) => setPVariant(e.target.value)} placeholder="500ml / Red / XL" className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Category">
+              <select aria-label="Category" disabled={serviceForm} value={pCategory} onChange={(e) => setPCategory(e.target.value)} className={ENTRY_INPUT}>
+                <option value="">General</option>
+                {serviceForm && <option value={SERVICE_CATEGORY}>{SERVICE_CATEGORY}</option>}
+                {categories.filter((c) => c.name !== SERVICE_CATEGORY).map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </EntryRow>
+            <EntryRow label="Primary Unit">
+              <input type="text" aria-label="Primary Unit" value={pUnit} onChange={(e) => setPUnit(e.target.value)} required list="hisabpro-units-list" placeholder="Pcs, Kg" className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Secondary Unit">
+              <input type="text" aria-label="Secondary Unit" value={pSecondaryUnit} onChange={(e) => setPSecondaryUnit(e.target.value)} placeholder="Box / Carton" className={ENTRY_INPUT} />
+            </EntryRow>
+              {pSecondaryUnit.trim() && (
+                <EntryRow label={`1 ${pSecondaryUnit} = ? ${pUnit || 'Pcs'}`}>
+                  <NumericInput min={0} aria-label="Conversion Factor" value={pConversionFactor} onValueChange={(raw) => setPConversionFactor(raw)} placeholder="e.g., 12" className={`${ENTRY_INPUT} font-mono-num`} />
+                </EntryRow>
               )}
+            </EntrySection>
 
-              {/* Image URL / Thumbnail Upload */}
-              <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded p-2.5">
+            <EntrySection>
+            <EntryRow label="Purchase Rate">
+              <NumericInput min={0} aria-label="Purchase Rate" value={pPurchaseRate} onValueChange={(raw) => setPPurchaseRate(raw)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Retail Sale Rate">
+              <NumericInput min={0} aria-label="Retail Sale Rate" value={pSaleRate} onValueChange={(raw) => setPSaleRate(raw)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Wholesale Rate">
+              <NumericInput min={0} aria-label="Wholesale Rate" value={pWholesaleRate} onValueChange={(raw) => setPWholesaleRate(raw)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Default Tax">
+              <select aria-label="Default Tax" value={pTaxRateId} onChange={(e) => setPTaxRateId(e.target.value)} className={ENTRY_INPUT}>
+                <option value="">None</option>
+                {taxRates
+                  .filter((tr) => tr.isActive)
+                  .map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name} ({tr.rate}%)
+                    </option>
+                  ))}
+              </select>
+            </EntryRow>
+            </EntrySection>
+
+            {!serviceForm && (
+              <EntrySection>
+            <EntryRow label="Opening Qty">
+              <NumericInput min={0} aria-label="Opening Qty" value={pOpeningStock} onValueChange={(raw) => setPOpeningStock(raw)} disabled={Boolean(editingProduct)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Min Stock">
+              <NumericInput min={0} aria-label="Min Stock" value={pMinStock} onValueChange={(raw) => setPMinStock(raw)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Max Stock">
+              <NumericInput min={0} aria-label="Max Stock" value={pMaxStock} onValueChange={(raw) => setPMaxStock(raw)} placeholder="0" className={`${ENTRY_INPUT} font-mono-num`} />
+            </EntryRow>
+            <EntryRow label="Valuation">
+              <select aria-label="Valuation" value={pValuationMethod} onChange={(e) => setPValuationMethod(e.target.value as 'weighted_avg' | 'fifo')} className={ENTRY_INPUT}>
+                <option value="weighted_avg">Weighted Avg</option>
+                <option value="fifo">FIFO</option>
+              </select>
+            </EntryRow>
+            <EntryRow label="Warehouse">
+              <input type="text" aria-label="Warehouse" list="hisabpro-warehouses-list" value={pLocation} onChange={(e) => setPLocation(e.target.value)} className={ENTRY_INPUT} />
+              <datalist id="hisabpro-warehouses-list">
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.name} />
+                ))}
+              </datalist>
+            </EntryRow>
+              </EntrySection>
+            )}
+
+            <EntrySection>
+            <EntryRow label="SKU">
+              <input type="text" aria-label="SKU" value={pSku} onChange={(e) => setPSku(e.target.value)} className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Barcode">
+              <div className="flex items-center gap-1.5">
+                <input type="text" aria-label="Barcode" value={pBarcode} onChange={(e) => setPBarcode(e.target.value)} className={`${ENTRY_INPUT} font-mono-num`} />
+                <button type="button" onClick={() => setScannerMode('product_field')} className={ENTRY_CHIP}>
+                  Scan
+                </button>
+                <button type="button" onClick={() => setPBarcode(String(Math.floor(100000000000 + Math.random() * 899999999999)))} className={ENTRY_CHIP}>
+                  Generate
+                </button>
+              </div>
+            </EntryRow>
+              {!serviceForm && (
+                <>
+            <EntryRow label="Batch / Lot #">
+              <input type="text" aria-label="Batch / Lot #" value={pBatchNumber} onChange={(e) => setPBatchNumber(e.target.value)} placeholder="B-2026-01" className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Expiry Date">
+              <input type="date" aria-label="Expiry Date" value={pExpiryDate} onChange={(e) => setPExpiryDate(e.target.value)} className={ENTRY_INPUT} />
+            </EntryRow>
+            <EntryRow label="Serial Numbers">
+              <input type="text" aria-label="Serial Numbers" value={pSerialsText} onChange={(e) => setPSerialsText(e.target.value)} placeholder="SN-1001, SN-1002" className={ENTRY_INPUT} />
+            </EntryRow>
+                </>
+              )}
+            </EntrySection>
+
+            <EntrySection>
+              <div className="flex items-center gap-3">
                 {pImageUrl ? (
-                  <img
-                    src={pImageUrl}
-                    alt="Product preview"
-                    className="w-12 h-12 rounded border border-slate-300 object-cover bg-white shrink-0"
-                  />
+                  <img src={pImageUrl} alt="Product preview" className="w-16 h-16 rounded-lg border border-slate-300 object-cover bg-white shrink-0" />
                 ) : (
-                  <div className="w-12 h-12 rounded border border-slate-300 bg-white flex items-center justify-center text-slate-400 shrink-0">
-                    <Boxes className="w-5 h-5" />
+                  <div className="w-16 h-16 rounded-lg border border-slate-300 bg-white flex items-center justify-center text-slate-400 shrink-0">
+                    <Boxes className="w-6 h-6" />
                   </div>
                 )}
-                <div className="flex-1 space-y-1.5 min-w-0">
+                <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <input
-                      ref={imgInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleProductImageUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => imgInputRef.current?.click()}
-                      className="px-2.5 py-1 bg-white border border-slate-300 rounded text-xs font-semibold text-slate-700 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-[#087C46]" /> Upload Photo
+                    <input ref={imgInputRef} type="file" accept="image/*" onChange={handleProductImageUpload} className="hidden" />
+                    <button type="button" onClick={() => imgInputRef.current?.click()} className={`${ENTRY_CHIP} flex items-center gap-1`}>
+                      <Upload className="w-3.5 h-3.5" /> Upload Photo
                     </button>
                     {pImageUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setPImageUrl('')}
-                        className="text-xs text-red-600 font-semibold cursor-pointer"
-                      >
+                      <button type="button" onClick={() => setPImageUrl('')} className="text-xs text-red-600 font-semibold cursor-pointer">
                         Clear
                       </button>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    value={pImageUrl}
-                    onChange={(e) => setPImageUrl(e.target.value)}
-                    placeholder="Or paste product image URL (https://...)"
-                    className="w-full border border-slate-300 rounded px-2 py-1 text-[11px] bg-white"
-                  />
+                  <input type="text" aria-label="Photo link" value={pImageUrl} onChange={(e) => setPImageUrl(e.target.value)} placeholder="Or paste image link (https://...)" className={ENTRY_INPUT} />
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {serviceForm ? 'Service Name *' : 'Product Name *'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={pName}
-                    onChange={(e) => setPName(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Variant
-                  </label>
-                  <input
-                    type="text"
-                    value={pVariant}
-                    onChange={(e) => setPVariant(e.target.value)}
-                    placeholder="500ml / Red / XL"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">SKU</label>
-                  <input
-                    type="text"
-                    value={pSku}
-                    onChange={(e) => setPSku(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-slate-700">Barcode</label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setScannerMode('product_field')}
-                        className="text-[11px] font-semibold text-blue-700 cursor-pointer"
-                      >
-                        Scan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPBarcode(String(Math.floor(100000000000 + Math.random() * 899999999999)))
-                        }
-                        className="text-[11px] font-semibold text-[#087C46] cursor-pointer"
-                      >
-                        Generate
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    value={pBarcode}
-                    onChange={(e) => setPBarcode(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-                  <select
-                    disabled={serviceForm}
-                    value={pCategory}
-                    onChange={(e) => setPCategory(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white"
-                  >
-                    <option value="">General</option>
-                    {serviceForm && <option value={SERVICE_CATEGORY}>{SERVICE_CATEGORY}</option>}
-                    {categories.filter((c) => c.name !== SERVICE_CATEGORY).map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Primary Unit</label>
-                  <input
-                    type="text"
-                    required
-                    list="hisabpro-units-list"
-                    value={pUnit}
-                    onChange={(e) => setPUnit(e.target.value)}
-                    placeholder="Pcs, Kg"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Secondary Unit
-                  </label>
-                  <input
-                    type="text"
-                    value={pSecondaryUnit}
-                    onChange={(e) => setPSecondaryUnit(e.target.value)}
-                    placeholder="Box / Carton"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              {pSecondaryUnit.trim() && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Conversion Factor (1 {pSecondaryUnit} = ? {pUnit || 'Pcs'})
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pConversionFactor}
-                    onValueChange={(raw) => setPConversionFactor(raw)}
-                    placeholder="e.g., 12"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Purchase Rate
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pPurchaseRate}
-                    onValueChange={(raw) => setPPurchaseRate(raw)}
-                    placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Retail Sale Rate
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pSaleRate}
-                    onValueChange={(raw) => setPSaleRate(raw)}
-                    placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Wholesale Rate
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pWholesaleRate}
-                    onValueChange={(raw) => setPWholesaleRate(raw)}
-                    placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-              </div>
-
-              {!serviceForm && (
-              <>
-              <div className="grid grid-cols-4 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Opening Qty
-                  </label>
-                  <NumericInput
-                    min={0}
-                    disabled={Boolean(editingProduct)}
-                    value={pOpeningStock}
-                    onValueChange={(raw) => setPOpeningStock(raw)}
-                    placeholder="0"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Min Stock
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pMinStock}
-                    onValueChange={(raw) => setPMinStock(raw)}
-                    placeholder="0"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Max Stock
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={pMaxStock}
-                    onValueChange={(raw) => setPMaxStock(raw)}
-                    placeholder="0"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Valuation
-                  </label>
-                  <select
-                    value={pValuationMethod}
-                    onChange={(e) => setPValuationMethod(e.target.value as 'weighted_avg' | 'fifo')}
-                    className="w-full border border-slate-300 rounded px-1.5 py-1.5 text-xs bg-white"
-                  >
-                    <option value="weighted_avg">Weighted Avg</option>
-                    <option value="fifo">FIFO</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Batch / Lot #</label>
-                  <input
-                    type="text"
-                    value={pBatchNumber}
-                    onChange={(e) => setPBatchNumber(e.target.value)}
-                    placeholder="B-2026-01"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Expiry Date</label>
-                  <input
-                    type="date"
-                    value={pExpiryDate}
-                    onChange={(e) => setPExpiryDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Default Tax
-                  </label>
-                  <select
-                    value={pTaxRateId}
-                    onChange={(e) => setPTaxRateId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-1.5 py-1.5 text-xs bg-white"
-                  >
-                    <option value="">None</option>
-                    {taxRates
-                      .filter((tr) => tr.isActive)
-                      .map((tr) => (
-                        <option key={tr.id} value={tr.id}>
-                          {tr.name} ({tr.rate}%)
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Serial Numbers (comma separated)
-                </label>
-                <input
-                  type="text"
-                  value={pSerialsText}
-                  onChange={(e) => setPSerialsText(e.target.value)}
-                  placeholder="SN-1001, SN-1002"
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs font-mono-num"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Warehouse / Location
-                </label>
-                <input
-                  type="text"
-                  list="hisabpro-warehouses-list"
-                  value={pLocation}
-                  onChange={(e) => setPLocation(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                />
-                <datalist id="hisabpro-warehouses-list">
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.name} />
-                  ))}
-                </datalist>
-              </div>
-              </>
-              )}
-              {serviceForm && (
-                <label className="block text-xs font-semibold text-slate-700">
-                  Default Tax
-                  <select
-                    value={pTaxRateId}
-                    onChange={(e) => setPTaxRateId(e.target.value)}
-                    className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white font-normal"
-                  >
-                    <option value="">None</option>
-                    {taxRates
-                      .filter((tr) => tr.isActive)
-                      .map((tr) => (
-                        <option key={tr.id} value={tr.id}>
-                          {tr.name} ({tr.rate}%)
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
-              <datalist id="hisabpro-units-list">
-                {units.map(([unit]) => (
-                  <option key={unit} value={unit} />
-                ))}
-              </datalist>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setProductModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded text-xs font-semibold cursor-pointer"
-                >
-                  {t.common.cancel}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingProduct}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
-                >
-                  {savingProduct ? 'Saving...' : t.common.save}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </EntrySection>
+            <datalist id="hisabpro-units-list">
+              {units.map(([unit]) => (
+                <option key={unit} value={unit} />
+              ))}
+            </datalist>
+          </form>
+        </EntryScreen>
       )}
 
-      {/* STOCK MOVEMENT / AUDIT / DAMAGED MODAL */}
+      {/* STOCK IN / OUT / ADJUSTMENT / TRANSFER / DAMAGED / COUNT */}
       {moveModalType && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold uppercase">
-                {moveModalType === 'damaged'
-                  ? 'Damaged / Spoiled Stock Write-Off'
-                  : moveModalType === 'count'
-                    ? 'Physical Stock Count Audit'
-                    : `Stock ${moveModalType}`}
-              </h3>
-              <button onClick={() => setMoveModalType(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveMovement} className="p-4 space-y-3 text-sm max-h-[84vh] overflow-y-auto">
-              {moveError && (
-                <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded">
-                  {moveError}
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Product</label>
+        <EntryScreen
+          title={
+            moveModalType === 'damaged'
+              ? 'Damaged / Spoiled Stock Write-Off'
+              : moveModalType === 'count'
+                ? 'Physical Stock Count Audit'
+                : `Stock ${moveModalType.charAt(0).toUpperCase()}${moveModalType.slice(1)}`
+          }
+          onClose={() => setMoveModalType(null)}
+          onSave={() => moveFormRef.current?.requestSubmit()}
+          saving={savingMove}
+          error={moveError}
+        >
+          <form ref={moveFormRef} onSubmit={handleSaveMovement}>
+            <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+            <EntrySection first>
+              <EntryRow label="Product">
                 <select
+                  aria-label="Product"
                   value={moveProductId}
                   onChange={(e) => {
                     const nextId = e.target.value;
@@ -1566,7 +1304,7 @@ export const InventoryTab: React.FC = () => {
                       setMoveExpiry(found.expiryDate || '');
                     }
                   }}
-                  className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                  className={ENTRY_INPUT}
                 >
                   {stockProducts.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1574,13 +1312,17 @@ export const InventoryTab: React.FC = () => {
                     </option>
                   ))}
                 </select>
-              </div>
+              </EntryRow>
+              <EntryRow label="Date">
+                <input type="date" aria-label="Date" value={moveDate} onChange={(e) => setMoveDate(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+            </EntrySection>
 
+            <EntrySection>
               {moveModalType === 'count' && selectedMoveProduct && (
-                <div className="bg-teal-50 border border-teal-200 rounded p-2.5 text-xs flex items-center justify-between">
+                <div className="bg-teal-50 border border-teal-200 rounded-lg p-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    System Stock in {moveFromLoc}: <strong>{countSystemStock}</strong>{' '}
-                    {selectedMoveProduct.unit}
+                    System Stock in {moveFromLoc}: <strong>{countSystemStock}</strong> {selectedMoveProduct.unit}
                   </span>
                   <span>
                     Variance:{' '}
@@ -1592,152 +1334,73 @@ export const InventoryTab: React.FC = () => {
                   </span>
                 </div>
               )}
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {moveModalType === 'count'
-                      ? 'Counted Qty'
-                      : moveModalType === 'adjustment'
-                        ? 'Qty (+/-)'
-                        : 'Quantity'}
-                  </label>
-                  <NumericInput
-                    required
-                    allowNegative={moveModalType === 'adjustment'}
-                    min={moveModalType === 'adjustment' ? undefined : 0}
-                    preserveZero={moveModalType === 'count'}
-                    value={moveModalType === 'count' ? movePhysicalCount : moveQty}
-                    onValueChange={(raw) =>
-                      moveModalType === 'count'
-                        ? setMovePhysicalCount(raw)
-                        : setMoveQty(raw)
-                    }
-                    placeholder="0"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Rate</label>
-                  <NumericInput
-                    min={0}
-                    value={moveRate}
-                    onValueChange={(raw) => setMoveRate(raw)}
-                    placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={moveDate}
-                    onChange={(e) => setMoveDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-              </div>
+              <EntryRow label={moveModalType === 'count' ? 'Counted Qty' : moveModalType === 'adjustment' ? 'Qty (+/-)' : 'Quantity'}>
+                <NumericInput
+                  required
+                  aria-label="Quantity"
+                  allowNegative={moveModalType === 'adjustment'}
+                  min={moveModalType === 'adjustment' ? undefined : 0}
+                  preserveZero={moveModalType === 'count'}
+                  value={moveModalType === 'count' ? movePhysicalCount : moveQty}
+                  onValueChange={(raw) => (moveModalType === 'count' ? setMovePhysicalCount(raw) : setMoveQty(raw))}
+                  placeholder="0"
+                  className={`${ENTRY_INPUT} font-mono-num`}
+                />
+              </EntryRow>
+              <EntryRow label="Rate">
+                <NumericInput min={0} aria-label="Rate" value={moveRate} onValueChange={(raw) => setMoveRate(raw)} placeholder="0.00" className={`${ENTRY_INPUT} font-mono-num`} />
+              </EntryRow>
               {warehouseNames.length > 1 && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}
-                    </label>
-                    <select
-                      value={moveFromLoc}
-                      onChange={(e) => setMoveFromLoc(e.target.value)}
-                      aria-label={moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
-                    >
-                      {warehouseNames.map((n) => (
+                <EntryRow label={moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}>
+                  <select
+                    value={moveFromLoc}
+                    onChange={(e) => setMoveFromLoc(e.target.value)}
+                    aria-label={moveModalType === 'transfer' ? 'From Warehouse' : 'Warehouse'}
+                    className={ENTRY_INPUT}
+                  >
+                    {warehouseNames.map((n) => (
+                      <option key={n} value={n}>
+                        {n} ({moveSplit.get(n) || 0})
+                      </option>
+                    ))}
+                  </select>
+                </EntryRow>
+              )}
+              {warehouseNames.length > 1 && moveModalType === 'transfer' && (
+                <EntryRow label="To Warehouse">
+                  <select value={moveToLoc} onChange={(e) => setMoveToLoc(e.target.value)} aria-label="To Warehouse" className={ENTRY_INPUT}>
+                    <option value="">-- Select --</option>
+                    {warehouseNames
+                      .filter((n) => n !== moveFromLoc)
+                      .map((n) => (
                         <option key={n} value={n}>
                           {n} ({moveSplit.get(n) || 0})
                         </option>
                       ))}
-                    </select>
-                  </div>
-                  {moveModalType === 'transfer' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">To Warehouse</label>
-                      <select
-                        value={moveToLoc}
-                        onChange={(e) => setMoveToLoc(e.target.value)}
-                        aria-label="To Warehouse"
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
-                      >
-                        <option value="">-- Select --</option>
-                        {warehouseNames
-                          .filter((n) => n !== moveFromLoc)
-                          .map((n) => (
-                            <option key={n} value={n}>
-                              {n} ({moveSplit.get(n) || 0})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
+                  </select>
+                </EntryRow>
               )}
               {moveModalType === 'transfer' && warehouseNames.length < 2 && (
                 <p className="text-xs text-amber-700">Add a second warehouse first (Warehouse Stock tab).</p>
               )}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Batch #</label>
-                  <input
-                    type="text"
-                    value={moveBatch}
-                    onChange={(e) => setMoveBatch(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Expiry</label>
-                  <input
-                    type="date"
-                    value={moveExpiry}
-                    onChange={(e) => setMoveExpiry(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Serial #</label>
-                  <input
-                    type="text"
-                    value={moveSerial}
-                    onChange={(e) => setMoveSerial(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
-                <input
-                  type="text"
-                  value={moveNotes}
-                  onChange={(e) => setMoveNotes(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setMoveModalType(null)}
-                  className="px-4 py-2 border border-slate-300 rounded text-xs font-semibold cursor-pointer"
-                >
-                  {t.common.cancel}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingMove}
-                  className="px-4 py-2 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
-                >
-                  {savingMove ? 'Saving...' : t.common.save}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </EntrySection>
+
+            <EntrySection>
+              <EntryRow label="Batch #">
+                <input type="text" aria-label="Batch number" value={moveBatch} onChange={(e) => setMoveBatch(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+              <EntryRow label="Expiry">
+                <input type="date" aria-label="Expiry" value={moveExpiry} onChange={(e) => setMoveExpiry(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+              <EntryRow label="Serial #">
+                <input type="text" aria-label="Serial number" value={moveSerial} onChange={(e) => setMoveSerial(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+              <EntryRow label="Notes">
+                <input type="text" aria-label="Notes" value={moveNotes} onChange={(e) => setMoveNotes(e.target.value)} className={ENTRY_INPUT} />
+              </EntryRow>
+            </EntrySection>
+          </form>
+        </EntryScreen>
       )}
 
       {openId && products.some((p) => p.id === openId) && (

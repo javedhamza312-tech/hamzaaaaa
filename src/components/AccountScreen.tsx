@@ -451,7 +451,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
             </div>
             <div className="text-[11px] text-slate-500">
               {account.balanceSide} · {account.category}
-              {account.phone ? ` · ${account.phone}` : ''}
+              {account.phone ? <> · <bdi dir="ltr">{account.phone}</bdi></> : ''}
             </div>
           </div>
           {isParty ? (

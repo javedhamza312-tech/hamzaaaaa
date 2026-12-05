@@ -25,6 +25,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { TabHeader } from './TabHeader';
 import { summarizeProduction, voucherLabel } from '../lib/manufacturing';
 import { buildSalesTaxRegister } from '../lib/salesTax';
 import {
@@ -1050,13 +1051,9 @@ export const ReportsTab: React.FC = () => {
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-      <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5">
-        <h2 className="text-xs font-bold tracking-wide text-slate-600 uppercase">
-          Financial, Tax &amp; Inventory Reports ({REPORT_MENU.length})
-        </h2>
-      </div>
-      <div className="bg-slate-100 pb-1">
+    <div className="space-y-3">
+      <TabHeader title={t.tabs.reports} />
+      <div className="bg-slate-100 border border-slate-200 rounded-md pb-1">
         {REPORT_GROUPS.map((group) => (
           <section key={group.title} className="p-2 sm:p-3">
             <h3 className="text-base text-slate-900 mb-2">{group.title}</h3>
