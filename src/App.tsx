@@ -40,6 +40,7 @@ const TransactionsTab = React.lazy(() => screenFiles.transactions().then((m) => 
 const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ default: m.InventoryTab })));
 const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
+const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
 const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
 const CommercialDocModal = React.lazy(() => screenFiles.commercial().then((m) => ({ default: m.CommercialDocModal })));
 
@@ -67,6 +68,7 @@ const BookWorkspace: React.FC = () => {
     setActiveTab,
     openVoucherModal,
     activeVoucherModal,
+    activeAccountId,
     activeCommercialModal,
     t,
   } = useBook();
@@ -380,6 +382,10 @@ const BookWorkspace: React.FC = () => {
           </button>
         ))}
       </nav>
+
+      <Suspense fallback={modalLoading}>
+        {activeAccountId && <AccountScreen key={activeAccountId} accountId={activeAccountId} />}
+      </Suspense>
 
       {/* Global Voucher / Invoice Creation Modal */}
       <Suspense fallback={modalLoading}>

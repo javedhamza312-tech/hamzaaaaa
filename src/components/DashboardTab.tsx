@@ -1,3 +1,4 @@
+import { AccountLink } from './AccountLink';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -903,7 +904,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-[#17251D] truncate">
-                    {v.partyName || v.primaryAccountName || voucherLabel(v, t.vouchers)}
+                    <AccountLink
+                      id={v.partyAccountId || v.primaryAccountId}
+                      name={v.partyName || v.primaryAccountName || voucherLabel(v, t.vouchers)}
+                    />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {formatDate(v.date)} · #{v.voucherNumber} · {voucherLabel(v, t.vouchers)}

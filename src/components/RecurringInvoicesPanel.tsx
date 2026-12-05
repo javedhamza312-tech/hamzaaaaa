@@ -1,3 +1,4 @@
+import { AccountLink } from './AccountLink';
 import React, { useMemo, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete } from '../lib/confirmDelete';
@@ -356,7 +357,9 @@ export const RecurringInvoicesPanel: React.FC = () => {
                         #{rule.ruleNumber} · Mode: {rule.autoMode}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">{rule.partyName}</td>
+                    <td className="px-3 py-2.5 font-medium text-slate-800">
+                      <AccountLink name={rule.partyName} />
+                    </td>
                     <td className="px-3 py-2.5">{FREQ_LABELS[rule.frequency]}</td>
                     <td className="px-3 py-2.5 font-mono-num">
                       <div>{formatDate(rule.nextRunDate)}</div>

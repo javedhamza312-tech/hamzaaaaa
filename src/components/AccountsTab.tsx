@@ -1,27 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { AccountLink } from './AccountLink';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDelete } from '../lib/confirmDelete';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
   Building2,
-  Check,
   CheckCircle2,
   ChevronRight,
   Coins,
-  Copy,
   CreditCard,
-  Download,
-  Edit2,
-  FileSpreadsheet,
-  FileText,
   Landmark,
   BookUser,
   MessageCircle,
-  Phone,
   Plus,
   Search,
-  Trash2,
   Truck,
   Users,
   Wallet,
@@ -29,9 +22,8 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { CashClosingPanel } from './CashClosingPanel';
-import { buildAccountLedger, formatCurrency, formatNumber, isDebitNature } from '../lib/accountingEngine';
+import { formatCurrency, formatNumber, isDebitNature } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import {
   createAccount,
   removeAccount,
@@ -48,13 +40,13 @@ import {
   AccountWithBalance,
   round2,
   todayISO,
+  Voucher,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
-import { PartyActivity } from './PartyActivity';
 import { isReversibleCheque } from '../lib/cheques';
 import { ChequePrintModal } from './ChequePrintModal';
-import { voucherLabel } from '../lib/manufacturing';
+import { isUnpaid, reminderText, whatsAppUrl } from '../lib/accountActivity';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
 
 interface AccountsTabProps {
@@ -88,7 +80,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     accountsWithBalances,
     journalEntries,
     vouchers,
-    openVoucherModal,
+    openAccount,
+    accountRequest,
+    clearAccountRequest,
     t,
     missingSystemAccounts,
     chartRepairing,
@@ -99,8 +93,6 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [groupFilter, setGroupFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
-  const [reminderCopied, setReminderCopied] = useState(false);
 
   // Bank Reconciliation state
   const [reconAccountId, setReconAccountId] = useState<string>('');
@@ -314,27 +306,14 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     });
   }, [accountsWithBalances, selectedCategory, groupFilter, search, showDeleted, removing]);
 
-  // Long ledgers start with the latest entries; the id remembers which account was opened fully.
-  const [showAllLedger, setShowAllLedger] = useState('');
-  const selectedAccount = useMemo(
-    () => accountsWithBalances.find((a) => a.id === selectedAccountId) || null,
-    [accountsWithBalances, selectedAccountId]
-  );
-
-  const accountLedger = useMemo(() => {
-    if (!selectedAccount) return null;
-    return buildAccountLedger(selectedAccount, journalEntries);
-  }, [selectedAccount, journalEntries]);
-
-  const partyVouchers = useMemo(() => {
-    if (!selectedAccount) return [];
-    return vouchers.filter(
-      (v) =>
-        v.partyAccountId === selectedAccount.id ||
-        v.primaryAccountId === selectedAccount.id ||
-        v.paymentAccountId === selectedAccount.id
-    );
-  }, [selectedAccount, vouchers]);
+  const unpaidByParty = useMemo(() => {
+    const map = new Map<string, Voucher[]>();
+    for (const v of vouchers) {
+      if (!v.partyAccountId || !isUnpaid(v)) continue;
+      map.set(v.partyAccountId, [...(map.get(v.partyAccountId) || []), v]);
+    }
+    return map;
+  }, [vouchers]);
 
   const openCreateModal = (presetCat?: AccountCategory) => {
     const cat =
@@ -516,7 +495,6 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     if (!(await confirmDelete(`Are you sure you want to delete "${acc.name}"?`))) return;
     setBannerNotice(null);
     setRemoving((ids) => [...ids, acc.id]);
-    setSelectedAccountId(null);
     try {
       if ((await removeAccount(activeBusinessId, acc, acc.transactionCount > 0)) === 'hidden') {
         setBannerNotice(`"${acc.name}" deleted. Its old entries stay in reports.`);
@@ -543,6 +521,30 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     }
   };
 
+  // Asked for from the account screen.
+  const reopenAfterEdit = useRef('');
+  useEffect(() => {
+    if (!accountRequest) return;
+    const account = accountsWithBalances.find((a) => a.id === accountRequest.id);
+    if (!account) return;
+    clearAccountRequest();
+    setViewMode('coa');
+    if (accountRequest.action === 'delete') void handleDelete(account);
+    else if (accountRequest.action === 'restore') void handleRestore(account);
+    else {
+      reopenAfterEdit.current = account.id;
+      openEditModal(account);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountRequest, accountsWithBalances]);
+
+  useEffect(() => {
+    if (formOpen || !reopenAfterEdit.current) return;
+    openAccount(reopenAfterEdit.current);
+    reopenAfterEdit.current = '';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOpen]);
+
   const handleRepairChart = async () => {
     setBannerNotice(null);
     const report = await repairChartOfAccounts();
@@ -554,142 +556,6 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     if (report.missingAfterRepair.length) parts.push(`NOT verified: ${report.missingAfterRepair.join(', ')}.`);
     if (report.conflicts.length) parts.push(`Needs review: ${report.conflicts.join(' | ')}`);
     setBannerNotice(parts.join(' '));
-  };
-
-  const handleExportLedgerPDF = () => {
-    if (!selectedAccount || !accountLedger) return;
-    exportReportPDF({
-      title: `Account Ledger — ${selectedAccount.name}`,
-      subtitle: `${selectedAccount.category} | Opening: ${formatCurrency(
-        Math.abs(accountLedger.openingSigned),
-        currency
-      )} ${accountLedger.openingSigned >= 0 ? 'Dr' : 'Cr'}`,
-      columns: ['Date', 'Voucher #', 'Type', 'Narration', 'Debit', 'Credit', 'Balance'],
-      rows: accountLedger.rows.map((r) => [
-        r.date,
-        r.voucherNumber,
-        r.voucherType,
-        r.narration,
-        r.debit > 0 ? formatNumber(r.debit) : '-',
-        r.credit > 0 ? formatNumber(r.credit) : '-',
-        `${formatNumber(r.runningBalance)} ${r.balanceSide}`,
-      ]),
-      business,
-      summaryLines: [
-        [
-          'Closing Balance',
-          `${formatCurrency(Math.abs(accountLedger.closingSigned), currency)} ${
-            accountLedger.closingSigned >= 0 ? 'Dr' : 'Cr'
-          }`,
-        ],
-      ],
-    });
-  };
-
-  const handleExportLedgerExcel = () => {
-    if (!selectedAccount || !accountLedger) return;
-    exportReportExcel({
-      filename: `ledger_${selectedAccount.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
-      sheetName: 'Account Ledger',
-      columns: ['Date', 'Voucher #', 'Type', 'Narration', 'Debit', 'Credit', 'Balance', 'Dr/Cr'],
-      rows: accountLedger.rows.map((r) => [
-        r.date,
-        r.voucherNumber,
-        r.voucherType,
-        r.narration,
-        r.debit,
-        r.credit,
-        r.runningBalance,
-        r.balanceSide,
-      ]),
-    });
-  };
-
-  const handlePrintPartyStatement = () => {
-    if (!selectedAccount || !accountLedger) return;
-    const isParty = selectedAccount.category === 'Customers' || selectedAccount.category === 'Suppliers';
-    const unpaidCount = partyVouchers.filter(
-      (v) => v.status !== 'draft' && v.status !== 'cancelled' && v.remainingAmount > 0
-    ).length;
-    exportReportPDF({
-      title: `${isParty ? 'Party Statement' : 'Account Statement'} — ${selectedAccount.name}`,
-      subtitle: [
-        selectedAccount.category,
-        selectedAccount.groupName ? `Group: ${selectedAccount.groupName}` : '',
-        selectedAccount.phone ? `Tel: ${selectedAccount.phone}` : '',
-        `As of ${todayISO()}`,
-      ]
-        .filter(Boolean)
-        .join(' | '),
-      columns: ['Date', 'Voucher #', 'Type', 'Particulars', 'Debit', 'Credit', 'Running Balance'],
-      rows: [
-        [
-          '-',
-          'OPENING',
-          '-',
-          'Opening Balance Brought Forward',
-          '-',
-          '-',
-          `${formatNumber(Math.abs(accountLedger.openingSigned))} ${accountLedger.openingSigned >= 0 ? 'Dr' : 'Cr'}`,
-        ],
-        ...accountLedger.rows.map((r) => [
-          r.date,
-          r.voucherNumber,
-          r.voucherType,
-          r.narration,
-          r.debit > 0 ? formatNumber(r.debit) : '-',
-          r.credit > 0 ? formatNumber(r.credit) : '-',
-          `${formatNumber(r.runningBalance)} ${r.balanceSide}`,
-        ]),
-      ],
-      business,
-      summaryLines: [
-        ['Total Debit', formatCurrency(selectedAccount.totalDebit, currency)],
-        ['Total Credit', formatCurrency(selectedAccount.totalCredit, currency)],
-        ['Open Invoices / Bills', String(unpaidCount)],
-        [
-          'Net Closing Balance',
-          `${formatCurrency(selectedAccount.netBalance, currency)} ${selectedAccount.balanceSide}`,
-        ],
-      ],
-    });
-  };
-
-  const buildPartyReminderMessage = (acc: AccountWithBalance): string => {
-    const unpaidInvoices = partyVouchers.filter(
-      (v) => v.status !== 'draft' && v.status !== 'cancelled' && v.remainingAmount > 0
-    );
-    const lines = [
-      `Dear ${acc.name},`,
-      `This is a polite account statement reminder from ${business?.businessName || 'HISABPRO'}.`,
-      `Current Outstanding Balance: ${formatCurrency(acc.netBalance, currency)} (${acc.balanceSide})`,
-    ];
-    if (unpaidInvoices.length > 0) {
-      lines.push(`Open Documents (${unpaidInvoices.length}):`);
-      for (const v of unpaidInvoices.slice(0, 5)) {
-        lines.push(`• #${v.voucherNumber} (${formatDate(v.date)}): Due ${formatCurrency(v.remainingAmount, currency)}`);
-      }
-    }
-    if (business?.phone) lines.push(`For queries call: ${business.phone}`);
-    lines.push('Thank you for your business.');
-    return lines.join('\n');
-  };
-
-  const buildWhatsAppPartyReminderUrl = (acc: AccountWithBalance): string => {
-    const raw = (acc.whatsappNumber || acc.phone || '').replace(/[^0-9]/g, '');
-    const normalized = raw.startsWith('0') && raw.length === 11 ? `92${raw.slice(1)}` : raw;
-    const text = encodeURIComponent(buildPartyReminderMessage(acc));
-    return normalized ? `https://wa.me/${normalized}?text=${text}` : `https://wa.me/?text=${text}`;
-  };
-
-  const handleCopyReminder = async (acc: AccountWithBalance) => {
-    try {
-      await navigator.clipboard.writeText(buildPartyReminderMessage(acc));
-      setReminderCopied(true);
-      setTimeout(() => setReminderCopied(false), 2000);
-    } catch {
-      setBannerNotice('Clipboard permission unavailable in browser. Use the WhatsApp link instead.');
-    }
   };
 
   return (
@@ -848,7 +714,6 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           type="button"
           onClick={() => {
             setShowDeleted((v) => !v);
-            setSelectedAccountId(null);
           }}
           className="text-xs font-semibold text-slate-600 underline cursor-pointer"
         >
@@ -856,9 +721,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         </button>
       )}
 
-      {/* Account List + Detail Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className={`${selectedAccount ? 'lg:col-span-5' : 'lg:col-span-12'} bg-white border border-slate-200 rounded-md overflow-hidden`}>
+      {/* Account list: tapping a row opens the account screen */}
+      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
           {filtered.length === 0 ? (
             <div className="p-8 text-center space-y-2">
               <p className="text-sm text-slate-500">{t.common.noRecords}</p>
@@ -873,7 +737,6 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             <div className="divide-y divide-slate-100">
               {filtered.map((acc) => {
                 const iconMeta = CATEGORY_ICON[acc.category];
-                const isSelected = acc.id === selectedAccountId;
                 const isParty = acc.category === 'Customers' || acc.category === 'Suppliers';
                 const owesUs = acc.category === 'Customers' && acc.balanceSide === 'Dr' && Math.abs(acc.netBalance) > 0.001;
                 const initials = acc.name
@@ -883,9 +746,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   .join('')
                   .toUpperCase();
                 return (
-                  <div key={acc.id} className={`flex items-center ${isSelected ? 'bg-emerald-50' : ''}`}>
+                  <div key={acc.id} className="flex items-center">
                     <button
-                      onClick={() => setSelectedAccountId(acc.id)}
+                      onClick={() => openAccount(acc.id)}
                       className="flex-1 min-w-0 px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -921,7 +784,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     </button>
                     {owesUs && (
                       <a
-                        href={buildWhatsAppPartyReminderUrl(acc)}
+                        href={whatsAppUrl(acc, reminderText(acc, unpaidByParty.get(acc.id) || [], business, formatDate))}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Send WhatsApp reminder to ${acc.name}`}
@@ -938,271 +801,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           )}
         </div>
 
-        {/* Account / Customer / Supplier Profile & Full Ledger */}
-        {selectedAccount && accountLedger && (
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-md overflow-hidden">
-            <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">{selectedAccount.name}</h3>
-                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
-                  <span>{selectedAccount.category}</span>
-                  {selectedAccount.subGroup && <span>· {selectedAccount.subGroup}</span>}
-                  {selectedAccount.groupName && <span>· Group: {selectedAccount.groupName}</span>}
-                  {selectedAccount.phone && (
-                    <span className="flex items-center gap-1">
-                      · <Phone className="w-3 h-3" /> {selectedAccount.phone}
-                    </span>
-                  )}
-                  {selectedAccount.ntn && <span>· NTN: {selectedAccount.ntn}</span>}
-                </div>
-                {selectedAccount.address && (
-                  <p className="text-xs text-slate-500 mt-0.5">{selectedAccount.address}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => openEditModal(selectedAccount)}
-                  className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded cursor-pointer"
-                  title="Edit Account"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                {!selectedAccount.isSystem && selectedAccount.isActive === false && can('manageAccounts') && (
-                  <button
-                    onClick={() => void handleRestore(selectedAccount)}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-600 border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
-                    title="Restore account"
-                  >
-                    Restore
-                  </button>
-                )}
-                {!selectedAccount.isSystem && selectedAccount.isActive !== false && (
-                  <button
-                    onClick={() => void handleDelete(selectedAccount)}
-                    className="p-2 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                    title="Delete Account"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  onClick={() => setSelectedAccountId(null)}
-                  className="p-2 text-slate-500 hover:text-slate-800 rounded lg:hidden cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Balance Summary Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-200 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 text-xs">
-              <div className="p-3">
-                <div className="text-slate-500">{t.common.openingBalance}</div>
-                <div className="font-bold font-mono-num text-slate-900 mt-0.5">
-                  {formatCurrency(selectedAccount.openingBalance, currency)} {selectedAccount.openingType}
-                </div>
-              </div>
-              <div className="p-3">
-                <div className="text-slate-500">{t.common.debit}</div>
-                <div className="font-bold font-mono-num text-slate-900 mt-0.5">
-                  {formatCurrency(selectedAccount.totalDebit, currency)}
-                </div>
-              </div>
-              <div className="p-3">
-                <div className="text-slate-500">{t.common.credit}</div>
-                <div className="font-bold font-mono-num text-slate-900 mt-0.5">
-                  {formatCurrency(selectedAccount.totalCredit, currency)}
-                </div>
-              </div>
-              <div className="p-3 bg-emerald-50/40">
-                <div className="text-slate-600 font-semibold">{t.common.currentBalance}</div>
-                <div className="font-bold font-mono-num text-[#087C46] mt-0.5">
-                  {formatCurrency(selectedAccount.netBalance, currency)} {selectedAccount.balanceSide}
-                </div>
-              </div>
-            </div>
-
-            {(selectedAccount.category === 'Customers' || selectedAccount.category === 'Suppliers') && (
-              <PartyActivity
-                key={selectedAccount.id}
-                account={selectedAccount}
-                vouchers={partyVouchers}
-                onShowLedger={() => document.getElementById('account-ledger')?.scrollIntoView({ behavior: 'smooth' })}
-              />
-            )}
-
-            {/* Quick Party Actions + CRM Statement & Reminders */}
-            <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {selectedAccount.category === 'Customers' && (
-                  <button
-                    onClick={() => openVoucherModal('receipt', { partyId: selectedAccount.id })}
-                    className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
-                  >
-                    + Receive Payment
-                  </button>
-                )}
-                {selectedAccount.category === 'Suppliers' && (
-                  <button
-                    onClick={() => openVoucherModal('payment', { partyId: selectedAccount.id })}
-                    className="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded cursor-pointer"
-                  >
-                    + Pay Supplier
-                  </button>
-                )}
-                {(selectedAccount.category === 'Customers' || selectedAccount.category === 'Suppliers') && (
-                  <>
-                    <a
-                      href={buildWhatsAppPartyReminderUrl(selectedAccount)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] text-xs font-semibold rounded flex items-center gap-1 hover:bg-emerald-100"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Reminder
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyReminder(selectedAccount)}
-                      className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-medium rounded flex items-center gap-1 hover:bg-slate-50 cursor-pointer"
-                    >
-                      {reminderCopied ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#087C46]" /> Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" /> Copy Reminder
-                        </>
-                      )}
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  onClick={handlePrintPartyStatement}
-                  className="px-2.5 py-1.5 border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded flex items-center gap-1 cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5 text-[#087C46]" /> Statement
-                </button>
-                <button
-                  onClick={handleExportLedgerPDF}
-                  className="px-2.5 py-1.5 border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded flex items-center gap-1 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" /> PDF
-                </button>
-                <button
-                  onClick={handleExportLedgerExcel}
-                  className="px-2.5 py-1.5 border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded flex items-center gap-1 cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
-                </button>
-              </div>
-            </div>
-
-            {/* Account Ledger Table */}
-            <div id="account-ledger" className="p-3 scroll-mt-4">
-              <div className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-[#087C46]" />
-                Account Ledger ({accountLedger.rows.length} entries)
-              </div>
-              <div className="overflow-x-auto border border-slate-200 rounded">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                    <tr>
-                      <th className="px-2.5 py-2 text-left">Date</th>
-                      <th className="px-2.5 py-2 text-left">Voucher</th>
-                      <th className="px-2.5 py-2 text-left">Narration</th>
-                      <th className="px-2.5 py-2 text-right">Debit</th>
-                      <th className="px-2.5 py-2 text-right">Credit</th>
-                      <th className="px-2.5 py-2 text-right">Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    <tr className="bg-slate-50/50 text-slate-600">
-                      <td className="px-2.5 py-1.5" colSpan={5}>
-                        Opening Balance
-                      </td>
-                      <td className="px-2.5 py-1.5 text-right font-mono-num font-semibold">
-                        {formatNumber(Math.abs(accountLedger.openingSigned))}{' '}
-                        {accountLedger.openingSigned >= 0 ? 'Dr' : 'Cr'}
-                      </td>
-                    </tr>
-                    {accountLedger.rows.length > 200 && showAllLedger !== selectedAccount.id && (
-                      <tr>
-                        <td colSpan={6} className="px-3 py-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setShowAllLedger(selectedAccount.id)}
-                            className="text-xs font-semibold text-[#087C46] underline cursor-pointer"
-                          >
-                            Show {accountLedger.rows.length - 200} earlier entries
-                          </button>
-                        </td>
-                      </tr>
-                    )}
-                    {accountLedger.rows.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-slate-400">
-                          No ledger postings yet
-                        </td>
-                      </tr>
-                    ) : (
-                      accountLedger.rows.slice(showAllLedger === selectedAccount.id ? 0 : -200).map((r) => (
-                        <tr key={r.id} className="hover:bg-slate-50">
-                          <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDate(r.date)}</td>
-                          <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
-                            {r.voucherNumber}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-slate-600 max-w-[160px] truncate">
-                            {r.narration}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right font-mono-num">
-                            {r.debit > 0 ? formatNumber(r.debit) : '-'}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right font-mono-num">
-                            {r.credit > 0 ? formatNumber(r.credit) : '-'}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right font-mono-num font-semibold whitespace-nowrap">
-                            {formatNumber(r.runningBalance)} {r.balanceSide}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Payment / Transaction History for Party */}
-              {partyVouchers.length > 0 &&
-                selectedAccount.category !== 'Customers' &&
-                selectedAccount.category !== 'Suppliers' && (
-                <div className="mt-4">
-                  <div className="text-xs font-bold text-slate-600 mb-1.5">
-                    Transaction History ({partyVouchers.length})
-                  </div>
-                  <div className="border border-slate-200 rounded divide-y divide-slate-100 max-h-48 overflow-y-auto">
-                    {partyVouchers.map((v) => (
-                      <div key={v.id} className="px-3 py-2 flex items-center justify-between text-xs">
-                        <div>
-                          <span className="font-semibold text-slate-800">#{v.voucherNumber}</span>
-                          <span className="text-slate-500 ml-2">
-                            {formatDate(v.date)} · {voucherLabel(v, t.vouchers)}
-                          </span>
-                        </div>
-                        <div className="font-mono-num font-semibold text-slate-900">
-                          {formatCurrency(v.grandTotal, currency)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-        </>
+      </>
       )}
 
       {/* VIEW 2: BANK RECONCILIATION */}
@@ -1210,6 +809,15 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         <div className="space-y-3">
           <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
+              {activeReconAccount && (
+                <button
+                  type="button"
+                  onClick={() => openAccount(activeReconAccount.id)}
+                  className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-semibold cursor-pointer"
+                >
+                  Open account
+                </button>
+              )}
               <select
                 value={activeReconAccount?.id || ''}
                 onChange={(e) => {
@@ -1412,8 +1020,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         <td className="px-3 py-2 font-mono-num text-[#087C46]">
                           #{row.voucherNumber}
                         </td>
-                        <td className="px-3 py-2 text-slate-700">{row.partyName}</td>
-                        <td className="px-3 py-2 text-slate-600">{row.accountName}</td>
+                        <td className="px-3 py-2 text-slate-700"><AccountLink name={row.partyName} />
+                        </td>
+                        <td className="px-3 py-2 text-slate-600"><AccountLink name={row.accountName} />
+                        </td>
                         <td className="px-3 py-2 text-right font-mono-num font-bold">
                           {formatCurrency(row.amount, currency)}
                         </td>
@@ -1694,7 +1304,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
           onCustomerCreated={() => setContactSheetOpen(false)}
           onSelectExistingCustomer={(existing) => {
             setContactSheetOpen(false);
-            setSelectedAccountId(existing.id);
+            openAccount(existing.id);
           }}
         />
       )}

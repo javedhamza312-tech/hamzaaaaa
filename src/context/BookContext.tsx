@@ -65,8 +65,12 @@ export interface DateFilter {
   to: string;
 }
 
+export type AccountAction = 'edit' | 'delete' | 'restore';
+
 export interface VoucherModalPrefill {
   partyId?: string;
+  /** Cash or bank account the money moves through. */
+  paymentAccountId?: string;
   linkedVoucher?: Voucher;
   editDraft?: Voucher;
   duplicateFrom?: Voucher;
@@ -123,6 +127,16 @@ interface BookContextValue {
   auditLogs: AuditLog[];
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
+  accountsById: Map<string, Account>;
+  /** Only names that belong to exactly one account. */
+  accountIdByName: Map<string, string>;
+  /** The account screen shown over the current tab ('' = none). */
+  activeAccountId: string;
+  openAccount: (accountId: string | null) => void;
+  /** Edit, delete or restore an account: done by the Accounts tab, which owns the form and messages. */
+  requestAccountAction: (accountId: string, action: AccountAction) => void;
+  accountRequest: { id: string; action: AccountAction } | null;
+  clearAccountRequest: () => void;
   dateFilter: DateFilter;
   setDateFilter: (f: DateFilter) => void;
   t: (typeof TRANSLATIONS)['en'];
@@ -211,6 +225,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
+  const [activeAccountId, setActiveAccountId] = useState('');
+  const [accountRequest, setAccountRequest] = useState<{ id: string; action: AccountAction } | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>({
     preset: 'all',
     from: '',
@@ -255,6 +271,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setJournalEntries([]);
     setStockMovements([]);
     setAuditLogs([]);
+    setActiveAccountId('');
+    setAccountRequest(null);
   };
 
   const openVoucherModal = (
@@ -264,6 +282,20 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setVoucherPrefill(prefill || null);
     setActiveVoucherModal(type);
   };
+
+  const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const accountIdByName = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const a of accounts) seen.set(a.name, seen.has(a.name) ? '' : a.id);
+    return seen;
+  }, [accounts]);
+  const openAccount = (accountId: string | null) => setActiveAccountId(accountId || '');
+  const requestAccountAction = (accountId: string, action: AccountAction) => {
+    setActiveAccountId('');
+    setAccountRequest({ id: accountId, action });
+    setActiveTab('accounts');
+  };
+  const clearAccountRequest = () => setAccountRequest(null);
 
   const openCommercialModal = (
     docType: CommercialDocType | null,
@@ -896,6 +928,13 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         auditLogs,
         activeTab,
         setActiveTab,
+        accountsById,
+        accountIdByName,
+        activeAccountId,
+        openAccount,
+        requestAccountAction,
+        accountRequest,
+        clearAccountRequest,
         dateFilter,
         setDateFilter,
         t,

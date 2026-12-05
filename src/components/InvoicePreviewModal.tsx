@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFormatDate } from '../context/BookContext';
 import {
   Check,
@@ -54,6 +54,8 @@ interface InvoicePreviewModalProps {
   uid: string;
   onClose: () => void;
   onReceivePayment?: (voucher: Voucher) => void;
+  /** Open the print dialog as soon as the invoice is drawn. */
+  autoPrint?: boolean;
 }
 
 export const BUILTIN_TEMPLATE_PRESETS: Array<{
@@ -78,7 +80,13 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   uid,
   onClose,
   onReceivePayment,
+  autoPrint = false,
 }) => {
+  useEffect(() => {
+    if (!autoPrint) return;
+    const timer = setTimeout(() => window.print(), 400);
+    return () => clearTimeout(timer);
+  }, [autoPrint]);
   const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const [logoUrl, setLogoUrl] = useState<string>(() => getBusinessLogo(uid));
@@ -281,7 +289,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
         : '';
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center sm:p-4">
+    <div className="invoice-preview fixed inset-0 z-[70] bg-black/60 flex items-center justify-center sm:p-4">
       <div className="bg-white w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header + Template Switcher */}
         <div className="bg-[#087C46] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
