@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { PopupHeader } from './EntryScreen';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
   DEFAULT_TEMPLATES,
@@ -147,9 +148,9 @@ export const MiscSettings: React.FC = () => {
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto">
-          <div role="dialog" aria-label={TEMPLATE_LABELS[editing][0]} className="bg-white rounded-xl w-full max-w-md shadow-xl my-auto">
+          <div role="dialog" aria-label={TEMPLATE_LABELS[editing][0]} className="bg-white rounded-xl w-full max-w-md shadow-xl my-auto overflow-hidden">
+            <PopupHeader title={TEMPLATE_LABELS[editing][ur ? 1 : 0]} onClose={() => setEditing(null)} />
             <div className="p-4 space-y-3">
-              <h3 className="text-base font-bold text-slate-900">{TEMPLATE_LABELS[editing][ur ? 1 : 0]}</h3>
               <p className="text-xs text-slate-600">
                 {ur
                   ? 'نیچے والے ٹیگ دبا کر پیغام میں شامل کریں:'

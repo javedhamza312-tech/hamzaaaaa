@@ -46,6 +46,7 @@ import {
   EntrySection,
   EntryTotal,
 } from './EntryScreen';
+import { PopupHeader } from './EntryScreen';
 
 const FREQ_LABELS: Record<RecurringFrequency, string> = {
   daily: 'Daily',
@@ -754,14 +755,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
       {historyRule && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                Generated History — {historyRule.title}
-              </h3>
-              <button type="button" onClick={() => setHistoryRule(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <PopupHeader title={`Generated History — ${historyRule.title}`} onClose={() => setHistoryRule(null)} />
             <div className="p-4 overflow-y-auto space-y-2 text-xs">
               {historyVouchers.length === 0 ? (
                 <div className="text-slate-500 text-center py-6">

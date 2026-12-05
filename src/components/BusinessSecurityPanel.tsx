@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { PopupHeader } from './EntryScreen';
 import {
   compressImageFileToDataUrl,
   compressImageToLength,
@@ -1666,12 +1667,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {createBizOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">Create New Business</h3>
-              <button type="button" onClick={() => setCreateBizOpen(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <PopupHeader title="Create New Business" onClose={() => setCreateBizOpen(false)} />
             <form onSubmit={handleCreateBusiness} className="p-4 space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Business Name *</label>
@@ -1777,12 +1773,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {editingMember && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">Edit Role — {editingMember.displayName}</h3>
-              <button type="button" onClick={() => setEditingMember(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <PopupHeader title={`Edit Role — ${editingMember.displayName}`} onClose={() => setEditingMember(null)} />
             <form onSubmit={handleUpdateMember} className="p-4 space-y-3 text-xs max-h-[82vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-2">
                 <div>

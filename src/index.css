@@ -95,3 +95,36 @@
 @media (prefers-reduced-motion: reduce) {
   .fab-item, .fab-fade { animation: none; }
 }
+
+/* A form on a page, laid out like the invoice screen: green label, then the value on a line. */
+.entry-field {
+  display: grid;
+  grid-template-columns: minmax(112px, 38%) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+.entry-field > :first-child {
+  margin: 0;
+  justify-content: flex-end;
+  text-align: end;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #087c46;
+}
+.entry-field > input,
+.entry-field > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 4px 0;
+  font-size: 15px;
+  background-color: transparent;
+}
+.entry-field > input:focus,
+.entry-field > select:focus {
+  outline: none;
+  border-color: #087c46;
+}

@@ -3,6 +3,7 @@ import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
+  ChevronRight,
   ArrowRightCircle,
   Ban,
   CheckCircle2,
@@ -23,7 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
-import { TabHeader } from './TabHeader';
+import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
+import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { ManufacturingJournal } from './ManufacturingJournal';
@@ -519,6 +521,96 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     }
   };
 
+  const commercialStatus = (cdoc: CommercialDocument) => (
+    <select
+        value={cdoc.status}
+        disabled={cdoc.status === 'converted'}
+        onChange={(e) =>
+          activeBusinessId &&
+          updateCommercialDocStatus(
+            activeBusinessId,
+            cdoc.docType,
+            cdoc.id,
+            e.target.value as CommercialDocStatus
+          )
+        }
+        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200 ${statusBadgeClass(cdoc.status)}`}
+      >
+        <option value="draft">Draft</option>
+        <option value="sent">Sent</option>
+        <option value="pending">Pending</option>
+        <option value="accepted">Accepted</option>
+        <option value="rejected">Rejected</option>
+        <option value="expired">Expired</option>
+        <option value="partial_delivered">Partial Delivered</option>
+        <option value="delivered">Delivered</option>
+        <option value="converted">Converted</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+  );
+
+  const commercialActions = (cdoc: CommercialDocument) => (
+    <>
+      {cdoc.docType === 'estimate' && cdoc.status !== 'converted' && (
+        <button
+          type="button"
+          disabled={busyId === cdoc.id}
+          onClick={() => handleConvertEstimateToQuotation(cdoc)}
+          className="px-2 py-1 border border-blue-300 bg-blue-50 text-blue-700 rounded text-[11px] font-semibold cursor-pointer"
+        >
+          → Quote
+        </button>
+      )}
+      {cdoc.status !== 'converted' && (
+        <button
+          type="button"
+          disabled={busyId === cdoc.id}
+          onClick={() =>
+            cdoc.docType === 'purchase_order'
+              ? handleConvertPOToPurchase(cdoc)
+              : handleConvertCommercialToSales(cdoc)
+          }
+          className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold cursor-pointer"
+        >
+          {cdoc.docType === 'purchase_order' ? '→ Purchase Bill' : '→ Sales Inv'}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => openCommercialModal(cdoc.docType, cdoc)}
+        title="Edit"
+        className="p-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
+      >
+        <Edit2 className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const tpl =
+            invoiceTemplates.find((t) => t.id === cdoc.templateId) || null;
+          exportCommercialDocPDF(cdoc, business, tpl);
+        }}
+        title="Export PDF"
+        className="p-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
+      >
+        <FileDown className="w-3.5 h-3.5" />
+      </button>
+      {can('deleteInvoices') && (
+        <button
+          type="button"
+          onClick={() =>
+            activeBusinessId && void confirmAndDelete(() => deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id))
+          }
+          title="Delete"
+          className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      )}
+      
+    </>
+  );
+
   const statusBadgeClass = (st: string) => {
     if (st === 'paid' || st === 'delivered' || st === 'accepted') {
       return 'bg-emerald-100 text-[#087C46]';
@@ -613,7 +705,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {subTab === 'invoices' && (
         <>
           {/* 8 KPI Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <div className="flex lg:grid lg:grid-cols-8 gap-2 overflow-x-auto pb-1">
             {[
               { label: 'Total Invoices', value: String(kpi.totalInvoices), color: 'text-slate-900', filter: 'all' },
               { label: 'Total Sales', value: formatCurrency(kpi.totalSalesAmt, currency), color: 'text-[#087C46]', filter: 'all' },
@@ -628,7 +720,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 key={card.label}
                 type="button"
                 onClick={() => setStatusFilter(card.filter)}
-                className="bg-white border border-slate-200 hover:border-[#087C46] rounded-md p-2.5 text-left transition-colors cursor-pointer"
+                className="shrink-0 min-w-[108px] lg:min-w-0 bg-white border border-slate-200 hover:border-[#087C46] rounded-md p-2.5 text-start transition-colors cursor-pointer"
               >
                 <div className="text-[10px] font-bold uppercase text-slate-500 truncate">
                   {card.label}
@@ -641,16 +733,16 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           </div>
 
           {/* Status Filter Strip */}
-          <div className="bg-white border border-slate-200 rounded-md p-2 flex flex-wrap gap-1">
+          <div className="flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
             {STATUS_TABS.map((st) => (
               <button
                 key={st.key}
                 type="button"
                 onClick={() => setStatusFilter(st.key)}
-                className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   statusFilter === st.key
                     ? 'bg-[#087C46] text-white'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    : 'bg-white border border-slate-200 text-slate-700'
                 }`}
               >
                 {st.label}
@@ -661,13 +753,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           {/* Search, Customer, Type, Date Range & Export Bar */}
           <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Invoice #, Customer, Narration..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded"
+                className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
               />
             </div>
             <select
@@ -737,7 +829,42 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             {filteredVouchers.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500">{t.common.noRecords}</div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="lg:hidden">
+                <ListHeading start="Voucher" end="Amount" />
+                <div className="divide-y divide-slate-200">
+                  {filteredVouchers.slice(0, rowLimit).map((v) => {
+                    const effStatus = getEffectiveStatus(v);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVoucher(v)}
+                        className={`w-full min-h-[64px] px-3 py-2 flex items-center gap-2 text-start hover:bg-slate-50 cursor-pointer ${LIST_ROW_LAZY}`}
+                      >
+                        <span className="flex-1 min-w-0">
+                          <span dir="auto" className="block text-sm font-semibold text-slate-900 truncate">
+                            {v.partyName || v.primaryAccountName || 'Cash'}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 truncate">
+                            #{v.voucherNumber} · {voucherLabel(v, t.vouchers)} · {formatDate(v.date)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-end">
+                          <span className="block text-sm font-bold font-mono-num text-slate-900">
+                            {formatCurrency(v.grandTotal, currency)}
+                          </span>
+                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass(effStatus)}`}>
+                            {effStatus}
+                          </span>
+                        </span>
+                        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>
@@ -891,16 +1018,17 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     })}
                   </tbody>
                 </table>
-                {filteredVouchers.length > rowLimit && (
-                  <button
-                    type="button"
-                    onClick={() => setRowLimit((n) => n + 200)}
-                    className="w-full py-2.5 border-t border-slate-200 text-xs font-semibold text-[#087C46] hover:bg-slate-50 cursor-pointer"
-                  >
-                    Show more ({filteredVouchers.length - rowLimit} older)
-                  </button>
-                )}
               </div>
+              {filteredVouchers.length > rowLimit && (
+                <button
+                  type="button"
+                  onClick={() => setRowLimit((n) => n + 200)}
+                  className="w-full py-2.5 border-t border-slate-200 text-xs font-semibold text-[#087C46] hover:bg-slate-50 cursor-pointer"
+                >
+                  Show more ({filteredVouchers.length - rowLimit} older)
+                </button>
+              )}
+              </>
             )}
           </div>
         </>
@@ -911,13 +1039,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         <div className="space-y-3">
           <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={commSearch}
                 onChange={(e) => setCommSearch(e.target.value)}
                 placeholder="Search Document # or Customer..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded"
+                className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
               />
             </div>
             <select
@@ -956,7 +1084,37 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 No commercial documents yet. Create a Proforma Invoice, Quotation, Estimate, or Delivery Challan above.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="lg:hidden">
+                <ListHeading start="Document" end="Amount" />
+                <div className="divide-y divide-slate-200">
+                  {filteredCommercialDocs.map((cdoc) => (
+                    <div key={cdoc.id} className="px-3 py-2 space-y-1.5">
+                      <div className="flex items-start gap-2">
+                        <span className="flex-1 min-w-0">
+                          <span dir="auto" className="block text-sm font-semibold text-slate-900 truncate">
+                            {cdoc.partyName || 'Walk-in'}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 truncate">
+                            #{cdoc.docNumber} · {COMMERCIAL_LABELS[cdoc.docType]} · {formatDate(cdoc.date)}
+                          </span>
+                          {cdoc.convertedVoucherNumber && (
+                            <span className="block text-[11px] text-slate-500">→ #{cdoc.convertedVoucherNumber}</span>
+                          )}
+                        </span>
+                        <span className="shrink-0 text-sm font-bold font-mono-num text-slate-900">
+                          {formatCurrency(cdoc.grandTotal, currency)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {commercialStatus(cdoc)}
+                        <div className="flex items-center gap-1.5">{commercialActions(cdoc)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>
@@ -989,90 +1147,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           {formatCurrency(cdoc.grandTotal, currency)}
                         </td>
                         <td className="px-3 py-2.5 text-center">
-                          <select
-                            value={cdoc.status}
-                            disabled={cdoc.status === 'converted'}
-                            onChange={(e) =>
-                              activeBusinessId &&
-                              updateCommercialDocStatus(
-                                activeBusinessId,
-                                cdoc.docType,
-                                cdoc.id,
-                                e.target.value as CommercialDocStatus
-                              )
-                            }
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200 ${statusBadgeClass(cdoc.status)}`}
-                          >
-                            <option value="draft">Draft</option>
-                            <option value="sent">Sent</option>
-                            <option value="pending">Pending</option>
-                            <option value="accepted">Accepted</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="expired">Expired</option>
-                            <option value="partial_delivered">Partial Delivered</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="converted">Converted</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
+                          {commercialStatus(cdoc)}
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <div className="flex items-center justify-end gap-1">
-                            {cdoc.docType === 'estimate' && cdoc.status !== 'converted' && (
-                              <button
-                                type="button"
-                                disabled={busyId === cdoc.id}
-                                onClick={() => handleConvertEstimateToQuotation(cdoc)}
-                                className="px-2 py-1 border border-blue-300 bg-blue-50 text-blue-700 rounded text-[11px] font-semibold cursor-pointer"
-                              >
-                                → Quote
-                              </button>
-                            )}
-                            {cdoc.status !== 'converted' && (
-                              <button
-                                type="button"
-                                disabled={busyId === cdoc.id}
-                                onClick={() =>
-                                  cdoc.docType === 'purchase_order'
-                                    ? handleConvertPOToPurchase(cdoc)
-                                    : handleConvertCommercialToSales(cdoc)
-                                }
-                                className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold cursor-pointer"
-                              >
-                                {cdoc.docType === 'purchase_order' ? '→ Purchase Bill' : '→ Sales Inv'}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openCommercialModal(cdoc.docType, cdoc)}
-                              title="Edit"
-                              className="p-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const tpl =
-                                  invoiceTemplates.find((t) => t.id === cdoc.templateId) || null;
-                                exportCommercialDocPDF(cdoc, business, tpl);
-                              }}
-                              title="Export PDF"
-                              className="p-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
-                            >
-                              <FileDown className="w-3.5 h-3.5" />
-                            </button>
-                            {can('deleteInvoices') && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  activeBusinessId && void confirmAndDelete(() => deleteCommercialDocument(activeBusinessId, cdoc.docType, cdoc.id))
-                                }
-                                title="Delete"
-                                className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            {commercialActions(cdoc)}
                           </div>
                         </td>
                       </tr>
@@ -1080,6 +1159,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
         </div>
@@ -1093,21 +1173,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
       {/* DETAIL / INSPECTOR MODAL */}
       {selectedVoucher && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold">
-                  {voucherLabel(selectedVoucher, t.vouchers)} #{selectedVoucher.voucherNumber}
-                </h3>
-                <p className="text-[11px] text-emerald-100">
-                  Date: {formatDate(selectedVoucher.date)} · Status: {getEffectiveStatus(selectedVoucher).toUpperCase()}
-                </p>
-              </div>
-              <button onClick={() => setSelectedVoucher(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center sm:p-4">
+          <div
+            role="dialog"
+            aria-label="Voucher details"
+            className="bg-white w-full h-[100dvh] sm:h-auto sm:max-w-2xl sm:max-h-[92dvh] sm:rounded-xl flex flex-col overflow-hidden shadow-2xl"
+          >
+            <PopupHeader title={`${voucherLabel(selectedVoucher, t.vouchers)} #${selectedVoucher.voucherNumber}`} subtitle={`Date: ${formatDate(selectedVoucher.date)} · Status: ${getEffectiveStatus(selectedVoucher).toUpperCase()}`} onClose={() => setSelectedVoucher(null)} />
 
             <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
               {isManufacturing(selectedVoucher) ? (
@@ -1336,6 +1408,30 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {(selectedVoucher.status === 'draft' || selectedVoucher.isDraft) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openVoucherModal(selectedVoucher.voucherType, { editDraft: selectedVoucher });
+                      setSelectedVoucher(null);
+                    }}
+                    className="px-2.5 py-1.5 border border-amber-300 bg-white text-amber-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" /> Edit Draft
+                  </button>
+                )}
+                {!isManufacturing(selectedVoucher) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openVoucherModal(selectedVoucher.voucherType, { duplicateFrom: selectedVoucher });
+                      setSelectedVoucher(null);
+                    }}
+                    className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Duplicate
+                  </button>
+                )}
                 {isManufacturing(selectedVoucher) ? (
                   <>
                     {canManufacture && (
@@ -1471,14 +1567,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {cancelTarget && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="bg-red-600 text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                Cancel &amp; Reverse #{cancelTarget.voucherNumber}
-              </h3>
-              <button type="button" onClick={() => setCancelTarget(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <PopupHeader danger title={`Cancel & Reverse #${cancelTarget.voucherNumber}`} onClose={() => setCancelTarget(null)} />
             <div className="p-4 space-y-3 text-xs">
               <p className="text-slate-600">
                 Cancelling posts reversing double-entry journal lines and restores inventory stock cleanly for audit accuracy.

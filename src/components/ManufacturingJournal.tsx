@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Minus, Plus } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { defaultWarehouseName, formatNumber, isService } from '../lib/accountingEngine';
 import { confirmDelete } from '../lib/confirmDelete';
@@ -321,21 +321,21 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex justify-center" role="dialog" aria-label="Manufacturing Journal">
       <div className="w-full max-w-2xl flex flex-col h-full bg-slate-100 shadow-xl">
-        <div className="bg-[#087C46] text-white px-3 py-3 flex items-center justify-between gap-2">
+        <div className="bg-[#00A86B] text-white px-3 sm:px-4 py-2.5 flex items-center gap-2">
           <button
             type="button"
-            aria-label="Back"
+            aria-label="Close"
             onClick={() => void close()}
-            className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center cursor-pointer"
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/15 shrink-0 cursor-pointer"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <X className="w-6 h-6" strokeWidth={2.5} />
           </button>
-          <h2 className="text-base font-bold truncate">Manufacturing Journal</h2>
+          <h2 className="flex-1 min-w-0 text-start text-base sm:text-lg font-bold tracking-tight truncate">Manufacturing Journal</h2>
           <button
             type="button"
             disabled={busy}
             onClick={() => void save()}
-            className="min-h-[40px] px-5 rounded-full bg-white text-[#087C46] text-sm font-bold disabled:opacity-60 cursor-pointer"
+            className="px-3.5 sm:px-5 py-1.5 rounded-full bg-white text-[#087C46] uppercase font-bold text-sm disabled:opacity-60 shrink-0 cursor-pointer"
           >
             {busy ? 'Saving…' : 'Save'}
           </button>

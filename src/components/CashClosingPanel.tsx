@@ -85,7 +85,7 @@ export const CashClosingPanel: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="block">
+        <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Cash / Bank account</span>
           <select
             value={account?.id || ''}
@@ -99,7 +99,7 @@ export const CashClosingPanel: React.FC = () => {
             ))}
           </select>
         </label>
-        <label className="block">
+        <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Date</span>
           <input
             type="date"
@@ -120,7 +120,7 @@ export const CashClosingPanel: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-        <label className="block">
+        <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Counted amount ({currency})</span>
           <NumericInput
             value={counted}

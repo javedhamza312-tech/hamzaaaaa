@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBook } from '../context/BookContext';
+import { PopupHeader } from './EntryScreen';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { deleteInvoiceTemplate, saveInvoiceTemplate } from '../services/firestoreService';
 import {
@@ -281,18 +282,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
-              <h3 className="text-sm font-bold">
-                {editing ? 'Edit Invoice Template' : 'Customize Invoice Template'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 hover:bg-white/15 rounded cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <PopupHeader title={editing ? 'Edit Invoice Template' : 'Customize Invoice Template'} onClose={() => setModalOpen(false)} />
 
             <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4">
               {error && (

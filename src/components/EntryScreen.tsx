@@ -93,6 +93,31 @@ export const EntryScreen: React.FC<{
   );
 };
 
+/** The same green top bar for pop-ups that are not entry forms. */
+export const PopupHeader: React.FC<{
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  onClose: () => void;
+  danger?: boolean;
+}> = ({ title, subtitle, onClose, danger }) => (
+  <header
+    className={`px-3 sm:px-4 py-2.5 flex items-center gap-2 shrink-0 text-white ${danger ? 'bg-red-600' : 'bg-[#00A86B]'}`}
+  >
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="Close"
+      className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/15 shrink-0 cursor-pointer"
+    >
+      <X className="w-6 h-6" strokeWidth={2.5} />
+    </button>
+    <div className="min-w-0 flex-1 text-start">
+      <h3 className="text-base sm:text-lg font-bold tracking-tight truncate">{title}</h3>
+      {subtitle && <p className="text-[11px] text-white/85 truncate">{subtitle}</p>}
+    </div>
+  </header>
+);
+
 const ROW =
   'grid grid-cols-[minmax(112px,38%)_minmax(0,1fr)] sm:grid-cols-[minmax(170px,40%)_minmax(0,1fr)] gap-3 sm:gap-4';
 
