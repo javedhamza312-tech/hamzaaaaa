@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileDown, Plus, Printer, Trash2, Wallet, X } from 'lucide-react';
+import { FileDown, Printer, Trash2 } from 'lucide-react';
 import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
@@ -28,6 +28,16 @@ import {
 
 import { AddInvoiceScreen } from './AddInvoiceScreen';
 import { NumericInput } from './NumericInput';
+import {
+  ENTRY_CHIP,
+  ENTRY_INPUT,
+  EntryAddCard,
+  EntryDate,
+  EntryRow,
+  EntryScreen,
+  EntrySection,
+  EntryTotal,
+} from './EntryScreen';
 
 export const VoucherFormModal: React.FC = () => {
   const {
@@ -93,12 +103,6 @@ export const VoucherFormModal: React.FC = () => {
       prefill={voucherPrefill}
       defaultNumber={nextVoucherNumber(type)}
       onClose={() => openVoucherModal(null)}
-      onOpenReceipt={(savedVoucher) =>
-        openVoucherModal('receipt', {
-          partyId: savedVoucher.partyAccountId || undefined,
-          linkedVoucher: savedVoucher,
-        })
-      }
       t={t}
     />
   );
@@ -115,7 +119,6 @@ interface InnerProps {
   prefill: ReturnType<typeof useBook>['voucherPrefill'];
   defaultNumber: string;
   onClose: () => void;
-  onOpenReceipt: (v: Voucher) => void;
   t: ReturnType<typeof useBook>['t'];
 }
 
@@ -130,7 +133,6 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   prefill,
   defaultNumber,
   onClose,
-  onOpenReceipt,
   t,
 }) => {
   const formatDate = useFormatDate();
@@ -200,9 +202,6 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const [primaryAccountId, setPrimaryAccountId] = useState<string>(() => {
     if (seedVoucher?.primaryAccountId) return seedVoucher.primaryAccountId;
     if (isReturnOrNote && prefill?.linkedVoucher?.primaryAccountId) return prefill.linkedVoucher.primaryAccountId;
-    if (type === 'contra') {
-      return cashBankAccounts[1]?.id || cashBankAccounts[0]?.id || '';
-    }
     return '';
   });
   const [paymentAccountId, setPaymentAccountId] = useState<string>(
@@ -270,16 +269,17 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       named.length > 0 && named.every((r) => Boolean(r.productId) && !isService(products.find((p) => p.id === r.productId)));
     return (allStock && inventoryAccountId) || purchaseMainAccountId || purchaseAccounts[0]?.id || '';
   }, [items, products, inventoryAccountId, purchaseMainAccountId, purchaseAccounts]);
+  const effectivePaymentAccountId =
+    paymentAccountId || findSystemAccount(accounts, 'CASH_MAIN')?.id || cashBankAccounts[0]?.id || '';
   const defaultPrimaryAccountId = isSalesSide
     ? findSystemAccount(accounts, 'SALES_MAIN')?.id || salesAccounts[0]?.id || ''
     : isPurchaseSide
       ? autoPurchaseAccountId
       : type === 'contra'
-        ? cashBankAccounts[1]?.id || cashBankAccounts[0]?.id || ''
+        ? // Money moves between two different accounts.
+          cashBankAccounts.find((a) => a.id !== effectivePaymentAccountId)?.id || ''
         : '';
   const effectivePrimaryAccountId = primaryAccountId || defaultPrimaryAccountId;
-  const effectivePaymentAccountId =
-    paymentAccountId || findSystemAccount(accounts, 'CASH_MAIN')?.id || cashBankAccounts[0]?.id || '';
 
   // Options for the Sales/Purchase account selector. A saved voucher's account is always shown
   // (even if since deactivated) so editing restores the exact mapping.
@@ -525,7 +525,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     setQuickPartyOpen(false);
   };
 
-  const submitVoucher = async (afterAction: 'close' | 'print' | 'pdf' | 'receipt' | 'draft') => {
+  const submitVoucher = async (afterAction: 'close' | 'print' | 'pdf' | 'draft') => {
     if (!uid || !business) return;
     setError(null);
 
@@ -657,7 +657,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
 
-      if (!saveAsDraft && afterAction !== 'receipt') offerMessage({ voucher: saved });
+      if (!saveAsDraft) offerMessage({ voucher: saved });
 
       if (afterAction === 'pdf') {
         exportInvoicePDF(saved, business);
@@ -666,8 +666,6 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         exportInvoicePDF(saved, business);
         window.print();
         onClose();
-      } else if (afterAction === 'receipt') {
-        onOpenReceipt(saved);
       } else {
         onClose();
       }
@@ -678,632 +676,505 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     }
   };
 
+  const title = isExpenseMode
+    ? 'Create Expense'
+    : isSupplierPaymentMode
+      ? 'Payment to Supplier'
+      : isCustomerReceiptMode
+        ? 'Receipt from Customer'
+        : t.vouchers[type];
+  const isMoneyForm = type === 'receipt' || type === 'payment' || type === 'contra';
+  const partyLabel = isExpenseMode
+    ? 'Expense Account'
+    : isSupplierPaymentMode
+      ? 'Paid To (Supplier)'
+      : isCustomerReceiptMode
+        ? 'Received From'
+        : type === 'receipt'
+          ? 'Received From'
+          : 'Paid To';
+  const totalLabel = currency === 'PKR' ? 'Total (Rs=)' : `Total (${currency}=)`;
+  const paidByBank = accounts.find((a) => a.id === effectivePaymentAccountId)?.category === 'Bank Accounts';
+  const accountOption = (a: Account, withCategory = false) => (
+    <option key={a.id} value={a.id}>
+      {a.name}
+      {withCategory ? ` (${a.category})` : ''}
+    </option>
+  );
+  const otherAccounts = (own: Account['category']) =>
+    accounts
+      .filter((a) => a.category !== 'Cash-in-hand' && a.category !== 'Bank Accounts' && a.category !== own)
+      .map((a) => accountOption(a, true));
+
+  const quickAdd = (nameLabel: string, withPhone: boolean) => (
+    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+      <input
+        type="text"
+        value={quickPartyName}
+        onChange={(e) => setQuickPartyName(e.target.value)}
+        placeholder={nameLabel}
+        aria-label={nameLabel}
+        className="flex-1 min-w-[140px] border border-slate-300 rounded px-2 py-1.5 text-sm bg-white"
+      />
+      {withPhone && (
+        <input
+          type="tel"
+          value={quickPartyPhone}
+          onChange={(e) => setQuickPartyPhone(e.target.value)}
+          placeholder="Phone"
+          aria-label="Phone"
+          className="w-32 border border-slate-300 rounded px-2 py-1.5 text-sm bg-white"
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => void handleQuickAddParty()}
+        className="px-3 py-1.5 bg-[#087C46] text-white text-sm font-semibold rounded cursor-pointer"
+      >
+        Add
+      </button>
+    </div>
+  );
+
+  const bottomButton =
+    'px-3 py-2 border border-slate-300 rounded-full text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 flex items-center gap-1.5 disabled:opacity-60 cursor-pointer';
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white border border-slate-200 rounded-md w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden shadow-xl">
-        {/* Green Book Keeper Form Header */}
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
-          <div>
-            <h3 className="text-sm font-bold">
-              {isExpenseMode
-                ? 'Create Expense'
-                : isSupplierPaymentMode
-                  ? 'Payment to Supplier'
-                  : isCustomerReceiptMode
-                    ? 'Receipt from Customer'
-                    : t.vouchers[type]}
-            </h3>
-            <p className="text-[11px] text-emerald-100">
-              {isExpenseMode
-                ? 'Expense Payment · Double-entry automated posting'
-                : 'Double-entry automated posting'}
-            </p>
-          </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/10 rounded cursor-pointer">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-4 overflow-y-auto space-y-4 text-sm flex-1">
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-2.5 rounded">
-              {error}
-            </div>
-          )}
-
-          {/* Top Voucher Meta Fields */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isSalesSide ? 'Invoice Number' : 'Voucher #'}
-              </label>
+    <EntryScreen
+      title={title}
+      onClose={onClose}
+      onSave={() => submitVoucher('close')}
+      onDraft={isInvoiceForm ? () => submitVoucher('draft') : undefined}
+      saving={saving}
+      error={error}
+      bottomBar={
+        isInvoiceForm && (
+          <>
+            <button type="button" disabled={saving} onClick={() => submitVoucher('pdf')} className={bottomButton}>
+              <FileDown className="w-3.5 h-3.5" /> {t.common.sharePdf}
+            </button>
+            <button type="button" disabled={saving} onClick={() => submitVoucher('print')} className={bottomButton}>
+              <Printer className="w-3.5 h-3.5" /> {t.common.saveAndPrint}
+            </button>
+          </>
+        )
+      }
+    >
+      {/* Number, dates and warehouse */}
+      <EntrySection first>
+        <EntryRow label={isSalesSide ? 'Invoice No.' : 'Voucher No.'}>
+          <input
+            type="text"
+            value={voucherNumber}
+            onChange={(e) => setVoucherNumber(e.target.value)}
+            aria-label="Voucher number"
+            className={ENTRY_INPUT}
+          />
+        </EntryRow>
+        <EntryRow label="Voucher Date">
+          <EntryDate label="Voucher Date" value={date} onChange={setDate} />
+        </EntryRow>
+        {isInvoiceForm && (
+          <EntryRow label="Due Date">
+            <EntryDate
+              label="Due Date"
+              value={dueDate}
+              onChange={(value) => {
+                dueDateTouchedRef.current = true;
+                setDueDate(value);
+              }}
+            />
+          </EntryRow>
+        )}
+        {isSalesSide && (
+          <EntryRow label="Purchase Order No.">
+            <input
+              type="text"
+              value={poNumber}
+              onChange={(e) => setPoNumber(e.target.value)}
+              aria-label="Purchase Order No."
+              className={ENTRY_INPUT}
+            />
+          </EntryRow>
+        )}
+        {isInvoiceForm && warehouses.length > 1 && (
+          <EntryRow label="Warehouse">
+            <select
+              value={warehouseName || defaultWarehouseName(warehouses)}
+              onChange={(e) => setWarehouseName(e.target.value)}
+              aria-label="Warehouse"
+              className={ENTRY_INPUT}
+            >
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.name}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </EntryRow>
+        )}
+        {isReturnOrNote && (
+          <>
+            <EntryRow label={`Original ${isSalesSide ? 'Invoice' : 'Bill'}`}>
+              <select
+                value={linkedVoucherId}
+                onChange={(e) => handleSelectLinkedNoteInvoice(e.target.value)}
+                aria-label="Original document"
+                className={ENTRY_INPUT}
+              >
+                <option value="">-- Standalone {t.vouchers[type]} --</option>
+                {eligibleInvoicesForNote.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    #{inv.voucherNumber} · {inv.partyName} ({formatCurrency(inv.grandTotal, currency)})
+                  </option>
+                ))}
+              </select>
+            </EntryRow>
+            <label className="flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input
-                type="text"
-                value={voucherNumber}
-                onChange={(e) => setVoucherNumber(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
+                type="checkbox"
+                checked={returnStock}
+                onChange={(e) => setReturnStock(e.target.checked)}
+                className="accent-[#087C46] w-4 h-4"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isSalesSide ? 'Voucher Date' : 'Date'}
-              </label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-              />
-            </div>
-            {isInvoiceForm && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Due Date</label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => {
-                    dueDateTouchedRef.current = true;
-                    setDueDate(e.target.value);
-                  }}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-            )}
-            {isSalesSide && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  PO Number
-                </label>
-                <input
-                  type="text"
-                  value={poNumber}
-                  onChange={(e) => setPoNumber(e.target.value)}
-                  placeholder="Optional"
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-            )}
-          </div>
+              {isSalesSide ? 'Return goods to stock (+Stock)' : 'Deduct returned goods from stock (-Stock)'}
+            </label>
+          </>
+        )}
+      </EntrySection>
 
-          {/* SALES / PURCHASE / RETURNS FORM */}
-          {isInvoiceForm && (
-            <>
-              {isReturnOrNote && (
-                <div className="bg-emerald-50/60 border border-emerald-200 rounded p-3 space-y-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#087C46] mb-1">
-                        Link Original {isSalesSide ? 'Sales Invoice' : 'Purchase Bill'} (Optional)
-                      </label>
-                      <select
-                        value={linkedVoucherId}
-                        onChange={(e) => handleSelectLinkedNoteInvoice(e.target.value)}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                      >
-                        <option value="">-- Standalone {t.vouchers[type]} --</option>
-                        {eligibleInvoicesForNote.map((inv) => (
-                          <option key={inv.id} value={inv.id}>
-                            #{inv.voucherNumber} · {inv.partyName} ({formatCurrency(inv.grandTotal, currency)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pb-1.5">
-                      <input
-                        type="checkbox"
-                        checked={returnStock}
-                        onChange={(e) => setReturnStock(e.target.checked)}
-                        className="accent-[#087C46] w-4 h-4"
-                      />
-                      {isSalesSide
-                        ? 'Return Goods to Inventory Stock (+Stock)'
-                        : 'Deduct Returned Goods from Inventory (-Stock)'}
-                    </label>
-                  </div>
-                </div>
+      {/* PURCHASE / RETURNS / NOTES */}
+      {isInvoiceForm && (
+        <>
+          <EntrySection>
+            <EntryRow label={isSalesSide ? 'Customer or Cash' : 'Supplier or Cash'}>
+              <div className="flex flex-col items-start gap-1.5">
+                <select
+                  value={partyAccountId}
+                  onChange={(e) => setPartyAccountId(e.target.value)}
+                  aria-label={isSalesSide ? 'Customer or Cash' : 'Supplier or Cash'}
+                  className={ENTRY_INPUT}
+                >
+                  <option value="">{isSalesSide ? 'Cash Sale (Walk-in)' : 'Cash Purchase'}</option>
+                  {(isSalesSide ? customerAccounts : supplierAccounts).map((a) => accountOption(a))}
+                </select>
+                <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
+                  + {isSalesSide ? 'Add Customer' : 'Add Supplier'}
+                </button>
+              </div>
+            </EntryRow>
+            {quickPartyOpen && quickAdd(isSalesSide ? 'Customer Name' : 'Supplier Name', true)}
+            <EntryRow label={isSalesSide ? 'Sales Account' : 'Purchase Account'}>
+              <select
+                value={effectivePrimaryAccountId}
+                onChange={(e) => setPrimaryAccountId(e.target.value)}
+                aria-label={isSalesSide ? 'Sales Account' : 'Purchase Account'}
+                className={ENTRY_INPUT}
+              >
+                {primaryOptions.length === 0 && (
+                  <option value="">{chartRepairing ? 'Setting up accounts…' : 'No eligible account found'}</option>
+                )}
+                {primaryOptions.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.accountCode ? `${a.accountCode} · ` : ''}
+                    {a.name}
+                    {a.isActive === false ? ' (inactive)' : ''}
+                  </option>
+                ))}
+              </select>
+              {isPurchaseSide && effectivePrimaryAccountId && effectivePrimaryAccountId === inventoryAccountId && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Stock items: Dr Inventory now, Cost of Goods Sold is posted when sold.
+                </p>
               )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-slate-600">
-                      {isSalesSide ? 'Customer or Cash' : 'Supplier or Cash'}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setQuickPartyOpen((v) => !v)}
-                      className="text-[11px] font-semibold text-[#087C46] hover:underline cursor-pointer"
-                    >
-                      + Quick Add {isSalesSide ? 'Customer' : 'Supplier'}
-                    </button>
-                  </div>
-                  <select
-                    value={partyAccountId}
-                    onChange={(e) => setPartyAccountId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+            </EntryRow>
+            {missingSystemAccounts.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  This business is missing system ledger accounts ({missingSystemAccounts.join(', ')}).
+                  {can('manageAccounts')
+                    ? ' Repair them to post transactions — existing accounts and balances are not changed.'
+                    : ' Ask the business owner or an account manager to open the app so they are created.'}
+                </span>
+                {can('manageAccounts') && (
+                  <button
+                    type="button"
+                    disabled={chartRepairing}
+                    onClick={() => void repairChartOfAccounts()}
+                    className="px-2.5 py-1 bg-amber-600 text-white rounded font-semibold disabled:opacity-60 cursor-pointer"
                   >
-                    <option value="">{isSalesSide ? 'Cash Sale (Walk-in)' : 'Cash Purchase'}</option>
-                    {(isSalesSide ? customerAccounts : supplierAccounts).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
+                    {chartRepairing ? 'Repairing…' : 'Repair Chart of Accounts'}
+                  </button>
+                )}
+              </div>
+            )}
+          </EntrySection>
+
+          {/* Items */}
+          <EntrySection>
+            {items.map((row, idx) => (
+              <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <select
+                    value={row.productId}
+                    onChange={(e) => handleSelectProduct(idx, e.target.value)}
+                    aria-label={`Item ${idx + 1}`}
+                    className={ENTRY_INPUT}
+                  >
+                    <option value="">-- Custom Service / Select Product --</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({isService(p) ? 'Service' : `Stock: ${p.currentStock} ${p.unit}`})
                       </option>
                     ))}
                   </select>
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label={`Remove item ${idx + 1}`}
+                      className="p-2 text-red-500 hover:text-red-700 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {isSalesSide ? 'Sales Account' : 'Purchase / Inventory Account'}
+                {!row.productId && (
+                  <input
+                    type="text"
+                    value={row.name}
+                    onChange={(e) => updateItemRow(idx, { name: e.target.value })}
+                    placeholder="Service or Item description"
+                    className={ENTRY_INPUT}
+                  />
+                )}
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="text-[11px] text-slate-500">
+                    Qty
+                    <NumericInput
+                      min={0}
+                      value={row.quantity}
+                      onChangeNumber={(val) => updateItemRow(idx, { quantity: val })}
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
                   </label>
+                  <label className="text-[11px] text-slate-500">
+                    Rate
+                    <NumericInput
+                      min={0}
+                      value={row.rate}
+                      onChangeNumber={(val) => updateItemRow(idx, { rate: val })}
+                      placeholder="0.00"
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
+                  </label>
+                  <label className="text-[11px] text-slate-500">
+                    Disc %
+                    <NumericInput
+                      min={0}
+                      max={100}
+                      value={row.discountPercent}
+                      onChangeNumber={(val) => updateItemRow(idx, { discountPercent: val })}
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
+                  </label>
+                </div>
+                <div className="flex items-end justify-between gap-3">
+                  <label className="text-[11px] text-slate-500 min-w-0 flex-1">
+                    Tax
+                    <select
+                      value={row.taxRateId}
+                      onChange={(e) => handleSelectLineTax(idx, e.target.value)}
+                      className={ENTRY_INPUT}
+                    >
+                      <option value="">No Tax (0%)</option>
+                      {activeTaxes.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.name} ({tr.rate}%)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="text-[15px] font-bold font-mono-num text-slate-900 pb-1">
+                    {formatNumber(row.lineTotal)}
+                  </span>
+                </div>
+              </div>
+            ))}
+            <EntryAddCard label="Add Item/Service" onClick={() => setItems((prev) => [...prev, makeEmptyItem()])} />
+          </EntrySection>
+
+          {/* Totals */}
+          <EntrySection>
+            <EntryRow label={t.common.subtotal}>
+              <span className="text-[15px] font-mono-num">{formatNumber(invoiceTotals.subtotal)}</span>
+            </EntryRow>
+            <EntryRow label="Extra Discount">
+              <NumericInput
+                min={0}
+                value={extraDiscount}
+                onValueChange={(raw) => setExtraDiscount(raw)}
+                placeholder="0.00"
+                aria-label="Extra Discount"
+                className={`${ENTRY_INPUT} font-mono-num`}
+              />
+            </EntryRow>
+            <EntryRow label={t.common.otherCharges}>
+              <NumericInput
+                min={0}
+                value={otherCharges}
+                onValueChange={(raw) => setOtherCharges(raw)}
+                placeholder="0.00"
+                aria-label={t.common.otherCharges}
+                className={`${ENTRY_INPUT} font-mono-num`}
+              />
+            </EntryRow>
+            {Number(otherCharges) > 0 && (
+              <EntryRow label="Charge Name">
+                <input
+                  type="text"
+                  value={otherChargeLabel}
+                  onChange={(e) => setOtherChargeLabel(e.target.value)}
+                  placeholder="e.g. Freight"
+                  aria-label="Other charge label"
+                  className={ENTRY_INPUT}
+                />
+              </EntryRow>
+            )}
+            {invoiceTotals.discountAmount > 0 && (
+              <EntryRow label={`Total ${t.common.discount}`}>
+                <span className="text-[15px] font-mono-num text-red-600">
+                  - {formatNumber(invoiceTotals.discountAmount)}
+                </span>
+              </EntryRow>
+            )}
+            {invoiceTotals.taxAmount > 0 && (
+              <EntryRow label={t.common.tax}>
+                <span className="text-[15px] font-mono-num">{formatNumber(invoiceTotals.taxAmount)}</span>
+              </EntryRow>
+            )}
+            <EntryTotal label={totalLabel}>{formatNumber(invoiceTotals.grandTotal)}</EntryTotal>
+          </EntrySection>
+
+          <EntrySection>
+            {type === 'purchase' && (
+              <>
+                <EntryRow label={t.common.paidAmount}>
+                  {partyAccountId ? (
+                    <NumericInput
+                      min={0}
+                      value={paidAmountInput}
+                      onValueChange={(raw) => setPaidAmountInput(raw)}
+                      placeholder="0.00"
+                      aria-label={t.common.paidAmount}
+                      className={`${ENTRY_INPUT} font-mono-num ${invoiceTotals.overpaidBy > 0 ? '!border-red-400' : ''}`}
+                    />
+                  ) : (
+                    <span className="text-[15px] font-mono-num">
+                      {formatNumber(invoiceTotals.grandTotal)} <span className="text-xs text-slate-500">(paid in full)</span>
+                    </span>
+                  )}
+                </EntryRow>
+                <EntryRow label="Payment Method">
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => handlePaymentMethodChange(e.target.value as PaymentMethod)}
+                    aria-label="Payment Method"
+                    className={ENTRY_INPUT}
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </EntryRow>
+                <EntryRow label="Paid From">
+                  <select
+                    value={effectivePaymentAccountId}
+                    onChange={(e) => handlePaymentAccountChange(e.target.value)}
+                    aria-label="Paid From"
+                    className={ENTRY_INPUT}
+                  >
+                    {cashBankAccounts.length === 0 && <option value="">No cash/bank account</option>}
+                    {cashBankAccounts.map((a) => accountOption(a))}
+                  </select>
+                </EntryRow>
+                {paymentMethod === 'Cheque' && (
+                  <EntryRow label="Cheque No.">
+                    <input
+                      value={chequeNumber}
+                      maxLength={60}
+                      onChange={(e) => setChequeNumber(e.target.value)}
+                      aria-label="Cheque No."
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
+                  </EntryRow>
+                )}
+                {invoiceTotals.overpaidBy > 0 && (
+                  <p className="text-xs text-red-600">
+                    Paid amount exceeds the total by {formatCurrency(invoiceTotals.overpaidBy, currency)}. Overpayments are
+                    not trimmed automatically — enter at most {formatCurrency(invoiceTotals.grandTotal, currency)} and record
+                    the excess as an advance payment to the supplier.
+                  </p>
+                )}
+                <EntryRow label={t.common.remainingAmount}>
+                  <span className="text-[15px] font-semibold font-mono-num text-orange-700">
+                    {formatNumber(invoiceTotals.remaining)}
+                  </span>
+                </EntryRow>
+              </>
+            )}
+            <EntryRow label={t.common.narration}>
+              <textarea
+                rows={2}
+                value={narration}
+                onChange={(e) => setNarration(e.target.value)}
+                aria-label={t.common.narration}
+                placeholder="Notes or payment terms..."
+                className={`${ENTRY_INPUT} resize-y`}
+              />
+            </EntryRow>
+          </EntrySection>
+        </>
+      )}
+
+      {/* EXPENSE / RECEIPT / PAYMENT / CONTRA */}
+      {isMoneyForm && (
+        <>
+          <EntrySection>
+            {type === 'contra' ? (
+              <>
+                <EntryRow label="From Account">
+                  <select
+                    value={effectivePaymentAccountId}
+                    onChange={(e) => handlePaymentAccountChange(e.target.value)}
+                    aria-label="From Account"
+                    className={ENTRY_INPUT}
+                  >
+                    {cashBankAccounts.map((a) => accountOption(a))}
+                  </select>
+                </EntryRow>
+                <EntryRow label="To Account">
                   <select
                     value={effectivePrimaryAccountId}
                     onChange={(e) => setPrimaryAccountId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                    aria-label="To Account"
+                    className={ENTRY_INPUT}
                   >
-                    {primaryOptions.length === 0 && (
-                      <option value="">
-                        {chartRepairing ? 'Setting up accounts…' : 'No eligible account found'}
-                      </option>
-                    )}
-                    {primaryOptions.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.accountCode ? `${a.accountCode} · ` : ''}
-                        {a.name}
-                        {a.isActive === false ? ' (inactive)' : ''}
-                      </option>
-                    ))}
+                    {cashBankAccounts.map((a) => accountOption(a))}
                   </select>
-                  {isPurchaseSide && effectivePrimaryAccountId && effectivePrimaryAccountId === inventoryAccountId && (
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      Stock items: Dr Inventory now, Cost of Goods Sold is posted when sold.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {missingSystemAccounts.length > 0 && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded p-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    This business is missing system ledger accounts ({missingSystemAccounts.join(', ')}).
-                    {can('manageAccounts')
-                      ? ' Repair them to post transactions — existing accounts and balances are not changed.'
-                      : ' Ask the business owner or an account manager to open the app so they are created.'}
-                  </span>
-                  {can('manageAccounts') && (
-                    <button
-                      type="button"
-                      disabled={chartRepairing}
-                      onClick={() => void repairChartOfAccounts()}
-                      className="px-2.5 py-1 bg-amber-600 text-white rounded font-semibold disabled:opacity-60 cursor-pointer"
-                    >
-                      {chartRepairing ? 'Repairing…' : 'Repair Chart of Accounts'}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {warehouses.length > 1 && (
-                <div className="sm:w-1/2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Warehouse</label>
-                  <select
-                    value={warehouseName || defaultWarehouseName(warehouses)}
-                    onChange={(e) => setWarehouseName(e.target.value)}
-                    aria-label="Warehouse"
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
-                  >
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.name}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {quickPartyOpen && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded p-3 flex flex-wrap items-end gap-2">
-                  <div className="flex-1 min-w-[150px]">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      {isSalesSide ? 'Customer Name' : 'Supplier Name'}
-                    </label>
-                    <input
-                      type="text"
-                      value={quickPartyName}
-                      onChange={(e) => setQuickPartyName(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                    />
-                  </div>
-                  <div className="w-36">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Phone
-                    </label>
-                    <input
-                      type="text"
-                      value={quickPartyPhone}
-                      onChange={(e) => setQuickPartyPhone(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleQuickAddParty}
-                    className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
-                  >
-                    Save Party
-                  </button>
-                </div>
-              )}
-
-              {/* Add Item / Service Table */}
-              <div className="border border-slate-200 rounded overflow-hidden">
-                <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">Items / Services</span>
-                  <button
-                    type="button"
-                    onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                    className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Item/Service
-                  </button>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {items.map((row, idx) => (
-                    <div key={idx} className="p-2.5 space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                        <div className="sm:col-span-5">
-                          <select
-                            value={row.productId}
-                            onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white mb-1"
-                          >
-                            <option value="">-- Custom Service / Select Product --</option>
-                            {products.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} ({isService(p) ? 'Service' : `Stock: ${p.currentStock} ${p.unit}`})
-                              </option>
-                            ))}
-                          </select>
-                          {!row.productId && (
-                            <input
-                              type="text"
-                              value={row.name}
-                              onChange={(e) => updateItemRow(idx, { name: e.target.value })}
-                              placeholder="Service or Item description"
-                              className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                            />
-                          )}
-                        </div>
-                        <div className="grid grid-cols-3 sm:col-span-4 gap-1.5">
-                          <div>
-                            <label className="block text-[10px] text-slate-500">Qty</label>
-                            <NumericInput
-                              min={0}
-                              value={row.quantity}
-                              onChangeNumber={(val) => updateItemRow(idx, { quantity: val })}
-                              placeholder="0"
-                              className="w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono-num"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-slate-500">Rate</label>
-                            <NumericInput
-                              min={0}
-                              value={row.rate}
-                              onChangeNumber={(val) => updateItemRow(idx, { rate: val })}
-                              placeholder="0.00"
-                              className="w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono-num"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-slate-500">Disc %</label>
-                            <NumericInput
-                              min={0}
-                              max={100}
-                              value={row.discountPercent}
-                              onChangeNumber={(val) =>
-                                updateItemRow(idx, { discountPercent: val })
-                              }
-                              placeholder="0"
-                              className="w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono-num"
-                            />
-                          </div>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-[10px] text-slate-500">Tax (Config)</label>
-                          <select
-                            value={row.taxRateId}
-                            onChange={(e) => handleSelectLineTax(idx, e.target.value)}
-                            className="w-full border border-slate-300 rounded px-1.5 py-1 text-xs bg-white"
-                          >
-                            <option value="">No Tax (0%)</option>
-                            {activeTaxes.map((tr) => (
-                              <option key={tr.id} value={tr.id}>
-                                {tr.name} ({tr.rate}%)
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-2">
-                          <span className="text-xs font-bold font-mono-num text-slate-900">
-                            {formatNumber(row.lineTotal)}
-                          </span>
-                          {items.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                              className="text-red-500 hover:text-red-700 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Totals, Other Charge, Paid & Remaining */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Extra Discount ({currency})
-                      </label>
-                      <NumericInput
-                        min={0}
-                        value={extraDiscount}
-                        onValueChange={(raw) => setExtraDiscount(raw)}
-                        placeholder="0.00"
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        {t.common.otherCharges}
-                      </label>
-                      <NumericInput
-                        min={0}
-                        value={otherCharges}
-                        onValueChange={(raw) => setOtherCharges(raw)}
-                        placeholder="0.00"
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                      />
-                    </div>
-                  </div>
-                  {Number(otherCharges) > 0 && (
-                    <input
-                      type="text"
-                      value={otherChargeLabel}
-                      onChange={(e) => setOtherChargeLabel(e.target.value)}
-                      placeholder="Other charge label (e.g. Freight)"
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs"
-                    />
-                  )}
-                  {(type === 'sales' || type === 'purchase') && (
-                    <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded border border-slate-200">
-                      {partyAccountId ? (
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            {t.common.paidAmount}
-                          </label>
-                          <NumericInput
-                            min={0}
-                            value={paidAmountInput}
-                            onValueChange={(raw) => setPaidAmountInput(raw)}
-                            placeholder="0.00"
-                            className={`w-full border rounded px-2 py-1 text-sm font-mono-num bg-white ${
-                              invoiceTotals.overpaidBy > 0 ? 'border-red-400' : 'border-slate-300'
-                            }`}
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            {type === 'purchase' ? 'Paid in full' : 'Received in full'}
-                          </label>
-                          <div className="px-2 py-1 text-sm font-mono-num text-slate-700">
-                            {formatNumber(invoiceTotals.grandTotal)}
-                          </div>
-                        </div>
-                      )}
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Method
-                        </label>
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => handlePaymentMethodChange(e.target.value as PaymentMethod)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white"
-                        >
-                          {PAYMENT_METHODS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Via Cash/Bank
-                        </label>
-                        <select
-                          value={effectivePaymentAccountId}
-                          onChange={(e) => handlePaymentAccountChange(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white"
-                        >
-                          {cashBankAccounts.length === 0 && <option value="">No cash/bank account</option>}
-                          {cashBankAccounts.map((cb) => (
-                            <option key={cb.id} value={cb.id}>
-                              {cb.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {paymentMethod === 'Cheque' && (
-                        <label className="col-span-3 block text-xs font-semibold text-slate-700">
-                          Cheque No.
-                          <input
-                            value={chequeNumber}
-                            maxLength={60}
-                            onChange={(e) => setChequeNumber(e.target.value)}
-                            className="mt-1 block w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono-num bg-white"
-                          />
-                        </label>
-                      )}
-                      {invoiceTotals.overpaidBy > 0 && (
-                        <p className="col-span-3 text-[11px] text-red-600">
-                          Paid amount exceeds the total by {formatCurrency(invoiceTotals.overpaidBy, currency)}. Overpayments
-                          are not trimmed automatically — enter at most {formatCurrency(invoiceTotals.grandTotal, currency)} and
-                          record the excess as an advance {type === 'purchase' ? 'payment to the supplier' : 'receipt from the customer'}.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t.common.narration}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={narration}
-                      onChange={(e) => setNarration(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs"
-                      placeholder="Notes or payment terms..."
-                    />
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-1.5 text-xs h-fit">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">{t.common.subtotal}</span>
-                    <span className="font-mono-num font-semibold">
-                      {formatCurrency(invoiceTotals.subtotal, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">{t.common.discount}</span>
-                    <span className="font-mono-num text-red-600">
-                      - {formatCurrency(invoiceTotals.discountAmount, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">{t.common.tax}</span>
-                    <span className="font-mono-num">
-                      {formatCurrency(invoiceTotals.taxAmount, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">{t.common.otherCharges}</span>
-                    <span className="font-mono-num">
-                      {formatCurrency(invoiceTotals.other, currency)}
-                    </span>
-                  </div>
-                  <div className="border-t border-slate-300 pt-2 flex justify-between text-sm font-bold text-slate-900">
-                    <span>{t.common.grandTotal}</span>
-                    <span className="font-mono-num text-[#087C46]">
-                      {formatCurrency(invoiceTotals.grandTotal, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-slate-600 pt-1">
-                    <span>{t.common.paidAmount}</span>
-                    <span className="font-mono-num">{formatCurrency(invoiceTotals.paid, currency)}</span>
-                  </div>
-                  <div className="flex justify-between font-semibold text-orange-700">
-                    <span>{t.common.remainingAmount}</span>
-                    <span className="font-mono-num">
-                      {formatCurrency(invoiceTotals.remaining, currency)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* RECEIPT / PAYMENT / CONTRA FORM */}
-          {(type === 'receipt' || type === 'payment' || type === 'contra') && (
-            <div className="space-y-3">
-              {type === 'contra' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      From Account (Credit)
-                    </label>
-                    <select
-                      value={effectivePaymentAccountId}
-                      onChange={(e) => handlePaymentAccountChange(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
-                    >
-                      {cashBankAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      To Account (Debit)
-                    </label>
-                    <select
-                      value={effectivePrimaryAccountId}
-                      onChange={(e) => setPrimaryAccountId(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
-                    >
-                      {cashBankAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {type === 'receipt' ? 'Deposit To (Cash / Bank)' : 'Paid From (Cash / Bank)'}
-                    </label>
-                    <select
-                      value={effectivePaymentAccountId}
-                      onChange={(e) => handlePaymentAccountChange(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
-                    >
-                      {cashBankAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-semibold text-slate-600">
-                        {isExpenseMode
-                          ? 'Expense Account'
-                          : isSupplierPaymentMode
-                            ? 'Paid To (Supplier)'
-                            : isCustomerReceiptMode
-                              ? 'Received From (Customer)'
-                              : type === 'receipt'
-                                ? 'Received From (Customer / Income / Account)'
-                                : 'Paid To (Supplier / Expense / Account)'}
-                      </label>
-                      {(isExpenseMode || isSupplierPaymentMode || isCustomerReceiptMode) && (
-                        <button
-                          type="button"
-                          onClick={() => setQuickPartyOpen((v) => !v)}
-                          className="text-[11px] font-semibold text-[#087C46] hover:underline cursor-pointer"
-                        >
-                          + {isExpenseMode ? 'New Expense' : isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
-                        </button>
-                      )}
-                    </div>
+                </EntryRow>
+              </>
+            ) : (
+              <>
+                <EntryRow label={partyLabel}>
+                  <div className="flex flex-col items-start gap-1.5">
                     <select
                       value={partyAccountId}
                       onChange={(e) => setPartyAccountId(e.target.value)}
-                      className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                      aria-label={partyLabel}
+                      className={ENTRY_INPUT}
                     >
                       <option value="">
                         {isExpenseMode
@@ -1316,379 +1187,226 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       </option>
                       {isExpenseMode ? (
                         <>
-                          <optgroup label="Expense Accounts">
-                            {expenseAccounts.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Other Accounts">
-                            {accounts
-                              .filter(
-                                (a) =>
-                                  a.category !== 'Cash-in-hand' &&
-                                  a.category !== 'Bank Accounts' &&
-                                  a.category !== 'Expense Accounts'
-                              )
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name} ({a.category})
-                                </option>
-                              ))}
-                          </optgroup>
+                          <optgroup label="Expense Accounts">{expenseAccounts.map((a) => accountOption(a))}</optgroup>
+                          <optgroup label="Other Accounts">{otherAccounts('Expense Accounts')}</optgroup>
                         </>
                       ) : isSupplierPaymentMode ? (
                         <>
-                          <optgroup label="Suppliers">
-                            {supplierAccounts.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Other Accounts">
-                            {accounts
-                              .filter(
-                                (a) =>
-                                  a.category !== 'Cash-in-hand' &&
-                                  a.category !== 'Bank Accounts' &&
-                                  a.category !== 'Suppliers'
-                              )
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name} ({a.category})
-                                </option>
-                              ))}
-                          </optgroup>
+                          <optgroup label="Suppliers">{supplierAccounts.map((a) => accountOption(a))}</optgroup>
+                          <optgroup label="Other Accounts">{otherAccounts('Suppliers')}</optgroup>
                         </>
                       ) : isCustomerReceiptMode ? (
                         <>
-                          <optgroup label="Customers">
-                            {customerAccounts.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Other Accounts">
-                            {accounts
-                              .filter(
-                                (a) =>
-                                  a.category !== 'Cash-in-hand' &&
-                                  a.category !== 'Bank Accounts' &&
-                                  a.category !== 'Customers'
-                              )
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name} ({a.category})
-                                </option>
-                              ))}
-                          </optgroup>
+                          <optgroup label="Customers">{customerAccounts.map((a) => accountOption(a))}</optgroup>
+                          <optgroup label="Other Accounts">{otherAccounts('Customers')}</optgroup>
                         </>
                       ) : (
                         accounts
-                          .filter(
-                            (a) => a.category !== 'Cash-in-hand' && a.category !== 'Bank Accounts'
-                          )
-                          .map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name} ({a.category})
-                            </option>
-                          ))
+                          .filter((a) => a.category !== 'Cash-in-hand' && a.category !== 'Bank Accounts')
+                          .map((a) => accountOption(a, true))
                       )}
                     </select>
-                    {quickPartyOpen && (isExpenseMode || isSupplierPaymentMode || isCustomerReceiptMode) && (
-                      <div className="mt-2 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded space-y-2">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={quickPartyName}
-                            onChange={(e) => setQuickPartyName(e.target.value)}
-                            placeholder={
-                              isExpenseMode
-                                ? 'Expense account name (e.g. Office Rent)'
-                                : isSupplierPaymentMode
-                                  ? 'Supplier name'
-                                  : 'Customer name'
-                            }
-                            className="flex-1 border border-slate-300 rounded px-2 py-1 text-xs bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void handleQuickAddParty()}
-                            className="px-2.5 py-1 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap"
-                          >
-                            Add
-                          </button>
-                        </div>
-                      </div>
+                    {(isExpenseMode || isSupplierPaymentMode || isCustomerReceiptMode) && (
+                      <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
+                        + {isExpenseMode ? 'New Expense' : isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
+                      </button>
                     )}
                   </div>
-                </div>
-              )}
-
-              {(type === 'receipt' || type === 'payment') &&
-                accounts.find((a) => a.id === effectivePaymentAccountId)?.category === 'Bank Accounts' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Cheque No. (if by cheque)
-                      <input
-                        value={chequeNumber}
-                        maxLength={60}
-                        onChange={(e) => setChequeNumber(e.target.value)}
-                        className="mt-1 block w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
-                      />
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Cheque Date
-                      <input
-                        type="date"
-                        value={chequeDate || date}
-                        onChange={(e) => setChequeDate(e.target.value)}
-                        className="mt-1 block w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                      />
-                    </label>
-                  </div>
-                )}
-
-              {!isExpenseMode && (type === 'receipt' || type === 'payment') && unpaidLinkedVouchers.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Settle Against Unpaid {type === 'receipt' ? 'Invoice' : 'Bill'} (Optional)
-                  </label>
+                </EntryRow>
+                {quickPartyOpen &&
+                  quickAdd(
+                    isExpenseMode
+                      ? 'Expense account name (e.g. Office Rent)'
+                      : isSupplierPaymentMode
+                        ? 'Supplier name'
+                        : 'Customer name',
+                    !isExpenseMode
+                  )}
+                <EntryRow label={type === 'receipt' ? 'Deposit To' : 'Paid From'}>
                   <select
-                    value={linkedVoucherId}
-                    onChange={(e) => setLinkedVoucherId(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                    value={effectivePaymentAccountId}
+                    onChange={(e) => handlePaymentAccountChange(e.target.value)}
+                    aria-label={type === 'receipt' ? 'Deposit To' : 'Paid From'}
+                    className={ENTRY_INPUT}
                   >
-                    <option value="">-- On Account (No Specific Invoice) --</option>
-                    {unpaidLinkedVouchers.map((uv) => (
-                      <option key={uv.id} value={uv.id}>
-                        #{uv.voucherNumber} ({formatDate(uv.date)}) — Due: {formatCurrency(uv.remainingAmount, currency)}
-                      </option>
-                    ))}
+                    {cashBankAccounts.map((a) => accountOption(a))}
                   </select>
-                </div>
-              )}
+                </EntryRow>
+              </>
+            )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {t.common.amount} ({currency}) *
-                  </label>
-                  <NumericInput
-                    min={0}
-                    value={receiptAmount}
-                    onValueChange={(raw) => setReceiptAmount(raw)}
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {t.common.narration}
-                  </label>
+            {(type === 'receipt' || type === 'payment') && paidByBank && (
+              <>
+                <EntryRow label="Cheque No.">
                   <input
-                    type="text"
-                    value={narration}
-                    onChange={(e) => setNarration(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                    placeholder="Reference / Memo"
+                    value={chequeNumber}
+                    maxLength={60}
+                    onChange={(e) => setChequeNumber(e.target.value)}
+                    placeholder="If paid by cheque"
+                    aria-label="Cheque No."
+                    className={`${ENTRY_INPUT} font-mono-num`}
                   />
-                </div>
-              </div>
-            </div>
-          )}
+                </EntryRow>
+                <EntryRow label="Cheque Date">
+                  <EntryDate label="Cheque Date" value={chequeDate || date} onChange={setChequeDate} />
+                </EntryRow>
+              </>
+            )}
 
-          {/* JOURNAL VOUCHER FORM */}
-          {type === 'journal' && (
-            <div className="space-y-3">
-              <div className="border border-slate-200 rounded overflow-hidden">
-                <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">Double-Entry Journal Lines</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setJournalLines((prev) => [
-                        ...prev,
-                        {
-                          accountId: accounts[0]?.id || '',
-                          accountName: accounts[0]?.name || '',
-                          accountCategory: accounts[0]?.category || 'Cash-in-hand',
-                          debit: 0,
-                          credit: 0,
-                        },
-                      ])
-                    }
-                    className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Line
-                  </button>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {journalLines.map((jl, idx) => (
-                    <div key={idx} className="p-2.5 grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-5">
-                        <select
-                          value={jl.accountId}
-                          onChange={(e) => {
-                            const acc = accounts.find((a) => a.id === e.target.value);
-                            if (!acc) return;
-                            setJournalLines((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? {
-                                      ...row,
-                                      accountId: acc.id,
-                                      accountName: acc.name,
-                                      accountCategory: acc.category,
-                                    }
-                                  : row
-                              )
-                            );
-                          }}
-                          className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white"
-                        >
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name} ({a.category})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <NumericInput
-                          min={0}
-                          value={jl.debit}
-                          onChangeNumber={(val) => {
-                            setJournalLines((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, debit: val, credit: val > 0 ? 0 : row.credit } : row
-                              )
-                            );
-                          }}
-                          placeholder="Debit"
-                          className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num"
-                        />
-                      </div>
-                      <div className="col-span-3">
-                        <NumericInput
-                          min={0}
-                          value={jl.credit}
-                          onChangeNumber={(val) => {
-                            setJournalLines((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, credit: val, debit: val > 0 ? 0 : row.debit } : row
-                              )
-                            );
-                          }}
-                          placeholder="Credit"
-                          className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num"
-                        />
-                      </div>
-                      <div className="col-span-1 text-right">
-                        {journalLines.length > 2 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setJournalLines((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-red-500 hover:text-red-700 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="bg-slate-50 border-t border-slate-200 px-3 py-2 flex items-center justify-between text-xs font-bold">
-                  <span>
-                    Total Dr: <span className="font-mono-num">{formatCurrency(journalTotals.dr, currency)}</span>
-                  </span>
-                  <span>
-                    Total Cr: <span className="font-mono-num">{formatCurrency(journalTotals.cr, currency)}</span>
-                  </span>
-                  <span className={journalTotals.balanced ? 'text-[#087C46]' : 'text-red-600'}>
-                    {journalTotals.balanced ? 'Balanced' : 'Unbalanced'}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {t.common.narration}
-                </label>
-                <input
-                  type="text"
-                  value={narration}
-                  onChange={(e) => setNarration(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Footer Action Buttons */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 border border-slate-300 rounded text-xs font-semibold text-slate-700 bg-white cursor-pointer"
-          >
-            {t.common.cancel}
-          </button>
-
-          {isInvoiceForm && (
-            <>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => submitVoucher('draft')}
-                className="px-3 py-2 border border-amber-300 rounded text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 cursor-pointer"
-              >
-                Save Draft
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => submitVoucher('pdf')}
-                className="px-3 py-2 border border-slate-300 rounded text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
-              >
-                <FileDown className="w-3.5 h-3.5" /> {t.common.sharePdf}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => submitVoucher('print')}
-                className="px-3 py-2 border border-slate-300 rounded text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" /> {t.common.saveAndPrint}
-              </button>
-              {type === 'sales' && partyAccountId && invoiceTotals.remaining > 0 && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => submitVoucher('receipt')}
-                  className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            {!isExpenseMode && (type === 'receipt' || type === 'payment') && unpaidLinkedVouchers.length > 0 && (
+              <EntryRow label={`Against ${type === 'receipt' ? 'Invoice' : 'Bill'}`}>
+                <select
+                  value={linkedVoucherId}
+                  onChange={(e) => setLinkedVoucherId(e.target.value)}
+                  aria-label={`Settle against unpaid ${type === 'receipt' ? 'invoice' : 'bill'}`}
+                  className={ENTRY_INPUT}
                 >
-                  <Wallet className="w-3.5 h-3.5" /> {t.common.receivePayment}
-                </button>
-              )}
-            </>
-          )}
+                  <option value="">-- On Account (No Specific Invoice) --</option>
+                  {unpaidLinkedVouchers.map((uv) => (
+                    <option key={uv.id} value={uv.id}>
+                      #{uv.voucherNumber} ({formatDate(uv.date)}) — Due: {formatCurrency(uv.remainingAmount, currency)}
+                    </option>
+                  ))}
+                </select>
+              </EntryRow>
+            )}
+          </EntrySection>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => submitVoucher('close')}
-            className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-semibold disabled:opacity-60 cursor-pointer"
-          >
-            {saving ? 'Saving...' : t.common.save}
-          </button>
-        </div>
-      </div>
-    </div>
+          <EntrySection>
+            <EntryTotal label={totalLabel}>
+              <NumericInput
+                min={0}
+                value={receiptAmount}
+                onValueChange={(raw) => setReceiptAmount(raw)}
+                placeholder="0.00"
+                aria-label={t.common.amount}
+                className={`${ENTRY_INPUT} !text-[19px] font-bold font-mono-num`}
+              />
+            </EntryTotal>
+            <EntryRow label={t.common.narration}>
+              <textarea
+                rows={2}
+                value={narration}
+                onChange={(e) => setNarration(e.target.value)}
+                aria-label={t.common.narration}
+                placeholder="Reference / Memo"
+                className={`${ENTRY_INPUT} resize-y`}
+              />
+            </EntryRow>
+          </EntrySection>
+        </>
+      )}
+
+      {/* JOURNAL VOUCHER */}
+      {type === 'journal' && (
+        <>
+          <EntrySection>
+            {journalLines.map((jl, idx) => (
+              <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <select
+                    value={jl.accountId}
+                    onChange={(e) => {
+                      const acc = accounts.find((a) => a.id === e.target.value);
+                      if (!acc) return;
+                      setJournalLines((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? { ...row, accountId: acc.id, accountName: acc.name, accountCategory: acc.category }
+                            : row
+                        )
+                      );
+                    }}
+                    aria-label={`Account of line ${idx + 1}`}
+                    className={ENTRY_INPUT}
+                  >
+                    {accounts.map((a) => accountOption(a, true))}
+                  </select>
+                  {journalLines.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setJournalLines((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label={`Remove line ${idx + 1}`}
+                      className="p-2 text-red-500 hover:text-red-700 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-[11px] text-slate-500">
+                    Debit
+                    <NumericInput
+                      min={0}
+                      value={jl.debit}
+                      onChangeNumber={(val) => {
+                        setJournalLines((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, debit: val, credit: val > 0 ? 0 : row.credit } : row
+                          )
+                        );
+                      }}
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
+                  </label>
+                  <label className="text-[11px] text-slate-500">
+                    Credit
+                    <NumericInput
+                      min={0}
+                      value={jl.credit}
+                      onChangeNumber={(val) => {
+                        setJournalLines((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, credit: val, debit: val > 0 ? 0 : row.debit } : row
+                          )
+                        );
+                      }}
+                      className={`${ENTRY_INPUT} font-mono-num`}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+            <EntryAddCard
+              label="Add Line"
+              onClick={() =>
+                setJournalLines((prev) => [
+                  ...prev,
+                  {
+                    accountId: accounts[0]?.id || '',
+                    accountName: accounts[0]?.name || '',
+                    accountCategory: accounts[0]?.category || 'Cash-in-hand',
+                    debit: 0,
+                    credit: 0,
+                  },
+                ])
+              }
+            />
+          </EntrySection>
+          <EntrySection>
+            <EntryRow label="Total Debit">
+              <span className="text-[15px] font-mono-num">{formatCurrency(journalTotals.dr, currency)}</span>
+            </EntryRow>
+            <EntryRow label="Total Credit">
+              <span className="text-[15px] font-mono-num">{formatCurrency(journalTotals.cr, currency)}</span>
+            </EntryRow>
+            <EntryTotal label="Status">
+              <span className={journalTotals.balanced ? 'text-[#087C46]' : 'text-red-600'}>
+                {journalTotals.balanced ? 'Balanced' : 'Unbalanced'}
+              </span>
+            </EntryTotal>
+            <EntryRow label={t.common.narration}>
+              <input
+                type="text"
+                value={narration}
+                onChange={(e) => setNarration(e.target.value)}
+                aria-label={t.common.narration}
+                className={ENTRY_INPUT}
+              />
+            </EntryRow>
+          </EntrySection>
+        </>
+      )}
+    </EntryScreen>
   );
 };

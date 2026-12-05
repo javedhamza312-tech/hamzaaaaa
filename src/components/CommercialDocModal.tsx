@@ -3,15 +3,11 @@ import { isActiveAccount } from '../lib/chartOfAccounts';
 import {
   ArrowRightCircle,
   FileDown,
-  Plus,
   Search,
   Trash2,
-  Truck,
-  UserPlus,
-  X,
 } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { formatNumber } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportCommercialDocPDF } from '../lib/exportUtils';
 import {
@@ -31,6 +27,16 @@ import {
   todayISO,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import {
+  ENTRY_CHIP,
+  ENTRY_INPUT,
+  EntryAddCard,
+  EntryDate,
+  EntryRow,
+  EntryScreen,
+  EntrySection,
+  EntryTotal,
+} from './EntryScreen';
 
 const DOC_LABELS: Record<CommercialDocType, string> = {
   proforma: 'Proforma Invoice',
@@ -463,517 +469,350 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
     }
   };
 
+  const partyLabel = isPurchaseOrder ? 'Supplier' : 'Customer';
+  const totalLabel = currency === 'PKR' ? 'Total (Rs=)' : `Total (${currency}=)`;
+  const convertButton =
+    'px-3 py-2 border rounded-full text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer';
+  const money = (label: string, amount: number, className = '') => (
+    <EntryRow label={label}>
+      <span className={`text-[15px] font-mono-num ${className}`}>{formatNumber(amount)}</span>
+    </EntryRow>
+  );
+  const textRow = (label: string, value: string, onChange: (v: string) => void) => (
+    <EntryRow label={label}>
+      <input value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className={ENTRY_INPUT} />
+    </EntryRow>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white border border-slate-200 rounded-md w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Green Book Keeper Header */}
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
-          <div>
-            <h3 className="text-sm font-bold">
-              {editDoc ? `Edit ${DOC_LABELS[docType]}` : `New ${DOC_LABELS[docType]}`}
-            </h3>
-            <p className="text-[11px] text-emerald-100">
-              {isPurchaseOrder
-                ? 'Non-posting Purchase Order — convert to Purchase Bill in 1 click'
-                : 'Non-posting commercial document — convert to Sales Invoice in 1 click'}
-            </p>
-          </div>
+    <EntryScreen
+      title={editDoc ? `Edit ${DOC_LABELS[docType]}` : `New ${DOC_LABELS[docType]}`}
+      onClose={onClose}
+      onSave={() => handleSave(false)}
+      saving={saving}
+      error={error}
+      bottomBar={
+        <>
+          {docType === 'estimate' && editDoc?.status !== 'converted' && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleConvertEstimateToQuote}
+              className={`${convertButton} border-blue-300 bg-blue-50 text-blue-700`}
+            >
+              <ArrowRightCircle className="w-3.5 h-3.5" /> Convert → Quotation
+            </button>
+          )}
+          {editDoc?.status !== 'converted' && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={isPurchaseOrder ? handleConvertToPurchase : handleConvertToSales}
+              className={`${convertButton} border-[#087C46] bg-emerald-50 text-[#087C46]`}
+            >
+              <ArrowRightCircle className="w-3.5 h-3.5" />
+              {isPurchaseOrder ? 'Convert → Purchase Bill' : 'Convert → Sales Invoice'}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onClose}
-            className="p-1 hover:bg-white/15 rounded cursor-pointer"
+            disabled={saving}
+            onClick={() => handleSave(true)}
+            className={`${convertButton} border-slate-300 bg-white text-slate-700`}
           >
-            <X className="w-4 h-4" />
+            <FileDown className="w-3.5 h-3.5" /> Save &amp; PDF
           </button>
+        </>
+      }
+    >
+      {infoMsg && (
+        <div className="mx-3 sm:mx-4 mt-3 bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded-lg p-2.5 font-semibold">
+          {infoMsg}
         </div>
+      )}
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2.5">
-              {error}
-            </div>
-          )}
-          {infoMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded p-2.5 font-semibold">
-              {infoMsg}
-            </div>
-          )}
+      <EntrySection first>
+        {textRow(`${DOC_LABELS[docType]} No.`, docNumber, setDocNumber)}
+        <EntryRow label="Date">
+          <EntryDate label="Date" value={date} onChange={setDate} />
+        </EntryRow>
+        <EntryRow label={docType === 'delivery_challan' ? 'Delivery Date' : 'Valid Until'}>
+          <EntryDate
+            label={docType === 'delivery_challan' ? 'Delivery Date' : 'Valid Until'}
+            value={validUntil}
+            onChange={setValidUntil}
+          />
+        </EntryRow>
+        <EntryRow label="Status">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as CommercialDocStatus)}
+            aria-label="Status"
+            className={`${ENTRY_INPUT} capitalize`}
+          >
+            {STATUS_OPTIONS[docType].map((st) => (
+              <option key={st} value={st}>
+                {st.replace('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </EntryRow>
+        {textRow('PO / Ref No.', poNumber, setPoNumber)}
+      </EntrySection>
 
-          {/* Header Metadata */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Doc #</label>
-              <input
-                type="text"
-                value={docNumber}
-                onChange={(e) => setDocNumber(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Date</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {docType === 'delivery_challan' ? 'Delivery Date' : 'Valid Until'}
-              </label>
-              <input
-                type="date"
-                value={validUntil}
-                onChange={(e) => setValidUntil(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as CommercialDocStatus)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white capitalize"
-              >
-                {STATUS_OPTIONS[docType].map((st) => (
-                  <option key={st} value={st}>
-                    {st.replace('_', ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">PO / Ref #</label>
-              <input
-                type="text"
-                value={poNumber}
-                onChange={(e) => setPoNumber(e.target.value)}
-                placeholder="Optional"
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-              />
-            </div>
-          </div>
-
-          {/* Party Selector */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-600">
-                  {isPurchaseOrder ? 'Supplier / Vendor' : 'Customer'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setQuickCustOpen((v) => !v)}
-                  className="text-[11px] font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
-                >
-                  <UserPlus className="w-3 h-3" />{' '}
-                  {isPurchaseOrder ? 'Quick Add Supplier' : 'Quick Add Customer'}
-                </button>
-              </div>
-              <select
-                value={partyAccountId}
-                onChange={(e) => setPartyAccountId(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
-              >
-                <option value="">
-                  {isPurchaseOrder ? '-- Select Supplier --' : '-- Walk-in / General Customer --'}
+      <EntrySection>
+        <EntryRow label={partyLabel}>
+          <div className="flex flex-col items-start gap-1.5">
+            <select
+              value={partyAccountId}
+              onChange={(e) => setPartyAccountId(e.target.value)}
+              aria-label={partyLabel}
+              className={ENTRY_INPUT}
+            >
+              <option value="">{isPurchaseOrder ? '-- Select Supplier --' : '-- Walk-in / General Customer --'}</option>
+              {partyOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.phone ? `(${c.phone})` : ''}
                 </option>
-                {partyOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.phone ? `(${c.phone})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                PDF Template
-              </label>
-              <select
-                value={templateId}
-                onChange={(e) => setTemplateId(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white"
-              >
-                <option value="">Classic Green (Default)</option>
-                {invoiceTemplates.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.name} ({tpl.paperSize === 'receipt_80mm' ? '80mm' : 'A4'})
-                  </option>
-                ))}
-              </select>
-            </div>
+              ))}
+            </select>
+            <button type="button" onClick={() => setQuickCustOpen((v) => !v)} className={ENTRY_CHIP}>
+              + Add {partyLabel}
+            </button>
           </div>
+        </EntryRow>
+        {quickCustOpen && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={quickCustName}
+              onChange={(e) => setQuickCustName(e.target.value)}
+              placeholder={`${partyLabel} Name *`}
+              aria-label={`${partyLabel} Name`}
+              className="flex-1 min-w-[140px] border border-slate-300 rounded px-2 py-1.5 text-sm bg-white"
+            />
+            <input
+              type="tel"
+              value={quickCustPhone}
+              onChange={(e) => setQuickCustPhone(e.target.value)}
+              placeholder="Phone"
+              aria-label="Phone"
+              className="w-32 border border-slate-300 rounded px-2 py-1.5 text-sm bg-white"
+            />
+            <button
+              type="button"
+              onClick={handleQuickAddParty}
+              className="px-3 py-1.5 bg-[#087C46] text-white rounded text-sm font-semibold cursor-pointer"
+            >
+              Save {partyLabel}
+            </button>
+          </div>
+        )}
+        <EntryRow label="PDF Template">
+          <select
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+            aria-label="PDF Template"
+            className={ENTRY_INPUT}
+          >
+            <option value="">Classic Green (Default)</option>
+            {invoiceTemplates.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.name} ({tpl.paperSize === 'receipt_80mm' ? '80mm' : 'A4'})
+              </option>
+            ))}
+          </select>
+        </EntryRow>
+        {docType === 'delivery_challan' && (
+          <>
+            {textRow('Vehicle No.', vehicleNumber, setVehicleNumber)}
+            {textRow('Driver Name', driverName, setDriverName)}
+            {textRow('Warehouse', warehouseName, setWarehouseName)}
+            {textRow('Receiver Name', receiverName, setReceiverName)}
+          </>
+        )}
+      </EntrySection>
 
-          {quickCustOpen && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded p-2.5 flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={quickCustName}
-                onChange={(e) => setQuickCustName(e.target.value)}
-                placeholder={isPurchaseOrder ? 'Supplier Name *' : 'Customer Name *'}
-                className="flex-1 min-w-[140px] border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-              />
-              <input
-                type="text"
-                value={quickCustPhone}
-                onChange={(e) => setQuickCustPhone(e.target.value)}
-                placeholder="Phone"
-                className="w-36 border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-              />
-              <button
-                type="button"
-                onClick={handleQuickAddParty}
-                className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold cursor-pointer"
+      <EntrySection>
+        {products.length > 8 && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute start-2 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              placeholder="Filter catalog..."
+              aria-label="Filter catalog"
+              className="w-full ps-8 pe-2 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            />
+          </div>
+        )}
+        {items.map((row, idx) => (
+          <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
+            <div className="flex items-center gap-2">
+              <select
+                value={row.productId}
+                onChange={(e) => handleSelectProduct(idx, e.target.value)}
+                aria-label={`Item ${idx + 1}`}
+                className={ENTRY_INPUT}
               >
-                {isPurchaseOrder ? 'Save Supplier' : 'Save Customer'}
-              </button>
-            </div>
-          )}
-
-          {/* Delivery Challan Dispatch Details */}
-          {docType === 'delivery_challan' && (
-            <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-2">
-              <div className="text-xs font-bold text-[#087C46] flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5" /> Dispatch &amp; Logistics Details
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <input
-                  type="text"
-                  value={vehicleNumber}
-                  onChange={(e) => setVehicleNumber(e.target.value)}
-                  placeholder="Vehicle / Plate #"
-                  className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                />
-                <input
-                  type="text"
-                  value={driverName}
-                  onChange={(e) => setDriverName(e.target.value)}
-                  placeholder="Driver Name"
-                  className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                />
-                <input
-                  type="text"
-                  value={warehouseName}
-                  onChange={(e) => setWarehouseName(e.target.value)}
-                  placeholder="Warehouse"
-                  className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                />
-                <input
-                  type="text"
-                  value={receiverName}
-                  onChange={(e) => setReceiverName(e.target.value)}
-                  placeholder="Receiver Name"
-                  className="border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Line Items Table */}
-          <div className="border border-slate-200 rounded overflow-hidden">
-            <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">Line Items &amp; Services</span>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={productSearch}
-                    onChange={(e) => setProductSearch(e.target.value)}
-                    placeholder="Filter catalog..."
-                    className="pl-7 pr-2 py-1 text-xs border border-slate-300 rounded bg-white w-36"
-                  />
-                </div>
+                <option value="">-- Custom Item / Service --</option>
+                {/* The picked product stays listed even when the filter excludes it. */}
+                {products
+                  .filter((p) => p.id === row.productId || filteredProducts.includes(p))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({formatNumber(isPurchaseOrder ? p.purchaseRate : p.saleRate)})
+                    </option>
+                  ))}
+              </select>
+              {items.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setItems((prev) => [...prev, makeEmptyItem()])}
-                  className="text-xs font-semibold text-[#087C46] flex items-center gap-1 cursor-pointer"
+                  onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={`Remove item ${idx + 1}`}
+                  className="p-2 text-red-500 hover:text-red-700 shrink-0 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add Row
+                  <Trash2 className="w-4 h-4" />
                 </button>
-              </div>
+              )}
             </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr>
-                    <th className="px-2 py-1.5 text-left">Product / Service</th>
-                    <th className="px-2 py-1.5 text-right w-20">Qty</th>
-                    {docType === 'delivery_challan' && (
-                      <th className="px-2 py-1.5 text-right w-20">Delivered</th>
-                    )}
-                    <th className="px-2 py-1.5 text-left w-16">Unit</th>
-                    <th className="px-2 py-1.5 text-right w-24">Rate</th>
-                    <th className="px-2 py-1.5 text-right w-16">Disc %</th>
-                    <th className="px-2 py-1.5 text-left w-28">Tax</th>
-                    <th className="px-2 py-1.5 text-right w-24">Total</th>
-                    <th className="px-2 py-1.5 w-8"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((row, idx) => (
-                    <tr key={idx}>
-                      <td className="p-1.5 space-y-1">
-                        <select
-                          value={row.productId}
-                          onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                          className="w-full border border-slate-300 rounded px-1.5 py-1 text-xs bg-white"
-                        >
-                          <option value="">-- Custom Item / Service --</option>
-                          {filteredProducts.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} ({formatNumber(isPurchaseOrder ? p.purchaseRate : p.saleRate)})
-                            </option>
-                          ))}
-                        </select>
-                        {!row.productId && (
-                          <input
-                            type="text"
-                            value={row.name}
-                            onChange={(e) => updateRow(idx, { name: e.target.value })}
-                            placeholder="Enter item or service name *"
-                            className="w-full border border-slate-300 rounded px-2 py-1 text-xs"
-                          />
-                        )}
-                      </td>
-                      <td className="p-1.5">
-                        <NumericInput
-                          min={0}
-                          value={row.quantity}
-                          onChangeNumber={(val) => updateRow(idx, { quantity: val })}
-                          placeholder="0"
-                          className="w-full border border-slate-300 rounded px-1.5 py-1 text-right font-mono-num"
-                        />
-                      </td>
-                      {docType === 'delivery_challan' && (
-                        <td className="p-1.5">
-                          <NumericInput
-                            min={0}
-                            value={row.deliveredQty ?? row.quantity}
-                            onChangeNumber={(val) => updateRow(idx, { deliveredQty: val })}
-                            placeholder="0"
-                            className="w-full border border-emerald-300 rounded px-1.5 py-1 text-right font-mono-num bg-emerald-50/40"
-                          />
-                        </td>
-                      )}
-                      <td className="p-1.5">
-                        <input
-                          type="text"
-                          value={row.unit}
-                          onChange={(e) => updateRow(idx, { unit: e.target.value })}
-                          className="w-full border border-slate-300 rounded px-1.5 py-1"
-                        />
-                      </td>
-                      <td className="p-1.5">
-                        <NumericInput
-                          min={0}
-                          value={row.rate}
-                          onChangeNumber={(val) => updateRow(idx, { rate: val })}
-                          placeholder="0.00"
-                          className="w-full border border-slate-300 rounded px-1.5 py-1 text-right font-mono-num"
-                        />
-                      </td>
-                      <td className="p-1.5">
-                        <NumericInput
-                          min={0}
-                          max={100}
-                          value={row.discountPercent}
-                          onChangeNumber={(val) => updateRow(idx, { discountPercent: val })}
-                          placeholder="0"
-                          className="w-full border border-slate-300 rounded px-1.5 py-1 text-right font-mono-num"
-                        />
-                      </td>
-                      <td className="p-1.5">
-                        <select
-                          value={row.taxRateId}
-                          onChange={(e) => handleSelectTax(idx, e.target.value)}
-                          className="w-full border border-slate-300 rounded px-1 py-1 bg-white"
-                        >
-                          <option value="">No Tax (0%)</option>
-                          {activeTaxes.map((tr) => (
-                            <option key={tr.id} value={tr.id}>
-                              {tr.name} ({tr.rate}%)
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-1.5 text-right font-mono-num font-bold">
-                        {formatNumber(row.lineTotal)}
-                      </td>
-                      <td className="p-1.5 text-center">
-                        {items.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setItems((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-red-500 hover:text-red-700 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Discount, Charges, Terms & Totals */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2.5 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">
-                    Invoice Discount ({discountType === 'percent' ? '%' : currency})
-                  </label>
-                  <div className="flex gap-1">
-                    <select
-                      value={discountType}
-                      onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed')}
-                      className="border border-slate-300 rounded px-1.5 py-1 bg-white"
-                    >
-                      <option value="percent">%</option>
-                      <option value="fixed">{currency}</option>
-                    </select>
-                    <NumericInput
-                      min={0}
-                      max={discountType === 'percent' ? 100 : undefined}
-                      value={discountInput}
-                      onValueChange={(raw) => setDiscountInput(raw)}
-                      placeholder="0"
-                      className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">
-                    Other / Shipping Charges
-                  </label>
+            {!row.productId && (
+              <input
+                type="text"
+                value={row.name}
+                onChange={(e) => updateRow(idx, { name: e.target.value })}
+                placeholder="Enter item or service name *"
+                className={ENTRY_INPUT}
+              />
+            )}
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-[11px] text-slate-500">
+                Qty
+                <NumericInput
+                  min={0}
+                  value={row.quantity}
+                  onChangeNumber={(val) => updateRow(idx, { quantity: val })}
+                  className={`${ENTRY_INPUT} font-mono-num`}
+                />
+              </label>
+              <label className="text-[11px] text-slate-500">
+                Rate
+                <NumericInput
+                  min={0}
+                  value={row.rate}
+                  onChangeNumber={(val) => updateRow(idx, { rate: val })}
+                  placeholder="0.00"
+                  className={`${ENTRY_INPUT} font-mono-num`}
+                />
+              </label>
+              <label className="text-[11px] text-slate-500">
+                Disc %
+                <NumericInput
+                  min={0}
+                  max={100}
+                  value={row.discountPercent}
+                  onChangeNumber={(val) => updateRow(idx, { discountPercent: val })}
+                  className={`${ENTRY_INPUT} font-mono-num`}
+                />
+              </label>
+              <label className="text-[11px] text-slate-500">
+                Unit
+                <input
+                  type="text"
+                  value={row.unit}
+                  onChange={(e) => updateRow(idx, { unit: e.target.value })}
+                  className={ENTRY_INPUT}
+                />
+              </label>
+              {docType === 'delivery_challan' && (
+                <label className="text-[11px] text-slate-500">
+                  Delivered
                   <NumericInput
                     min={0}
-                    value={otherChargesInput}
-                    onValueChange={(raw) => setOtherChargesInput(raw)}
-                    placeholder="0.00"
-                    className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
+                    value={row.deliveredQty ?? row.quantity}
+                    onChangeNumber={(val) => updateRow(idx, { deliveredQty: val })}
+                    className={`${ENTRY_INPUT} font-mono-num`}
                   />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Narration / Notes</label>
-                <input
-                  type="text"
-                  value={narration}
-                  onChange={(e) => setNarration(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">
-                  Terms &amp; Conditions
                 </label>
-                <textarea
-                  rows={2}
-                  value={termsAndConditions}
-                  onChange={(e) => setTermsAndConditions(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5"
-                />
-              </div>
+              )}
             </div>
-
-            <div className="bg-[#F5F8F6] border border-slate-200 rounded p-3 space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-600">Subtotal</span>
-                <span className="font-mono-num">{formatCurrency(totals.subtotal, currency)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">Total Discount</span>
-                <span className="font-mono-num text-red-600">
-                  - {formatCurrency(totals.totalDiscount, currency)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">Taxable Amount</span>
-                <span className="font-mono-num">
-                  {formatCurrency(totals.taxableAmount, currency)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">Tax</span>
-                <span className="font-mono-num">{formatCurrency(totals.taxAmount, currency)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">Other Charges</span>
-                <span className="font-mono-num">
-                  {formatCurrency(totals.otherCharges, currency)}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-slate-300 text-sm font-bold text-[#087C46]">
-                <span>Grand Total</span>
-                <span className="font-mono-num">{formatCurrency(totals.grandTotal, currency)}</span>
-              </div>
+            <div className="flex items-end justify-between gap-3">
+              <label className="text-[11px] text-slate-500 min-w-0 flex-1">
+                Tax
+                <select value={row.taxRateId} onChange={(e) => handleSelectTax(idx, e.target.value)} className={ENTRY_INPUT}>
+                  <option value="">No Tax (0%)</option>
+                  {activeTaxes.map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name} ({tr.rate}%)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="text-[15px] font-bold font-mono-num text-slate-900 pb-1">
+                {formatNumber(row.lineTotal)}
+              </span>
             </div>
           </div>
-        </div>
+        ))}
+        <EntryAddCard label="Add Item/Service" onClick={() => setItems((prev) => [...prev, makeEmptyItem()])} />
+      </EntrySection>
 
-        {/* Footer Actions */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {docType === 'estimate' && editDoc?.status !== 'converted' && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleConvertEstimateToQuote}
-                className="px-3 py-1.5 border border-blue-300 bg-blue-50 text-blue-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <ArrowRightCircle className="w-3.5 h-3.5" /> Convert → Quotation
-              </button>
-            )}
-            {editDoc?.status !== 'converted' && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={isPurchaseOrder ? handleConvertToPurchase : handleConvertToSales}
-                className="px-3 py-1.5 bg-emerald-50 border border-[#087C46] text-[#087C46] hover:bg-emerald-100 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <ArrowRightCircle className="w-3.5 h-3.5" />{' '}
-                {isPurchaseOrder ? 'Convert → Purchase Bill' : 'Convert → Sales Invoice'}
-              </button>
-            )}
-          </div>
-
+      <EntrySection>
+        {money('Sub Total', totals.subtotal)}
+        <EntryRow label="Discount">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold cursor-pointer"
+            <select
+              value={discountType}
+              onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed')}
+              aria-label="Discount type"
+              className="border-b border-slate-200 bg-transparent py-1 text-[15px]"
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSave(true)}
-              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <FileDown className="w-3.5 h-3.5" /> Save &amp; PDF
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSave(false)}
-              className="px-4 py-1.5 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
-            >
-              {saving ? 'Saving...' : 'Save Document'}
-            </button>
+              <option value="percent">%</option>
+              <option value="fixed">{currency}</option>
+            </select>
+            <NumericInput
+              min={0}
+              max={discountType === 'percent' ? 100 : undefined}
+              value={discountInput}
+              onValueChange={(raw) => setDiscountInput(raw)}
+              aria-label="Discount"
+              className={`${ENTRY_INPUT} font-mono-num`}
+            />
           </div>
-        </div>
-      </div>
-    </div>
+        </EntryRow>
+        <EntryRow label="Other / Shipping Charges">
+          <NumericInput
+            min={0}
+            value={otherChargesInput}
+            onValueChange={(raw) => setOtherChargesInput(raw)}
+            placeholder="0.00"
+            aria-label="Other / Shipping Charges"
+            className={`${ENTRY_INPUT} font-mono-num`}
+          />
+        </EntryRow>
+        {totals.totalDiscount > 0 && money('Total Discount', totals.totalDiscount, 'text-red-600')}
+        {totals.taxAmount > 0 && (
+          <>
+            {money('Taxable Amount', totals.taxableAmount)}
+            {money('Tax', totals.taxAmount)}
+          </>
+        )}
+        <EntryTotal label={totalLabel}>{formatNumber(totals.grandTotal)}</EntryTotal>
+      </EntrySection>
+
+      <EntrySection>
+        {textRow('Narration', narration, setNarration)}
+        <EntryRow label="Terms & Conditions">
+          <textarea
+            rows={3}
+            value={termsAndConditions}
+            onChange={(e) => setTermsAndConditions(e.target.value)}
+            aria-label="Terms & Conditions"
+            className={`${ENTRY_INPUT} resize-y`}
+          />
+        </EntryRow>
+      </EntrySection>
+    </EntryScreen>
   );
 };

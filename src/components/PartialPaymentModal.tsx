@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import {
   Banknote,
@@ -7,8 +7,6 @@ import {
   FileDown,
   Landmark,
   RotateCcw,
-  Wallet,
-  X,
 } from 'lucide-react';
 import { computeAvailablePartyCredit, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
@@ -26,6 +24,7 @@ import {
   todayISO,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { ENTRY_INPUT, EntryDate, EntryRow, EntryScreen, EntryTotal } from './EntryScreen';
 
 interface PartialPaymentModalProps {
   uid: string;
@@ -66,6 +65,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
   const [allowAdvance, setAllowAdvance] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const payFormRef = useRef<HTMLFormElement>(null);
   const [refundingId, setRefundingId] = useState<string | null>(null);
   const [refundReason, setRefundReason] = useState('Customer / Billing refund');
   const [error, setError] = useState<string | null>(null);
@@ -210,66 +210,41 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white border border-slate-200 rounded-md w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
-        <div className="bg-[#087C46] text-white px-4 py-3 flex items-center justify-between shrink-0">
-          <div>
-            <h3 className="text-sm font-bold flex items-center gap-1.5">
-              <Wallet className="w-4 h-4" />
-              {isSalesSide ? 'Receive Invoice Payment' : 'Pay Supplier Bill'} — #{invoice.voucherNumber}
-            </h3>
-            <p className="text-[11px] text-emerald-100">
-              {invoice.partyName || 'Cash'} · Date: {formatDate(invoice.date)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 hover:bg-white/15 rounded cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  const summaryRow = (label: string, amount: number, className = '') => (
+    <EntryRow label={label}>
+      <span className={`text-[15px] font-mono-num ${className}`}>{formatCurrency(amount, currency)}</span>
+    </EntryRow>
+  );
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2.5">
-              {error}
-            </div>
-          )}
+  return (
+    <EntryScreen
+      title={isSalesSide ? 'Receive Payment' : 'Pay Supplier Bill'}
+      onClose={onClose}
+      onSave={() => payFormRef.current?.requestSubmit()}
+      saving={saving}
+      error={error}
+    >
+      <div className="p-3 sm:p-4 space-y-4">
           {successMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded p-2.5 flex items-center gap-1.5">
+            <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs rounded-lg p-2.5 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
 
           {/* Invoice Balance Summary */}
-          <div className="grid grid-cols-3 gap-2 bg-[#F5F8F6] border border-slate-200 rounded p-3 text-center">
-            <div>
-              <div className="text-[10px] uppercase font-bold text-slate-500">Invoice Total</div>
-              <div className="text-sm font-bold font-mono-num text-slate-900">
-                {formatCurrency(invoice.grandTotal, currency)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-slate-500">Paid So Far</div>
-              <div className="text-sm font-bold font-mono-num text-[#087C46]">
-                {formatCurrency(invoice.paidAmount, currency)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-slate-500">Balance Due</div>
-              <div
-                className={`text-sm font-bold font-mono-num ${
-                  invoice.remainingAmount > 0 ? 'text-red-600' : 'text-[#087C46]'
-                }`}
-              >
-                {formatCurrency(invoice.remainingAmount, currency)}
-              </div>
-            </div>
+          <div className="space-y-2">
+            <EntryRow label={isSalesSide ? 'Invoice No.' : 'Bill No.'}>
+              <span className="text-[15px]">
+                #{invoice.voucherNumber} · {formatDate(invoice.date)}
+              </span>
+            </EntryRow>
+            <EntryRow label={isSalesSide ? 'Customer' : 'Supplier'}>
+              <span className="text-[15px] break-words">{invoice.partyName || 'Cash'}</span>
+            </EntryRow>
+            {summaryRow('Invoice Total', invoice.grandTotal)}
+            {summaryRow('Paid So Far', invoice.paidAmount, 'text-[#087C46]')}
+            {summaryRow('Balance Due', invoice.remainingAmount, invoice.remainingAmount > 0 ? 'text-red-600 font-bold' : 'text-[#087C46] font-bold')}
           </div>
 
           {/* Apply an existing advance / credit (no cash moves) */}
@@ -294,7 +269,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
           )}
 
           {/* New Payment Form */}
-          <form onSubmit={handleRecordPayment} className="space-y-3 border border-slate-200 rounded p-3">
+          <form ref={payFormRef} onSubmit={handleRecordPayment} className="space-y-3 border-t-[14px] border-[#F0F2F5] -mx-3 sm:-mx-4 px-3 sm:px-4 pt-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#087C46]">Record Payment Allocation</span>
               {invoice.remainingAmount > 0 && (
@@ -324,31 +299,19 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Payment Amount ({currency}) *
-                </label>
-                <NumericInput
-                  min={0}
-                  value={amountInput}
-                  onValueChange={(raw) => setAmountInput(raw)}
-                  placeholder="0.00"
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Payment Date
-                </label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-            </div>
+            <EntryTotal label={`Amount (${currency === 'PKR' ? 'Rs' : currency})`}>
+              <NumericInput
+                min={0}
+                value={amountInput}
+                onValueChange={(raw) => setAmountInput(raw)}
+                placeholder="0.00"
+                aria-label="Payment Amount"
+                className={`${ENTRY_INPUT} !text-[19px] font-bold font-mono-num`}
+              />
+            </EntryTotal>
+            <EntryRow label="Payment Date">
+              <EntryDate label="Payment Date" value={date} onChange={setDate} />
+            </EntryRow>
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -379,65 +342,49 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {isSalesSide ? 'Deposit To Account' : 'Pay From Account'}
-                </label>
-                <select
-                  value={paymentAccountId}
-                  onChange={(e) => setPaymentAccountId(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white"
-                >
-                  {cashBankAccounts.map((cb) => (
-                    <option key={cb.id} value={cb.id}>
-                      {cb.name} ({cb.category})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Reference # (Cheque / TXN / Auth)
-                </label>
-                <input
-                  type="text"
-                  value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                  placeholder="Optional reference number"
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <EntryRow label={isSalesSide ? 'Deposit To' : 'Paid From'}>
+              <select
+                value={paymentAccountId}
+                onChange={(e) => setPaymentAccountId(e.target.value)}
+                aria-label={isSalesSide ? 'Deposit To' : 'Paid From'}
+                className={ENTRY_INPUT}
+              >
+                {cashBankAccounts.map((cb) => (
+                  <option key={cb.id} value={cb.id}>
+                    {cb.name} ({cb.category})
+                  </option>
+                ))}
+              </select>
+            </EntryRow>
+            <EntryRow label="Reference No.">
+              <input
+                type="text"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="Cheque / TXN (optional)"
+                aria-label="Reference No."
+                className={ENTRY_INPUT}
+              />
+            </EntryRow>
+            <EntryRow label="Narration">
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Payment notes / memo"
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs"
+                aria-label="Narration"
+                className={ENTRY_INPUT}
               />
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowAdvance}
-                  onChange={(e) => setAllowAdvance(e.target.checked)}
-                  className="accent-[#087C46]"
-                />
-                Allow Advance / Overpayment Credit
-              </label>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
-              >
-                {saving ? 'Posting Payment...' : 'Record & Post Payment'}
-              </button>
-            </div>
+            </EntryRow>
+            <label className="flex items-center justify-center gap-1.5 text-sm text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowAdvance}
+                onChange={(e) => setAllowAdvance(e.target.checked)}
+                className="accent-[#087C46] w-4 h-4"
+              />
+              Allow Advance / Overpayment Credit
+            </label>
           </form>
 
           {/* Payment History with Receipt PDF & Refund */}
@@ -547,16 +494,6 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex justify-end shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold cursor-pointer"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
+    </EntryScreen>
   );
 };
