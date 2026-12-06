@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { computeAccess, isAccessPinValid, paidUntilEnd, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS } from '../src/lib/subscription.ts';
+import { computeAccess, isAccessPinValid, paidUntilEnd, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS, TRIAL_ENDED_FOR_ACCOUNTS_BEFORE } from '../src/lib/subscription.ts';
 
 const day = 86_400_000;
 const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
@@ -13,10 +13,14 @@ await check('new account: full trial, then expires', () => {
   assert.equal(computeAccess({ accountCreatedAt: created, now: created + (TRIAL_DAYS - 1) * day + 1000 }).daysLeft, 1);
   assert.equal(computeAccess({ accountCreatedAt: created, now: created + TRIAL_DAYS * day + 1 }).allowed, false);
 });
-await check('old accounts get their trial from the rollout date, not locked at once', () => {
-  const old = rollout - 400 * day;
-  assert.equal(computeAccess({ accountCreatedAt: old, now: rollout + day }).allowed, true);
-  assert.equal(computeAccess({ accountCreatedAt: old, now: rollout + (TRIAL_DAYS + 1) * day }).allowed, false);
+await check('accounts created before the cutoff have no trial; later ones do', () => {
+  const cutoff = new Date(TRIAL_ENDED_FOR_ACCOUNTS_BEFORE).getTime();
+  assert.equal(computeAccess({ accountCreatedAt: rollout - 400 * day, now: cutoff + 1000 }).allowed, false);
+  assert.equal(computeAccess({ accountCreatedAt: cutoff - 1000, now: cutoff + 1000 }).allowed, false);
+  assert.equal(computeAccess({ accountCreatedAt: cutoff + 1000, now: cutoff + 2000 }).reason, 'trial');
+  // the owner's PIN and a paid date still open an old account
+  assert.equal(computeAccess({ accountCreatedAt: rollout - 400 * day, now: cutoff + 1000, unlocked: true }).allowed, true);
+  assert.equal(computeAccess({ accountCreatedAt: rollout - 400 * day, now: cutoff + 1000, paidUntil: '2027-12-06' }).reason, 'paid');
 });
 await check('unknown creation time never locks anyone out', () => {
   assert.equal(computeAccess({ accountCreatedAt: null, now: rollout + 900 * day }).allowed, true);
@@ -41,7 +45,8 @@ await check('a paidUntil that is not a real date is ignored (no free access by t
 });
 await check('a PIN unlock still wins, and paid time does not shorten a running trial', () => {
   assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + 900 * day, unlocked: true, paidUntil: '2020-01-01' }).reason, 'unlocked');
-  assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + day, paidUntil: '2020-01-01' }).reason, 'trial');
+  const fresh = new Date(TRIAL_ENDED_FOR_ACCOUNTS_BEFORE).getTime() + 1000;
+  assert.equal(computeAccess({ accountCreatedAt: fresh, now: fresh + day, paidUntil: '2020-01-01' }).reason, 'trial');
 });
 await check('PIN: matches only its own fingerprint', async () => {
   const h = await sha256Hex('4827');
