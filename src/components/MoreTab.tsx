@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
+  CreditCard,
   ChevronLeft,
   ChevronRight,
   DatabaseBackup,
@@ -26,6 +27,7 @@ import {
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
+import { SubscriptionPanel } from './SubscriptionPanel';
 import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
@@ -76,6 +78,7 @@ export type MoreSection =
   | 'taxes'
   | 'desktop'
   | 'misc'
+  | 'subscription'
   | 'help';
 
 /** Where the Back button of each page leads. */
@@ -85,6 +88,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   taxes: 'menu',
   desktop: 'menu',
   help: 'menu',
+  subscription: 'menu',
   business: 'settings',
   numbering: 'settings',
   workspace: 'settings',
@@ -435,6 +439,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     desktop: ur ? 'ڈیسک ٹاپ ورژن' : 'Desktop Version',
     misc: ur ? 'متفرق (پیغامات)' : 'Miscellaneous (Messages)',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
+    subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
   };
   const row = (id: MoreSection, icon: React.ReactNode, color: string, badge = 0): MoreRow => ({
     label: sectionTitle[id],
@@ -453,6 +458,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     row('taxes', <Percent className="w-5 h-5" />, 'bg-[#007AFF]'),
     row('settings', <Settings className="w-5 h-5" />, 'bg-[#8E8E93]', pendingInvites.length),
     row('desktop', <Monitor className="w-5 h-5" />, 'bg-[#FF2D55]'),
+    row('subscription', <CreditCard className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('help', <MessagesSquare className="w-5 h-5" />, 'bg-[#34931C]'),
     {
       label: ur ? 'لاگ آؤٹ' : 'Log out',
@@ -1228,6 +1234,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       )}
 
       {section === 'help' && <HelpPanel />}
+      {section === 'subscription' && <SubscriptionPanel onOpenTerms={() => setSection('help')} />}
 
       {section === 'backup' && (
         <>
