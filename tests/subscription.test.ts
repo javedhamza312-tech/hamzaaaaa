@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { computeAccess, isAccessPinValid, paidUntilEnd, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS, TRIAL_ENDED_FOR_ACCOUNTS_BEFORE } from '../src/lib/subscription.ts';
+import { computeAccess, isAccessPinValid, paidUntilEnd, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS, TRIAL_ENDED_FOR_ACCOUNTS_BEFORE, formatPlanPrice } from '../src/lib/subscription.ts';
 
 const day = 86_400_000;
 const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
@@ -56,5 +56,9 @@ await check('PIN: matches only its own fingerprint', async () => {
   assert.equal(await isAccessPinValid('', h), false);
   assert.equal(await isAccessPinValid('4827', undefined), false);
   assert.equal(await isAccessPinValid('4827', ''), false);
+});
+await check('plan prices read as whole rupees', () => {
+  assert.equal(formatPlanPrice(12000), 'PKR 12,000');
+  assert.equal(formatPlanPrice(60000), 'PKR 60,000');
 });
 console.log(`${n} passed`);

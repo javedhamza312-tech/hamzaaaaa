@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { Check, KeyRound, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { formatCurrency } from '../lib/accountingEngine';
 import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
-import { PLAN_PRICES, TRIAL_DAYS, isAccessPinValid, rememberUnlock } from '../lib/subscription';
+import { PLAN_PRICES, TRIAL_DAYS, formatPlanPrice, isAccessPinValid, rememberUnlock } from '../lib/subscription';
 
 interface Props {
   uid: string;
@@ -90,13 +89,13 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
                     </span>
                     <span aria-hidden="true">{`${n} device${n > 1 ? 's' : ''}`}</span>
                   </span>
-                  <span className="font-mono-num text-sm" data-no-translate aria-hidden="true">{formatCurrency(PLAN_PRICES[n], 'PKR')}</span>
+                  <span className="font-mono-num text-sm" data-no-translate aria-hidden="true">{formatPlanPrice(PLAN_PRICES[n])}</span>
                 </button>
               ))}
             </div>
             <div className="text-center border-t border-slate-100 pt-3">
               <p className="text-sm text-slate-600">{`1 year subscription for ${devices} device${devices > 1 ? 's' : ''}`}</p>
-              <p className="text-2xl font-bold text-[#087C46]">{`Price: ${formatCurrency(PLAN_PRICES[devices], 'PKR')}`}</p>
+              <p className="text-2xl font-bold text-[#087C46]">{`Price: ${formatPlanPrice(PLAN_PRICES[devices])}`}</p>
             </div>
           </section>
 
