@@ -263,10 +263,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             .filter((v) => v.voucherType === 'sales_return' || v.voucherType === 'credit_note')
             .reduce((s, v) => s + v.grandTotal, 0)
       );
+      // Purchases (less returns) plus expenses paid. A payment to a supplier only settles a
+      // purchase that is already counted, so it is left out to avoid counting it twice.
+      const supplierIds = new Set(accounts.filter((a) => a.category === 'Suppliers').map((a) => a.id));
       const spend = round2(
         slice
-          .filter((v) => v.voucherType === 'purchase' || v.voucherType === 'payment')
-          .reduce((s, v) => s + v.grandTotal, 0)
+          .filter((v) => v.voucherType === 'purchase')
+          .reduce((s, v) => s + v.grandTotal, 0) -
+          slice
+            .filter((v) => v.voucherType === 'purchase_return' || v.voucherType === 'debit_note')
+            .reduce((s, v) => s + v.grandTotal, 0) +
+          slice
+            .filter((v) => v.voucherType === 'payment' && !supplierIds.has(v.partyAccountId || ''))
+            .reduce((s, v) => s + v.grandTotal, 0)
       );
       const collected = round2(
         slice
@@ -281,7 +290,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       weekly: calcWindow(weekStart, today),
       monthly: calcWindow(`${monthPrefix}-01`, today),
     };
-  }, [vouchers, today, weekStart, monthPrefix]);
+  }, [vouchers, accounts, today, weekStart, monthPrefix]);
 
   // Real Sales & Expense Chart Series from real vouchers & journalEntries
   const chartSeries = useMemo(() => {

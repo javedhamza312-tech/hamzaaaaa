@@ -258,6 +258,12 @@ check('Expense analytics: total and categories equal the ledger expenses', () =>
   assert.equal(r2(ex.byMonth.reduce((s, m) => s + m.total, 0)), expected);
 });
 
+check('Tax summary: net tax equals the Tax Payable account', () => {
+  const netTax = r2(fin.taxSummary.reduce((s, x) => s + x.netTax, 0));
+  // Tax Payable is a liability: credit balance = owed. net() is debit-positive.
+  assert.equal(netTax, r2(-net(a('TAX_PAYABLE').id)), `summary ${netTax} vs ledger ${-net(a('TAX_PAYABLE').id)}`);
+});
+
 // Balances as the account screens compute them
 check('Account balances: every account equals opening plus entries', () => {
   const balances = computeAccountBalances(accounts, entries);

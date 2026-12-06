@@ -592,7 +592,10 @@ export const ReportsTab: React.FC = () => {
     }
 
     if (activeReport === 'day_book') {
-      const list = vouchers.filter((v) => inRange(v.date));
+      // Only vouchers that are really posted: drafts and cancelled ones are not in the books.
+      const list = vouchers
+        .filter((v) => inRange(v.date) && v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft)
+        .sort((a, b) => a.date.localeCompare(b.date));
       return {
         title: 'Day Book',
         columns: ['Date', 'Voucher #', 'Type', 'Party / Account', 'Amount', 'Narration'],
@@ -615,8 +618,18 @@ export const ReportsTab: React.FC = () => {
       const entries = journalEntries
         .filter((e) => targetIds.has(e.accountId) && inRange(e.date))
         .sort((a, b) => a.date.localeCompare(b.date));
-      const totDr = entries.reduce((s, e) => s + e.debit, 0);
-      const totCr = entries.reduce((s, e) => s + e.credit, 0);
+      const totDr = round2(entries.reduce((s, e) => s + e.debit, 0));
+      const totCr = round2(entries.reduce((s, e) => s + e.credit, 0));
+      // Money in hand at the start of the period: account openings plus everything before it.
+      const targetAccounts = accounts.filter((a) => targetIds.has(a.id));
+      const openingSigned = round2(
+        targetAccounts.reduce((s, a) => s + (a.openingType === 'Dr' ? a.openingBalance : -a.openingBalance), 0) +
+          journalEntries
+            .filter((e) => targetIds.has(e.accountId) && dateFrom && e.date < dateFrom)
+            .reduce((s, e) => s + e.debit - e.credit, 0)
+      );
+      const closingSigned = round2(openingSigned + totDr - totCr);
+      const side = (n: number) => `${formatCurrency(Math.abs(n), currency)} ${n >= 0 ? 'Dr' : 'Cr'}`;
       return {
         title: activeReport === 'cash_book' ? 'Cash Book' : 'Bank Book',
         columns: ['Date', 'Account', 'Voucher #', 'Narration', 'Receipt (Dr)', 'Payment (Cr)'],
@@ -634,9 +647,11 @@ export const ReportsTab: React.FC = () => {
           e.credit > 0 ? formatNumber(e.credit) : '-',
         ]),
         summary: [
+          ['Opening Balance', side(openingSigned)],
           ['Total Receipts (Dr)', formatCurrency(totDr, currency)],
           ['Total Payments (Cr)', formatCurrency(totCr, currency)],
-          ['Net Flow', formatCurrency(totDr - totCr, currency)],
+          ['Net Flow', formatCurrency(round2(totDr - totCr), currency)],
+          ['Closing Balance', side(closingSigned)],
         ],
       };
     }
