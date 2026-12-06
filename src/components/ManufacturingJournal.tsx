@@ -135,6 +135,9 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
   const preview = calculation?.produced || [];
   const difference = calculation?.difference || 0;
   const differenceText = `${formatNumber(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'} than cost`;
+  // Said plainly: a rate that differs from the real cost changes profit.
+  const gapNote = (gap: number) =>
+    `Produced items are valued ${formatNumber(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than cost. The difference will be counted as ${gap > 0 ? 'profit' : 'a loss'} in your reports. Leave the produced rate empty to use the real cost.`;
 
   const change = <T,>(setter: React.Dispatch<React.SetStateAction<T>>, next: React.SetStateAction<T>) => {
     dirty.current = true;
@@ -189,7 +192,7 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
     if (
       valueGap &&
       !(await confirmDelete(
-        `Produced items are valued ${differenceText}. The difference goes to Inventory Adjustment. Save?`
+        `${gapNote(valueGap)} Save anyway?`
       ))
     ) {
       return;
@@ -508,7 +511,7 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
           {itemRows(produced, setProduced, 'produced')}
           {difference !== 0 && (
             <p role="status" className="mx-3 mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-              Produced items are valued {differenceText}. This will be recorded in Inventory Adjustment.
+              {gapNote(difference)}
             </p>
           )}
 
