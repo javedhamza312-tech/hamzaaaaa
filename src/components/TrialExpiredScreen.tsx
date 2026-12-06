@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Frown, KeyRound, Smartphone } from 'lucide-react';
+import { Check, KeyRound, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { AccountIdBox } from './AccountIdBox';
@@ -14,17 +14,19 @@ interface Props {
   onUnlocked: () => void;
 }
 
-/** Shown when the free trial is over. Same flow as Book Keeper: Login / Purchase, plus an access PIN. */
+/**
+ * Shown when the free trial or a paid subscription is over. One page for phones and laptops:
+ * on a phone the plan, the payment steps and the PIN sit one under the other; on a laptop the plan is on the
+ * left and the payment steps on the right.
+ */
 const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
   const { logout } = useBook();
-  const [view, setView] = useState<'expired' | 'purchase'>('expired');
   const [devices, setDevices] = useState(1);
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [checking, setChecking] = useState(false);
-  const [payNote, setPayNote] = useState('');
-  const [showManual, setShowManual] = useState(false);
   const [loginNote, setLoginNote] = useState('');
+  const canPayByHand = hasManualPayment(readManualPaymentConfig());
 
   const unlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,113 +45,96 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
     }
   };
 
-  if (view === 'purchase') {
-    return (
-      <div className="min-h-screen bg-white text-[#17251D] flex flex-col">
-        <header className="h-14 bg-[#087C46] text-white flex items-center px-3 gap-3">
-          <button
-            type="button"
-            aria-label="Back"
-            onClick={() => setView('expired')}
-            className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="flex-1 text-center font-semibold pe-12">Purchase</h1>
-        </header>
-        <main className="flex-1 flex flex-col items-center justify-between max-w-md w-full mx-auto px-6 py-10">
-          <Smartphone className="w-24 h-24 mt-8" />
-          <div className="flex items-center justify-center gap-3" role="radiogroup" aria-label="Number of devices">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={devices === n}
-                onClick={() => setDevices(n)}
-                className={`w-11 h-11 rounded text-lg ${
-                  devices === n ? 'bg-[#087C46] text-white' : 'text-[#087C46]'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
+  return (
+    <div className="min-h-screen bg-[#F5F8F6] text-[#17251D]">
+      <header className="h-14 bg-[#087C46] text-white flex items-center justify-between px-4">
+        <span className="font-semibold tracking-wide">HISABPRO GLOBAL</span>
+        <button type="button" onClick={() => void logout()} className="text-xs underline opacity-90">
+          Sign out of this account
+        </button>
+      </header>
+
+      <main className="max-w-4xl mx-auto p-4 md:p-8 space-y-4">
+        <section className="bg-white rounded-lg shadow p-5 flex items-start gap-4">
+          <div className="shrink-0 w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center">
+            <LockKeyhole className="w-6 h-6 text-amber-700" />
           </div>
-          <div className="text-center space-y-3">
-            <p>
-              1 year subscription for {devices} device{devices > 1 ? 's' : ''}
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-semibold">Trial Period/Subscription Expired</h1>
+            <p className="text-sm text-slate-600">
+              {`Your ${TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is safe and will not be deleted.`}
             </p>
-            <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
+            {endedOn && <p className="text-sm font-semibold text-amber-800">{`Your subscription ended on ${endedOn}.`}</p>}
+          </div>
+        </section>
+
+        <div className="grid md:grid-cols-2 gap-4 items-start">
+          <section className="bg-white rounded-lg shadow p-5 space-y-4">
+            <h2 className="font-semibold">Choose how many devices</h2>
+            <div className="space-y-2" role="radiogroup" aria-label="Number of devices">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={devices === n}
+                  aria-label={String(n)}
+                  onClick={() => setDevices(n)}
+                  className={`w-full min-h-12 px-4 rounded-lg border-2 flex items-center justify-between text-start ${
+                    devices === n ? 'border-[#087C46] bg-emerald-50' : 'border-slate-200'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${devices === n ? 'border-[#087C46] bg-[#087C46] text-white' : 'border-slate-300'}`}>
+                      {devices === n && <Check className="w-3 h-3" />}
+                    </span>
+                    <span aria-hidden="true">{`${n} device${n > 1 ? 's' : ''}`}</span>
+                  </span>
+                  <span className="font-mono-num text-sm" data-no-translate aria-hidden="true">{formatCurrency(PLAN_PRICES[n], 'PKR')}</span>
+                </button>
+              ))}
+            </div>
+            <div className="text-center border-t border-slate-100 pt-3">
+              <p className="text-sm text-slate-600">{`1 year subscription for ${devices} device${devices > 1 ? 's' : ''}`}</p>
+              <p className="text-2xl font-bold text-[#087C46]">{`Price: ${formatCurrency(PLAN_PRICES[devices], 'PKR')}`}</p>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-lg shadow p-5 space-y-3">
+            <h2 className="font-semibold">How to subscribe</h2>
+            <ol className="text-sm text-slate-700 space-y-1 list-decimal ps-5">
+              <li>Pay the price shown to one of the accounts below.</li>
+              <li>Send the payment screenshot and your Account ID on WhatsApp.</li>
+              <li>We switch your account on. Then tap Check again.</li>
+            </ol>
             <AccountIdBox uid={uid} />
-            {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} accountId={uid} />}
-            {payNote && (
-              <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2" role="status">
-                {payNote}
+            {canPayByHand ? (
+              <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} accountId={uid} />
+            ) : (
+              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2.5" role="status">
+                Online payment is not switched on yet. Please contact support to buy your subscription.
               </p>
             )}
-          </div>
-        </main>
-        <button
-          type="button"
-          onClick={() => {
-            if (hasManualPayment(readManualPaymentConfig())) {
-              setPayNote('');
-              setShowManual(true);
-            } else {
-              setPayNote('Online payment is not switched on yet. Please contact support to buy your subscription.');
-            }
-          }}
-          className="h-14 bg-[#087C46] text-white font-medium tracking-wide"
-        >
-          PAY NOW
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-lg shadow-lg p-6 text-center space-y-4">
-        <Frown className="w-24 h-24 mx-auto text-[#17251D]" strokeWidth={1.5} />
-        <h1 className="text-xl font-semibold text-[#17251D]">Trial Period/Subscription Expired</h1>
-        <p className="text-sm text-slate-600">
-          Your {TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is
-          safe and will not be deleted.
-          <br />
-          Already purchased? Tap on Login.
-        </p>
-        {endedOn && (
-          <p className="text-sm font-semibold text-amber-800">{`Your subscription ended on ${endedOn}.`}</p>
-        )}
-        <div className="space-y-2">
-          <button
-            type="button"
-            // Login is only for people who already bought a subscription. There is no paid
-            // subscription on record yet, so nobody gets in this way until payments are connected.
-            onClick={() =>
-              setLoginNote(
-                'No active subscription was found for this account. Tap Purchase/Renew to buy one, or enter an access PIN below.'
-              )
-            }
-            className="w-full h-11 rounded bg-[#087C46] text-white font-medium"
-          >
-            Login
-          </button>
-          {loginNote && (
-            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" role="alert">
-              {loginNote}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => setView('purchase')}
-            className="w-full h-11 rounded bg-[#087C46] text-white font-medium"
-          >
-            Purchase/Renew
-          </button>
+            <button
+              type="button"
+              // The paid record is read live, so this only re-asks the server (and a fresh page load).
+              onClick={() => {
+                setLoginNote('No active subscription was found for this account. If you have just paid, it can take a little while to show here.');
+              }}
+              className="w-full h-11 rounded bg-[#087C46] text-white font-medium inline-flex items-center justify-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" /> Check again
+            </button>
+            {loginNote && (
+              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" role="alert">
+                {loginNote}
+              </p>
+            )}
+          </section>
         </div>
-        <form onSubmit={unlock} className="border-t border-slate-200 pt-4 space-y-2 text-start">
-          <label htmlFor="access-pin" className="flex items-center gap-1.5 text-sm font-medium text-[#17251D]">
+
+        <form onSubmit={unlock} className="bg-white rounded-lg shadow p-5 space-y-2 md:max-w-md">
+          <label htmlFor="access-pin" className="flex items-center gap-1.5 text-sm font-medium">
             <KeyRound className="w-4 h-4" /> Have an access PIN?
           </label>
           <div className="flex gap-2">
@@ -180,14 +165,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
             </p>
           )}
         </form>
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="text-xs text-slate-500 underline"
-        >
-          Sign out of this account
-        </button>
-      </div>
+      </main>
     </div>
   );
 };
