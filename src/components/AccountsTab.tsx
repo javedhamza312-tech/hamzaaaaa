@@ -294,6 +294,27 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     return Array.from(set).sort();
   }, [accountsWithBalances, selectedCategory]);
 
+  // Customers and suppliers first (the people you deal with), then cash and bank, then the rest.
+  const CATEGORY_RANK: Partial<Record<AccountCategory, number>> = {
+    Customers: 0,
+    Suppliers: 1,
+    'Cash-in-hand': 2,
+    'Bank Accounts': 3,
+  };
+  const summary = useMemo(() => {
+    const total = (cats: AccountCategory[], side: 'Dr' | 'Cr') =>
+      round2(
+        listedAccounts
+          .filter((a) => cats.includes(a.category))
+          .reduce((s, a) => s + (a.balanceSide === side ? 1 : -1) * Math.abs(a.netBalance), 0)
+      );
+    return {
+      toReceive: total(['Customers'], 'Dr'),
+      toPay: total(['Suppliers'], 'Cr'),
+      cashBank: total(['Cash-in-hand', 'Bank Accounts'], 'Dr'),
+    };
+  }, [listedAccounts]);
+
   const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -311,6 +332,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         return false;
       }
       return true;
+    }).sort((a, b) => {
+      const rank = (CATEGORY_RANK[a.category] ?? 9) - (CATEGORY_RANK[b.category] ?? 9);
+      return rank !== 0 ? rank : a.name.localeCompare(b.name);
     });
   }, [accountsWithBalances, selectedCategory, groupFilter, deferredSearch, showDeleted, removing]);
 
@@ -623,6 +647,32 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
       {viewMode === 'coa' && (
         <>
+      {!showDeleted && (
+        <div className="grid grid-cols-3 gap-2" data-testid="account-summary">
+          {(
+            [
+              ['Customers', 'To receive', summary.toReceive, 'text-[#087C46]'],
+              ['Suppliers', 'To pay', summary.toPay, 'text-red-600'],
+              ['Cash-in-hand', 'Cash & bank', summary.cashBank, 'text-slate-900'],
+            ] as const
+          ).map(([cat, label, amount, color]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setSelectedCategory(cat);
+                setGroupFilter('All');
+              }}
+              className="bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer min-w-0"
+            >
+              <span className="block text-[11px] text-slate-500 truncate">{label}</span>
+              <span className={`block text-sm sm:text-base font-bold font-mono-num truncate ${color}`}>
+                {formatCurrency(amount, currency)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
