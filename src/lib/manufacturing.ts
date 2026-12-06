@@ -93,6 +93,21 @@ export function computeManufacturing(
     return { ...p, quantity, value, unitCost: round4(value / quantity) };
   });
 
+  // Finished goods carry what went into them, never more or less. Making something does not earn a
+  // profit; that happens when it is sold. So when every rate is typed they only decide how the cost is
+  // shared between the items, and the shares always add up to the real cost.
+  const typedTotal = result.reduce((s, p) => s + p.value, 0);
+  if (open.length === 0 && Math.abs(round2(typedTotal) - totalCost) > 0.005) {
+    const weight = (p: { quantity: number; value: number }) => (typedTotal > 0 ? p.value : p.quantity);
+    const weightTotal = result.reduce((s, p) => s + weight(p), 0);
+    let given = 0;
+    result.forEach((p, index) => {
+      const value = index === result.length - 1 ? round2(totalCost - given) : round2((totalCost * weight(p)) / weightTotal);
+      given = round2(given + value);
+      p.value = value;
+      p.unitCost = round4(value / p.quantity);
+    });
+  }
   const difference = round2(result.reduce((s, p) => s + p.value, 0) - totalCost);
   return { componentsCost, expenseTotal, totalCost, difference, consumed: used2, produced: result };
 }

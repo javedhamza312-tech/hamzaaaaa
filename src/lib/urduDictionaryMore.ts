@@ -4,6 +4,7 @@ export const URDU_MORE: Record<string, string> = {
   'txns': 'اندراج',
   'txn': 'اندراج',
   unpaid: 'غیر ادا شدہ',
+  'Leave the rate empty to share the cost by quantity. A rate you type only decides how the cost is shared; making goods never creates profit.': 'ریٹ خالی چھوڑیں تو لاگت مقدار کے حساب سے بٹے گی۔ آپ جو ریٹ لکھیں وہ صرف لاگت بانٹنے کے لیے ہے؛ مال بنانے سے منافع نہیں بنتا۔',
   paid: 'ادا شدہ',
   partial: 'جزوی ادا',
   overdue: 'مدت گزر گئی',

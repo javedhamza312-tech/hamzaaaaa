@@ -5322,6 +5322,14 @@ export async function postManufacturingJournal(
         products.set(snap.id, snap.data() as Product);
       }
 
+      // Materials leave stock at the cost the books carry them at, and the finished goods are worth exactly
+      // that plus the expenses. A rate typed in the form can never create profit or loss.
+      const result = computeManufacturing(
+        input.consumed.map((c) => ({ ...c, rate: Number(products.get(c.productId)!.purchaseRate) || 0 })),
+        input.produced,
+        expenses
+      );
+
       // Inventory changes by what goes in minus what the used materials were carried at. Whatever the
       // expenses do not explain (a rate typed differently from cost) is an inventory gain or loss.
       const bookCost = round2(

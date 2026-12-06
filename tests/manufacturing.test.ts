@@ -58,7 +58,7 @@ assert.throws(() => computeManufacturing([line('', 1, 1)], [{ productId: 'p', qu
 assert.throws(() => computeManufacturing([line('a', 1, -1)], [{ productId: 'p', quantity: 1 }], []), /negative/);
 assert.throws(() => computeManufacturing([line('a', 1, 1)], [{ productId: 'a', quantity: 1 }], []), /both/);
 assert.throws(() => computeManufacturing([line('a', 1, 1)], [{ productId: 'p', quantity: 1 }], [{ amount: 0 }]), /expense/);
-// Every rate typed: they are kept and the gap from cost is reported.
+// Every rate typed: they only decide how the real cost is shared. Making goods never creates profit or loss.
 const gain = computeManufacturing(
   [line('a', 1, 100)],
   [
@@ -67,9 +67,14 @@ const gain = computeManufacturing(
   ],
   []
 );
-assert.equal(gain.difference, 80);
+assert.equal(gain.difference, 0);
+assert.deepEqual(gain.produced.map((p) => p.value), [50, 50]);
+const uneven = computeManufacturing([line('a', 1, 100)], [{ productId: 'x', quantity: 1, rate: 30 }, { productId: 'y', quantity: 1, rate: 10 }], []);
+assert.deepEqual(uneven.produced.map((p) => p.value), [75, 25]);
+const noRates = computeManufacturing([line('a', 1, 100)], [{ productId: 'x', quantity: 1, rate: 0 }, { productId: 'y', quantity: 3, rate: 0 }], []);
+assert.deepEqual(noRates.produced.map((p) => p.value), [25, 75]);
 const own = computeManufacturing([line('a', 1, 100)], [{ productId: 'p', quantity: 4, rate: 20 }], []);
-assert.deepEqual([own.produced[0].value, own.produced[0].unitCost, own.difference], [80, 20, -20]);
+assert.deepEqual([own.produced[0].value, own.produced[0].unitCost, own.difference], [100, 25, 0]);
 assert.equal(computeManufacturing([line('a', 1, 100)], [{ productId: 'p', quantity: 4 }], []).difference, 0);
 // With one rate left empty, the typed ones cannot exceed the cost.
 assert.throws(
