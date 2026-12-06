@@ -15,6 +15,11 @@
  * replacement for a server-side check once real payments are connected.
  */
 export const TRIAL_DAYS = 5;
+/** A plan price for people to read: whole rupees, no ".00" (accounting screens keep their two decimals). */
+export function formatPlanPrice(amount: number): string {
+  return `PKR ${Math.round(amount).toLocaleString('en-PK')}`;
+}
+
 export const ROLLOUT_DATE = '2026-12-06';
 /**
  * Accounts created before this moment have no free trial any more: they need a subscription (paidUntil) or the PIN.

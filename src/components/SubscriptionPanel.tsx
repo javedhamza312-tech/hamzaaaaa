@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { Check, Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
-import { formatCurrency } from '../lib/accountingEngine';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
-import { PLAN_PRICES } from '../lib/subscription';
+import { PLAN_PRICES, formatPlanPrice } from '../lib/subscription';
 import { useAccess } from '../lib/useAccess';
 import { AccountIdBox } from './AccountIdBox';
 
@@ -108,7 +107,7 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
             <p className="text-sm">
               1 year subscription for {devices} device{devices > 1 ? 's' : ''}
             </p>
-            <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
+            <p className="text-2xl font-bold text-[#087C46]">Price: {formatPlanPrice(PLAN_PRICES[devices])}</p>
           </div>
           {user && <AccountIdBox uid={user.uid} />}
           {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} accountId={user?.uid} />}
