@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { computeAccess, isAccessPinValid, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS } from '../src/lib/subscription.ts';
+
+const day = 86_400_000;
+const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
+let n = 0;
+const check = (name: string, fn: () => void | Promise<void>) =>
+  Promise.resolve(fn()).then(() => { n++; console.log('PASS', name); });
+
+await check('new account: full trial, then expires', () => {
+  const created = rollout + 10 * day;
+  assert.deepEqual(computeAccess({ accountCreatedAt: created, now: created + 1000 }), { allowed: true, reason: 'trial', daysLeft: TRIAL_DAYS });
+  assert.equal(computeAccess({ accountCreatedAt: created, now: created + (TRIAL_DAYS - 1) * day + 1000 }).daysLeft, 1);
+  assert.equal(computeAccess({ accountCreatedAt: created, now: created + TRIAL_DAYS * day + 1 }).allowed, false);
+});
+await check('old accounts get their trial from the rollout date, not locked at once', () => {
+  const old = rollout - 400 * day;
+  assert.equal(computeAccess({ accountCreatedAt: old, now: rollout + day }).allowed, true);
+  assert.equal(computeAccess({ accountCreatedAt: old, now: rollout + (TRIAL_DAYS + 1) * day }).allowed, false);
+});
+await check('unknown creation time never locks anyone out', () => {
+  assert.equal(computeAccess({ accountCreatedAt: null, now: rollout + 900 * day }).allowed, true);
+});
+await check('unlocked account stays allowed after the trial', () => {
+  assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + 900 * day, unlocked: true }).reason, 'unlocked');
+});
+await check('PIN: matches only its own fingerprint', async () => {
+  const h = await sha256Hex('4827');
+  assert.equal(await isAccessPinValid('4827', h), true);
+  assert.equal(await isAccessPinValid(' 4827 ', `${await sha256Hex('1111')}, ${h}`), true);
+  assert.equal(await isAccessPinValid('4828', h), false);
+  assert.equal(await isAccessPinValid('', h), false);
+  assert.equal(await isAccessPinValid('4827', undefined), false);
+  assert.equal(await isAccessPinValid('4827', ''), false);
+});
+console.log(`${n} passed`);
