@@ -45,6 +45,7 @@ const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
 import TrialExpiredScreen from './components/TrialExpiredScreen';
 import { computeAccess, isUnlockedOnThisDevice } from './lib/subscription';
+import { startAutoTranslate } from './lib/autoTranslate';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
 const SendMessagePrompt = React.lazy(() => import('./components/SendMessagePrompt').then((m) => ({ default: m.SendMessagePrompt })));
 const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
@@ -82,6 +83,13 @@ const BookWorkspace: React.FC = () => {
   } = useBook();
 
   const [unlockedUid, setUnlockedUid] = useState('');
+
+  // In Urdu mode every fixed English label on every screen is shown in Urdu.
+  const urduMode = business?.language === 'ur';
+  useEffect(() => {
+    if (!urduMode) return;
+    return startAutoTranslate();
+  }, [urduMode]);
   const [accountCategoryPreset, setAccountCategoryPreset] = useState<string>('All');
   const [autoOpenAddAccount, setAutoOpenAddAccount] = useState<boolean>(false);
   const [transactionFilterPreset, setTransactionFilterPreset] = useState<{
