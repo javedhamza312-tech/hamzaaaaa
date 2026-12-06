@@ -35,7 +35,7 @@ check('counts and numbers inside phrases', () => {
   assert.equal(translateText('1 txns'), '1 اندراج');
   assert.equal(translateText('Dr · 4 txns'), 'ڈیبٹ · 4 اندراج');
   assert.equal(translateText('1 year subscription for 3 devices'), '3 ڈیوائس کے لیے 1 سال کی سبسکرپشن');
-  assert.equal(translateText('Price: PKR 24,900.00'), 'قیمت: PKR 24,900.00');
+  assert.equal(translateText('Price: PKR 12,000.00'), 'قیمت: PKR 12,000.00');
   assert.equal(translateText('Balance PKR 900.00 · due 06-12-2026'), 'باقی PKR 900.00 · آخری تاریخ 06-12-2026');
 });
 check('error messages are translated', () => {

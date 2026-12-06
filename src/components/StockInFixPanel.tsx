@@ -11,10 +11,10 @@ import { todayISO } from '../types/accounting';
  * the button and agrees: then one journal moves that amount from profit to the owner's capital.
  */
 export const StockInFixPanel: React.FC = () => {
-  const { activeBusinessId, business, accounts, journalEntries, can } = useBook();
+  const { activeBusinessId, business, accounts, journalEntries, stockMovements, can } = useBook();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const finding = useMemo(() => findStockInCountedAsProfit(accounts, journalEntries), [accounts, journalEntries]);
+  const finding = useMemo(() => findStockInCountedAsProfit(accounts, journalEntries, stockMovements), [accounts, journalEntries, stockMovements]);
 
   if (!activeBusinessId || !business || !can('postJournals')) return null;
   if (finding.remaining <= 0.009 && !message) return null;
