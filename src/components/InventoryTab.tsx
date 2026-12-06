@@ -1288,6 +1288,12 @@ export const InventoryTab: React.FC = () => {
           <form ref={moveFormRef} onSubmit={handleSaveMovement}>
             <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
             <EntrySection first>
+              {moveModalType === 'in' && (
+                <p className="text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 leading-relaxed">
+                  Use this for stock that is simply added. It is valued at the rate below and recorded under Owner's
+                  Capital, so it does not count as profit. To record goods you bought, make a Purchase voucher instead.
+                </p>
+              )}
               <EntryRow label="Product">
                 <select
                   aria-label="Product"

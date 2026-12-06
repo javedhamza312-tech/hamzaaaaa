@@ -2004,6 +2004,8 @@ export async function recordStockMovement(
               deltaQty: delta,
               unitCost,
               accounts,
+              // Stock that just arrives is not profit: it goes to the owner's capital.
+              gainFrom: movementType === 'in' ? 'OWNER_CAPITAL' : undefined,
               narration: `${movementType.toUpperCase()} ${Math.abs(delta)} ${live.unit || ''} ${live.name}`.trim(),
             })
           : [];
@@ -2019,6 +2021,12 @@ export async function recordStockMovement(
           }
         });
       }
+
+      // Stock that comes in at its own cost moves the item's average cost, like a purchase does.
+      const changesCost = delta > 0 && Number(rate) > 0;
+      const averageRate = changesCost
+        ? reviseCost(liveStock, Number(live.purchaseRate) || 0, [{ quantity: delta, unitCost }])
+        : Number(live.purchaseRate) || 0;
 
       const voucherId = ledgerLines.length > 0 ? `vch_${mvId}` : '';
       const voucherNumber =
@@ -2045,7 +2053,9 @@ export async function recordStockMovement(
         notes: sanitizeStr(
           movementType === 'count' && !notes
             ? `Physical count: ${physicalCount ?? quantity} (variance ${delta >= 0 ? `+${delta}` : delta})`
-            : notes,
+            : changesCost
+              ? withCostNote(notes || 'Stock in', unitCost)
+              : notes,
           300
         ),
         createdAt: serverTimestamp(),
@@ -2053,6 +2063,7 @@ export async function recordStockMovement(
 
       tx.update(productRef, {
         currentStock: round2(liveStock + delta),
+        ...(changesCost && averageRate !== Number(live.purchaseRate) ? { purchaseRate: averageRate } : {}),
         // A transfer moves quantity between warehouses; the product's home location stays.
         location: live.location || 'Main Warehouse',
         updatedAt: serverTimestamp(),
