@@ -86,6 +86,20 @@ await step('Accounts and Transactions show their summary cards', async () => {
   await page.getByTestId('invoice-summary').waitFor({ timeout: 5000 });
 });
 
+await step('Dashboard, Inventory, More and the report search show their new parts', async () => {
+  await button('Dashboard').click();
+  await page.getByTestId('glance').waitFor({ timeout: 5000 });
+  await button('Inventory').click();
+  await page.getByTestId('stock-summary').waitFor({ timeout: 5000 });
+  await button('More').click();
+  await page.getByTestId('more-account-card').waitFor({ timeout: 5000 });
+  await button('Reports').click();
+  await page.getByLabel('Search reports').fill('aging');
+  await page.getByText('AR / AP Aging Report').waitFor({ timeout: 3000 });
+  if (await page.getByText('Day Book').count()) throw new Error('search did not narrow the list');
+  await page.getByLabel('Search reports').fill('');
+});
+
 await step('main reports open without a page error', async () => {
   const before = pageErrors.length;
   await button('Reports').click();
@@ -122,7 +136,7 @@ await step('Urdu mode leaves no fixed English text on the main screens', async (
       return out;
     });
     // Business names, currency codes and numbers typed by the user are not translated on purpose.
-    for (const t of found) if (!/^(PKR|My Business)/.test(t) && !/^[A-Z]{2,4}-\d+$/.test(t)) left.add(t);
+    for (const t of found) if (!/^(PKR|My Business)/.test(t) && !/^[A-Z]{2,4}-\d+$/.test(t) && !t.includes('@')) left.add(t);
   }
   if (left.size) throw new Error(`untranslated: ${[...left].slice(0, 6).join(' | ')}`);
   await page.locator('header').getByText('EN', { exact: true }).first().click();

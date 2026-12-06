@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { translateText } from '../src/lib/autoTranslate.ts';
 import { URDU as BASE } from '../src/lib/urduDictionary.ts';
 import { URDU_MORE } from '../src/lib/urduDictionaryMore.ts';
-const URDU = { ...BASE, ...URDU_MORE };
+import { URDU_ERRORS } from '../src/lib/urduDictionaryErrors.ts';
+const URDU = { ...BASE, ...URDU_MORE, ...URDU_ERRORS };
 
 let n = 0;
 const check = (name: string, fn: () => void) => { fn(); n++; console.log('PASS', name); };
@@ -36,5 +37,9 @@ check('counts and numbers inside phrases', () => {
   assert.equal(translateText('1 year subscription for 3 devices'), '3 ڈیوائس کے لیے 1 سال کی سبسکرپشن');
   assert.equal(translateText('Price: PKR 24,900.00'), 'قیمت: PKR 24,900.00');
   assert.equal(translateText('Balance PKR 900.00 · due 06-12-2026'), 'باقی PKR 900.00 · آخری تاریخ 06-12-2026');
+});
+check('error messages are translated', () => {
+  assert.ok(translateText('Please enter a valid email address.')?.includes('ای میل'));
+  assert.ok(translateText('Unable to connect to the server. Please check your internet connection and try again.'));
 });
 console.log(`${n} passed`);

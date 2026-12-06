@@ -1,7 +1,8 @@
 import { URDU as BASE } from './urduDictionary';
 import { SIDE_LABELS, URDU_MORE } from './urduDictionaryMore';
+import { URDU_ERRORS } from './urduDictionaryErrors';
 
-const URDU: Record<string, string> = { ...BASE, ...URDU_MORE };
+const URDU: Record<string, string> = { ...BASE, ...URDU_MORE, ...URDU_ERRORS };
 
 /** Translates one piece of fixed text to Urdu, or returns null when it should stay as it is. */
 export function translateText(input: string): string | null {
