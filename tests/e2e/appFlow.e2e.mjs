@@ -1,7 +1,7 @@
 /**
  * Browser test of the whole app against the Firebase EMULATORS (never the real project).
  *
- * Covers: sign up, the free trial, Buy Subscription, trial over → expired screen, Login does not let
+ * Covers: sign up, the free trial, Buy Subscription, trial over → expired screen, Check again does not let
  * anyone in, wrong / right access PIN, and that Urdu mode leaves no fixed English text behind.
  *
  * How to run (from the project folder):
@@ -146,11 +146,11 @@ await step('Urdu mode leaves no fixed English text on the main screens', async (
   await wait(1500);
 });
 
-await step('trial over: expired screen, Login does not let in', async () => {
+await step('trial over: expired screen, Check again does not let in', async () => {
   await page.evaluate(() => { Date.now = () => new Date('2027-03-01').getTime(); });
   await button('Dashboard').click();
   await page.getByText('Trial Period/Subscription Expired').waitFor({ timeout: 5000 });
-  await button('Login').click();
+  await button('Check again').click();
   await page.getByText('No active subscription was found').waitFor({ timeout: 3000 });
   if (await button('Dashboard').count()) throw new Error('got into the app without a subscription');
 });

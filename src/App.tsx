@@ -258,7 +258,7 @@ const BookWorkspace: React.FC = () => {
       )}
       {access.reason === 'trial' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
-          Free trial: {access.daysLeft} day{access.daysLeft > 1 ? 's' : ''} left
+          {`Free trial: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left`}
         </div>
       )}
       {access.reason === 'paid' && access.daysLeft <= 7 && (
