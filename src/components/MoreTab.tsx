@@ -28,7 +28,7 @@ import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
 import { SubscriptionPanel } from './SubscriptionPanel';
-import { computeAccess, isUnlockedOnThisDevice } from '../lib/subscription';
+import { useAccess } from '../lib/useAccess';
 import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
@@ -187,10 +187,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, logout, t, setActiveTab } =
     useBook();
 
-  const moreAccess = computeAccess({
-    accountCreatedAt: user?.metadata?.creationTime,
-    unlocked: user ? isUnlockedOnThisDevice(user.uid) : false,
-  });
+  const moreAccess = useAccess(user);
   const [section, setSection] = useState<MoreSection>(
     initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu')
   );
@@ -511,7 +508,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
             >
               {moreAccess.reason === 'trial'
                 ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
-                : 'Full access'}
+                : moreAccess.reason === 'paid'
+                  ? `Subscribed until ${moreAccess.paidUntil}`
+                  : 'Full access'}
             </span>
           </button>
           <MoreList rows={menuRows} />

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { computeAccess, isAccessPinValid, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS } from '../src/lib/subscription.ts';
+import { computeAccess, isAccessPinValid, paidUntilEnd, sha256Hex, ROLLOUT_DATE, TRIAL_DAYS } from '../src/lib/subscription.ts';
 
 const day = 86_400_000;
 const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
@@ -23,6 +23,25 @@ await check('unknown creation time never locks anyone out', () => {
 });
 await check('unlocked account stays allowed after the trial', () => {
   assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + 900 * day, unlocked: true }).reason, 'unlocked');
+});
+await check('paid account: works until the end of the paidUntil day, then falls back to the trial rules', () => {
+  const created = rollout - 400 * day; // trial long over
+  const at = (iso: string) => new Date(iso).getTime();
+  const a = computeAccess({ accountCreatedAt: created, paidUntil: '2027-12-06', now: at('2027-12-06T20:00:00Z') });
+  assert.deepEqual([a.allowed, a.reason, a.daysLeft, a.paidUntil], [true, 'paid', 1, '2027-12-06']);
+  assert.equal(computeAccess({ accountCreatedAt: created, paidUntil: '2027-12-06', now: at('2027-06-06T00:00:00Z') }).daysLeft, 184);
+  const over = computeAccess({ accountCreatedAt: created, paidUntil: '2027-12-06', now: at('2027-12-07T00:00:01Z') });
+  assert.deepEqual([over.allowed, over.reason, over.paidUntil], [false, 'expired', '2027-12-06']);
+});
+await check('a paidUntil that is not a real date is ignored (no free access by typing anything)', () => {
+  for (const bad of ['', 'forever', '2027-13-45', '2027/12/06', '12-06-2027', null, undefined]) {
+    assert.ok(Number.isNaN(paidUntilEnd(bad)), String(bad));
+    assert.equal(computeAccess({ accountCreatedAt: rollout - 400 * day, paidUntil: bad, now: rollout + 900 * day }).allowed, false, String(bad));
+  }
+});
+await check('a PIN unlock still wins, and paid time does not shorten a running trial', () => {
+  assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + 900 * day, unlocked: true, paidUntil: '2020-01-01' }).reason, 'unlocked');
+  assert.equal(computeAccess({ accountCreatedAt: rollout, now: rollout + day, paidUntil: '2020-01-01' }).reason, 'trial');
 });
 await check('PIN: matches only its own fingerprint', async () => {
   const h = await sha256Hex('4827');

@@ -5,6 +5,10 @@
  * when this feature went live start their trial on ROLLOUT_DATE, so nobody is locked out the moment
  * it ships.
  *
+ * Paid subscription: when someone pays, the owner writes the date they are paid up to (paidUntil, YYYY-MM-DD)
+ * in that account's record in Firebase (subscriptions/<account id>). It is valid through the end of that day.
+ * Customers can read their own record but never write it (see firestore.rules).
+ *
  * Access PIN: people the owner trusts can unlock an account for good. The PIN itself is never in the
  * code: only its SHA-256 fingerprint is, in VITE_FREE_ACCESS_PIN_HASH (comma separated for more than
  * one PIN). Note this runs in the browser, so it keeps honest users in order; it is not a
@@ -18,28 +22,44 @@ const DAY_MS = 86_400_000;
 export interface AccessStatus {
   /** Can the user work in the app right now? */
   allowed: boolean;
-  /** Why: still inside the trial, unlocked with a PIN, or expired. */
-  reason: 'trial' | 'unlocked' | 'expired';
-  /** Whole days of trial left (0 when expired or unlocked). */
+  /** Why: still inside the trial, paid, unlocked with a PIN, or expired. */
+  reason: 'trial' | 'paid' | 'unlocked' | 'expired';
+  /** Whole days of trial (or paid time) left; 0 when expired or unlocked. */
   daysLeft: number;
+  /** The date paid up to, when the account has a valid paid record (also when it has run out). */
+  paidUntil?: string;
+}
+
+/** Moment a paidUntil date ends: the end of that day (UTC). NaN when it is not a real YYYY-MM-DD date. */
+export function paidUntilEnd(paidUntil?: string | null): number {
+  const s = (paidUntil || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN;
+  const end = new Date(`${s}T23:59:59Z`).getTime();
+  return Number.isFinite(end) ? end : NaN;
 }
 
 export function computeAccess(params: {
   accountCreatedAt?: string | number | Date | null;
   now?: number;
   unlocked?: boolean;
+  paidUntil?: string | null;
 }): AccessStatus {
   if (params.unlocked) return { allowed: true, reason: 'unlocked', daysLeft: 0 };
   const now = params.now ?? Date.now();
+  const paidEnd = paidUntilEnd(params.paidUntil);
+  const paid = Number.isFinite(paidEnd) ? { paidUntil: (params.paidUntil as string).trim() } : {};
+  if (Number.isFinite(paidEnd) && now <= paidEnd) {
+    return { allowed: true, reason: 'paid', daysLeft: Math.max(1, Math.ceil((paidEnd - now) / DAY_MS)), ...paid };
+  }
   const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
   const created = params.accountCreatedAt ? new Date(params.accountCreatedAt).getTime() : NaN;
   // Unknown creation time: do not lock anybody out by mistake.
   const start = Number.isFinite(created) ? Math.max(created, rollout) : now;
   const endsAt = start + TRIAL_DAYS * DAY_MS;
   if (now < endsAt) {
-    return { allowed: true, reason: 'trial', daysLeft: Math.max(1, Math.ceil((endsAt - now) / DAY_MS)) };
+    return { allowed: true, reason: 'trial', daysLeft: Math.max(1, Math.ceil((endsAt - now) / DAY_MS)), ...paid };
   }
-  return { allowed: false, reason: 'expired', daysLeft: 0 };
+  return { allowed: false, reason: 'expired', daysLeft: 0, ...paid };
 }
 
 export async function sha256Hex(text: string): Promise<string> {

@@ -2,17 +2,20 @@ import React, { useState } from 'react';
 import { ArrowLeft, Frown, KeyRound, Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
+import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
 import { PLAN_PRICES, TRIAL_DAYS, isAccessPinValid, rememberUnlock } from '../lib/subscription';
 
 interface Props {
   uid: string;
+  /** The date the last paid period ran to, when the account had paid before. */
+  endedOn?: string;
   onUnlocked: () => void;
 }
 
 /** Shown when the free trial is over. Same flow as Book Keeper: Login / Purchase, plus an access PIN. */
-const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
+const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
   const { logout } = useBook();
   const [view, setView] = useState<'expired' | 'purchase'>('expired');
   const [devices, setDevices] = useState(1);
@@ -77,7 +80,8 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
               1 year subscription for {devices} device{devices > 1 ? 's' : ''}
             </p>
             <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
-            {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} />}
+            <AccountIdBox uid={uid} />
+            {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} accountId={uid} />}
             {payNote && (
               <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2" role="status">
                 {payNote}
@@ -114,6 +118,9 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
           <br />
           Already purchased? Tap on Login.
         </p>
+        {endedOn && (
+          <p className="text-sm font-semibold text-amber-800">{`Your subscription ended on ${endedOn}.`}</p>
+        )}
         <div className="space-y-2">
           <button
             type="button"

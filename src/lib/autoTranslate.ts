@@ -33,6 +33,9 @@ export function translateText(input: string): string | null {
   if ((m = text.match(/^Pay (.+) to one of these, then send the payment screenshot on WhatsApp. We will activate your account.$/)))
     return `${m[1]} ان میں سے کسی ایک پر بھیجیں، پھر ادائیگی کا سکرین شاٹ واٹس ایپ پر بھیجیں۔ ہم آپ کا اکاؤنٹ چالو کر دیں گے۔`;
   if ((m = text.match(/^Date: (.+) · Status: (.+)$/))) return `تاریخ: ${m[1]} · حالت: ${translateText(m[2].toLowerCase()) ?? m[2]}`;
+  if ((m = text.match(/^Subscribed until (.+?)\.?$/))) return `سبسکرپشن ${m[1]} تک ہے`;
+  if ((m = text.match(/^Your subscription ended on (.+?)\.?$/))) return `آپ کی سبسکرپشن ${m[1]} کو ختم ہو گئی۔`;
+  if ((m = text.match(/^Subscription: (\d+) days? left\. Renew from More > Buy Subscription\.$/))) return `سبسکرپشن: ${m[1]} دن باقی۔ مزید > سبسکرپشن خریدیں سے تجدید کریں۔`;
   if ((m = text.match(/^(\d+) txns?$/))) return `${m[1]} اندراج`;
   if ((m = text.match(/^(Dr|Cr) · (\d+) txns?$/))) return `${URDU[m[1]]} · ${m[2]} اندراج`;
   if ((m = text.match(/^(\d+) items? tracked$/))) return `${m[1]} آئٹمز`;

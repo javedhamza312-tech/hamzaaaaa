@@ -1000,6 +1000,14 @@ service cloud.firestore {
       }
     }
 
+    // Paid-until note for each account (subscriptions/<account id>: paidUntil 'YYYY-MM-DD').
+    // The account may read only its own. Nobody writes it from the app: the owner sets it in the Firebase
+    // console, which does not go through these rules.
+    match /subscriptions/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
     // 5. Business Invitations (Email-Matched RBAC Onboarding)
     match /businessInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isSignedIn() && (
