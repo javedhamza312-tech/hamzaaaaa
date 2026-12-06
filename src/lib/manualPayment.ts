@@ -34,6 +34,9 @@ export function whatsappLink(number: string | undefined, text: string): string {
 
 export function readManualPaymentConfig(env: Record<string, unknown> = import.meta.env as Record<string, unknown>): ManualPaymentConfig {
   const s = (k: string) => (typeof env[k] === 'string' ? (env[k] as string) : undefined);
+  // Payment details are shown only when the owner switches them on with VITE_PAY_SHOW=true, so removing
+  // the switch hides them at once even if the details are still saved in the site settings.
+  if (s('VITE_PAY_SHOW') !== 'true') return {};
   return { jazzcash: s('VITE_PAY_JAZZCASH'), easypaisa: s('VITE_PAY_EASYPAISA'), bank: s('VITE_PAY_BANK'), whatsapp: s('VITE_PAY_WHATSAPP') };
 }
 
