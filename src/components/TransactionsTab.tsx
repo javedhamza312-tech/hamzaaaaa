@@ -206,9 +206,16 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         v.dueDate < today
     ).length;
     const draftCount = vouchers.filter((v) => v.status === 'draft' || v.isDraft).length;
+    const openSales = salesInvoices.filter((v) => (v.remainingAmount || 0) > 0.001);
+    const toReceive = openSales.reduce((s, v) => s + v.remainingAmount, 0);
+    const overdueAmt = openSales
+      .filter((v) => v.dueDate && v.dueDate < today)
+      .reduce((s, v) => s + v.remainingAmount, 0);
     const cancelledCount = vouchers.filter((v) => v.status === 'cancelled').length;
 
     return {
+      toReceive,
+      overdueAmt,
       totalInvoices: tradeInvoices.length,
       totalSalesAmt,
       paidCount,
@@ -626,6 +633,21 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     </>
   );
 
+  // PDF / Excel / CSV of the register, shown once on laptops (beside the status chips) and in the filters on phones.
+  const exportGroup = (cls: string) => (
+    <div className={`${cls} rounded overflow-hidden border border-slate-300 divide-x divide-slate-300 rtl:divide-x-reverse shrink-0`}>
+      <button type="button" onClick={handleExportRegisterPDF} className="px-2.5 py-1.5 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+        <FileDown className="w-3.5 h-3.5 text-red-600" /> PDF
+      </button>
+      <button type="button" onClick={handleExportRegisterExcel} className="px-2.5 py-1.5 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+        <FileSpreadsheet className="w-3.5 h-3.5 text-[#087C46]" /> Excel
+      </button>
+      <button type="button" onClick={handleExportRegisterCSV} className="px-2.5 py-1.5 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+        CSV
+      </button>
+    </div>
+  );
+
   const statusBadgeClass = (st: string) => {
     if (st === 'paid' || st === 'delivered' || st === 'accepted') {
       return 'bg-emerald-100 text-[#087C46]';
@@ -733,10 +755,27 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {/* SUB-TAB 1: INVOICES & VOUCHERS DASHBOARD */}
       {subTab === 'invoices' && (
         <>
-          <p className="text-xs text-slate-600">
-            {kpi.totalInvoices} {isUrdu ? 'انوائس · کل فروخت' : 'invoices · Total Sales'}{' '}
-            <span className="font-bold font-mono-num text-[#087C46]">{formatCurrency(kpi.totalSalesAmt, currency)}</span>
-          </p>
+          <div className="grid grid-cols-3 gap-2" data-testid="invoice-summary">
+            {(
+              [
+                [isUrdu ? 'کل فروخت' : 'Total sales', kpi.totalSalesAmt, 'text-[#087C46]', 'all'],
+                [isUrdu ? 'وصول کرنا ہے' : 'To receive', kpi.toReceive, 'text-slate-900', 'unpaid'],
+                [isUrdu ? 'مدت گزر گئی' : 'Overdue', kpi.overdueAmt, kpi.overdueAmt > 0 ? 'text-red-600' : 'text-slate-900', 'overdue'],
+              ] as const
+            ).map(([label, amount, color, filter]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStatusFilter(filter)}
+                className="bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer min-w-0"
+              >
+                <span className="block text-[11px] text-slate-500 truncate">{label}</span>
+                <span className={`block text-sm sm:text-base font-bold font-mono-num truncate ${color}`}>
+                  {formatCurrency(amount, currency)}
+                </span>
+              </button>
+            ))}
+          </div>
 
           {/* Status Filter Strip */}
           <div className="flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
@@ -755,6 +794,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 {statusCounts[st.key] ? <span className="ms-1 tabular-nums opacity-70">{statusCounts[st.key]}</span> : null}
               </button>
             ))}
+            {exportGroup('hidden lg:flex lg:ms-auto')}
           </div>
 
           {/* Search, Customer, Type, Date Range & Export Bar */}
@@ -828,27 +868,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               title="To Date"
               className="border border-slate-300 rounded px-2 py-1.5 text-xs"
             />
-            <button
-              type="button"
-              onClick={handleExportRegisterPDF}
-              className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <FileDown className="w-3.5 h-3.5 text-red-600" /> PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleExportRegisterExcel}
-              className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#087C46]" /> Excel
-            </button>
-            <button
-              type="button"
-              onClick={handleExportRegisterCSV}
-              className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              CSV
-            </button>
+            {exportGroup('flex lg:hidden')}
             </div>
           </div>
 
@@ -877,6 +897,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           <span className="block text-[11px] text-slate-500 truncate">
                             #{v.voucherNumber} · {voucherLabel(v, t.vouchers)} · {formatDate(v.date)}
                           </span>
+                          {(v.voucherType === 'sales' || v.voucherType === 'purchase') &&
+                            v.status !== 'draft' && v.status !== 'cancelled' && v.remainingAmount > 0.001 && (
+                              <span className={`block text-[11px] font-semibold ${v.dueDate && v.dueDate < today ? 'text-red-600' : 'text-amber-700'}`}>
+                                {isUrdu ? 'باقی' : 'Balance'} {formatCurrency(v.remainingAmount, currency)}
+                                {v.dueDate ? ` · ${isUrdu ? 'آخری تاریخ' : 'due'} ${formatDate(v.dueDate)}` : ''}
+                              </span>
+                            )}
                         </span>
                         <span className="shrink-0 text-end">
                           <span className="block text-sm font-bold font-mono-num text-slate-900">
