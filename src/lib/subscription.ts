@@ -9,10 +9,11 @@
  * in that account's record in Firebase (subscriptions/<account id>). It is valid through the end of that day.
  * Customers can read their own record but never write it (see firestore.rules).
  *
- * Access PIN: people the owner trusts can unlock an account for good. The PIN itself is never in the
- * code: only its SHA-256 fingerprint is, in VITE_FREE_ACCESS_PIN_HASH (comma separated for more than
- * one PIN). Note this runs in the browser, so it keeps honest users in order; it is not a
- * replacement for a server-side check once real payments are connected.
+ * Access PIN: people the owner trusts can unlock an account for good. Neither the PIN nor its fingerprint
+ * is in the code. The owner adds a document unlockPins/<SHA-256 of the PIN> in Firebase; the app hashes what
+ * was typed and asks whether that one document exists (see accessPin.ts and firestore.rules). Note this
+ * runs in the browser, so it keeps honest users in order; it is not a replacement for a server-side check
+ * once real payments are connected.
  */
 export const TRIAL_DAYS = 5;
 /** A plan price for people to read: whole rupees, no ".00" (accounting screens keep their two decimals). */
@@ -82,15 +83,11 @@ export async function sha256Hex(text: string): Promise<string> {
     .join('');
 }
 
-export async function isAccessPinValid(pin: string, allowedHashes: string | undefined): Promise<boolean> {
+/** True when the owner has registered this PIN. `pinExists` asks the database about one fingerprint. */
+export async function isAccessPinValid(pin: string, pinExists: (hash: string) => Promise<boolean>): Promise<boolean> {
   const clean = pin.trim();
-  if (!clean || !allowedHashes) return false;
-  const hashes = allowedHashes
-    .split(',')
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
-  if (hashes.length === 0) return false;
-  return hashes.includes(await sha256Hex(clean));
+  if (!clean) return false;
+  return pinExists(await sha256Hex(clean));
 }
 
 const unlockKey = (uid: string) => `hp-access-unlocked:${uid}`;
