@@ -4,10 +4,10 @@ import { formatCurrency } from '../lib/accountingEngine';
 import { manualPaymentMethods, readManualPaymentConfig, whatsappLink } from '../lib/manualPayment';
 
 /** How to pay by hand until online payment is connected. Shows only what the owner has filled in. */
-export const ManualPaymentInfo: React.FC<{ amount: number; devices: number }> = ({ amount, devices }) => {
+export const ManualPaymentInfo: React.FC<{ amount: number; devices: number; accountId?: string }> = ({ amount, devices, accountId }) => {
   const config = readManualPaymentConfig();
   const methods = manualPaymentMethods(config);
-  const message = `Hello, I paid ${formatCurrency(amount, 'PKR')} for ${devices} device${devices > 1 ? 's' : ''} (1 year HISABPRO subscription). Payment screenshot attached.`;
+  const message = `Hello, I paid ${formatCurrency(amount, 'PKR')} for ${devices} device${devices > 1 ? 's' : ''} (1 year HISABPRO subscription). Payment screenshot attached.${accountId ? ` My Account ID: ${accountId}` : ''}`;
   const link = whatsappLink(config.whatsapp, message);
   return (
     <div className="text-start text-sm bg-emerald-50 border border-emerald-200 rounded p-3 space-y-2" data-testid="manual-payment">

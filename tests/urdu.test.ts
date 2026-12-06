@@ -38,6 +38,9 @@ check('counts and numbers inside phrases', () => {
   assert.ok(translateText('Produced items are valued 100 more than cost. The difference will be counted as profit in your reports. Leave the produced rate empty to use the real cost.')?.includes('منافع'));
   assert.ok(translateText('Pay PKR 12,000.00 to one of these, then send the payment screenshot on WhatsApp. We will activate your account.')?.includes('واٹس ایپ'));
   assert.equal(translateText('Date: 06-12-2026 · Status: PAID'), 'تاریخ: 06-12-2026 · حالت: ادا شدہ');
+  assert.equal(translateText('Subscribed until 2027-12-06.'), 'سبسکرپشن 2027-12-06 تک ہے');
+  assert.equal(translateText('Subscribed until 2027-12-06'), 'سبسکرپشن 2027-12-06 تک ہے');
+  assert.equal(translateText('Subscription: 3 days left. Renew from More > Buy Subscription.'), 'سبسکرپشن: 3 دن باقی۔ مزید > سبسکرپشن خریدیں سے تجدید کریں۔');
   assert.equal(translateText('Price: PKR 12,000.00'), 'قیمت: PKR 12,000.00');
   assert.equal(translateText('Balance PKR 900.00 · due 06-12-2026'), 'باقی PKR 900.00 · آخری تاریخ 06-12-2026');
 });

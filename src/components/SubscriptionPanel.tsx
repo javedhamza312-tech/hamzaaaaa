@@ -4,7 +4,9 @@ import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
-import { PLAN_PRICES, computeAccess, isUnlockedOnThisDevice } from '../lib/subscription';
+import { PLAN_PRICES } from '../lib/subscription';
+import { useAccess } from '../lib/useAccess';
+import { AccountIdBox } from './AccountIdBox';
 
 const FEATURES = [
   'Complete accounting package',
@@ -26,14 +28,13 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
   const [note, setNote] = useState('');
   const [showManual, setShowManual] = useState(false);
 
-  const access = computeAccess({
-    accountCreatedAt: user?.metadata?.creationTime,
-    unlocked: user ? isUnlockedOnThisDevice(user.uid) : false,
-  });
+  const access = useAccess(user);
   const status =
     access.reason === 'unlocked'
       ? 'Your account has full access.'
-      : access.reason === 'trial'
+      : access.reason === 'paid'
+        ? `Subscribed until ${access.paidUntil}.`
+        : access.reason === 'trial'
         ? `Free trial: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left.`
         : 'Your free trial is over.';
 
@@ -109,7 +110,8 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
             </p>
             <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
           </div>
-          {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} />}
+          {user && <AccountIdBox uid={user.uid} />}
+          {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} accountId={user?.uid} />}
           {note && (
             <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" role="status">
               {note}

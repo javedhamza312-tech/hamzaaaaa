@@ -44,7 +44,7 @@ const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ def
 const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
 import TrialExpiredScreen from './components/TrialExpiredScreen';
-import { computeAccess, isUnlockedOnThisDevice } from './lib/subscription';
+import { useAccess } from './lib/useAccess';
 import { useNewVersionAvailable } from './lib/newVersion';
 import { startAutoTranslate } from './lib/autoTranslate';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
@@ -143,6 +143,7 @@ const BookWorkspace: React.FC = () => {
 
   // Once a day, while the app is open, copy the business to the connected Dropbox.
   const newVersion = useNewVersionAvailable();
+  const access = useAccess(user, Boolean(user) && unlockedUid === user?.uid);
   const autoBackupRef = useRef('');
   const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
   useEffect(() => {
@@ -178,12 +179,16 @@ const BookWorkspace: React.FC = () => {
     return <VerifyEmailScreen />;
   }
 
-  const access = computeAccess({
-    accountCreatedAt: user.metadata?.creationTime,
-    unlocked: unlockedUid === user.uid || isUnlockedOnThisDevice(user.uid),
-  });
   if (!access.allowed) {
-    return <TrialExpiredScreen uid={user.uid} onUnlocked={() => setUnlockedUid(user.uid)} />;
+    // Wait for the paid record before saying "expired", so a customer who has paid is not turned away for a moment.
+    if (!access.loaded) {
+      return (
+        <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
+          Loading HISABPRO GLOBAL...
+        </div>
+      );
+    }
+    return <TrialExpiredScreen uid={user.uid} endedOn={access.paidUntil} onUnlocked={() => setUnlockedUid(user.uid)} />;
   }
 
   const isUrdu = business?.language === 'ur';
@@ -248,6 +253,11 @@ const BookWorkspace: React.FC = () => {
       {access.reason === 'trial' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
           Free trial: {access.daysLeft} day{access.daysLeft > 1 ? 's' : ''} left
+        </div>
+      )}
+      {access.reason === 'paid' && access.daysLeft <= 7 && (
+        <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
+          {`Subscription: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left. Renew from More > Buy Subscription.`}
         </div>
       )}
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
