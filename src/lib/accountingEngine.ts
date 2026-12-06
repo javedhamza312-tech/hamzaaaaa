@@ -1493,6 +1493,16 @@ export function generateFinancialReports(params: {
   } = params;
   const balances = computeAccountBalances(accounts, journalEntries, dateFrom, dateTo);
 
+  const movementsOf = new Map<string, StockMovement[]>();
+  for (const m of stockMovements) {
+    const list = movementsOf.get(m.productId);
+    if (list) list.push(m);
+    else movementsOf.set(m.productId, [m]);
+  }
+  const stockAtStart = round2(
+    products.reduce((s, p) => addMoney(s, p.openingStock * openingRate(p, movementsOf.get(p.id) || [])), 0)
+  );
+
   const trialBalance = balances
     .filter((b) => b.netBalance > 0.001)
     .map((b) => ({
@@ -1504,9 +1514,26 @@ export function generateFinancialReports(params: {
     }));
 
   // Opening balances are entered one-sided, so the owner's opening equity is the other side.
-  const openingSigned = round2(
+  const accountOpeningSigned = round2(
     accounts.reduce((s, a) => addMoney(s, (a.openingType === 'Dr' ? 1 : -1) * (Number(a.openingBalance) || 0)), 0)
   );
+  // The opening stock of the products is not a journal entry. Without this the Inventory row shows only
+  // what moved since (often a credit) and the opening stock is missing from the trial balance.
+  const inventoryAccount = accounts.find((a) => a.systemCode === 'INVENTORY_MAIN');
+  if (inventoryAccount && stockAtStart > 0.001) {
+    const row = trialBalance.find((r) => r.accountId === inventoryAccount.id);
+    const signed = (row ? row.debit - row.credit : 0) + stockAtStart;
+    const next = {
+      accountId: inventoryAccount.id,
+      accountName: inventoryAccount.name,
+      category: inventoryAccount.category,
+      debit: signed > 0 ? round2(signed) : 0,
+      credit: signed < 0 ? round2(-signed) : 0,
+    };
+    if (row) Object.assign(row, next);
+    else trialBalance.push(next);
+  }
+  const openingSigned = round2(accountOpeningSigned + stockAtStart);
   if (Math.abs(openingSigned) > 0.001) {
     trialBalance.push({
       accountId: 'opening-balance-equity',
@@ -1539,15 +1566,7 @@ export function generateFinancialReports(params: {
   //   cost of sales = stock outside the ledger at the start + net purchases + COGS ledger
   //                   − stock outside the ledger at the end
   // Grouped once: looking through every movement for every product is slow with large books.
-  const movementsOf = new Map<string, StockMovement[]>();
-  for (const m of stockMovements) {
-    const list = movementsOf.get(m.productId);
-    if (list) list.push(m);
-    else movementsOf.set(m.productId, [m]);
-  }
-  let openingStockValue = round2(
-    products.reduce((s, p) => addMoney(s, p.openingStock * openingRate(p, movementsOf.get(p.id) || [])), 0)
-  );
+  let openingStockValue = stockAtStart;
   let startOutsideLedger = openingStockValue;
   if (dateFrom) {
     const start = dayBefore(dateFrom);
