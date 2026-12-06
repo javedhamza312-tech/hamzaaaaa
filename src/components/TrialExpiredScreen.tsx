@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ArrowLeft, Frown, KeyRound, Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
+import { ManualPaymentInfo } from './ManualPaymentInfo';
+import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
 import { PLAN_PRICES, TRIAL_DAYS, isAccessPinValid, rememberUnlock } from '../lib/subscription';
 
 interface Props {
@@ -18,6 +20,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
   const [pinError, setPinError] = useState('');
   const [checking, setChecking] = useState(false);
   const [payNote, setPayNote] = useState('');
+  const [showManual, setShowManual] = useState(false);
   const [loginNote, setLoginNote] = useState('');
 
   const unlock = async (e: React.FormEvent) => {
@@ -74,6 +77,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
               1 year subscription for {devices} device{devices > 1 ? 's' : ''}
             </p>
             <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
+            {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} />}
             {payNote && (
               <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2" role="status">
                 {payNote}
@@ -83,9 +87,14 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
         </main>
         <button
           type="button"
-          onClick={() =>
-            setPayNote('Online payment is not switched on yet. Please contact support to buy your subscription.')
-          }
+          onClick={() => {
+            if (hasManualPayment(readManualPaymentConfig())) {
+              setPayNote('');
+              setShowManual(true);
+            } else {
+              setPayNote('Online payment is not switched on yet. Please contact support to buy your subscription.');
+            }
+          }}
           className="h-14 bg-[#087C46] text-white font-medium tracking-wide"
         >
           PAY NOW

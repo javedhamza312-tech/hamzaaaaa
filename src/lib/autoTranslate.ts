@@ -1,6 +1,7 @@
 import { URDU as BASE } from './urduDictionary';
 import { SIDE_LABELS, URDU_MORE } from './urduDictionaryMore';
 import { URDU_ERRORS } from './urduDictionaryErrors';
+import { INVOICE_LABELS_UR } from './urduInvoiceLabels';
 
 const URDU: Record<string, string> = { ...BASE, ...URDU_MORE, ...URDU_ERRORS };
 
@@ -29,6 +30,9 @@ export function translateText(input: string): string | null {
   if ((m = text.match(/^Free trial: (\d+) days? left\.?$/))) return `مفت آزمائش: ${m[1]} دن باقی`;
   if ((m = text.match(/^Produced items are valued (.+) (more|less) than cost\. The difference will be counted as (profit|a loss) in your reports\. Leave the produced rate empty to use the real cost\.$/)))
     return `تیار مال کی قیمت لاگت سے ${m[1]} ${m[2] === 'more' ? 'زیادہ' : 'کم'} لگائی گئی ہے۔ یہ فرق آپ کی رپورٹس میں ${m[3] === 'profit' ? 'منافع' : 'نقصان'} گنا جائے گا۔ اصل لاگت لینے کے لیے تیار مال کا ریٹ خالی چھوڑیں۔`;
+  if ((m = text.match(/^Pay (.+) to one of these, then send the payment screenshot on WhatsApp. We will activate your account.$/)))
+    return `${m[1]} ان میں سے کسی ایک پر بھیجیں، پھر ادائیگی کا سکرین شاٹ واٹس ایپ پر بھیجیں۔ ہم آپ کا اکاؤنٹ چالو کر دیں گے۔`;
+  if ((m = text.match(/^Date: (.+) · Status: (.+)$/))) return `تاریخ: ${m[1]} · حالت: ${translateText(m[2].toLowerCase()) ?? m[2]}`;
   if ((m = text.match(/^(\d+) txns?$/))) return `${m[1]} اندراج`;
   if ((m = text.match(/^(Dr|Cr) · (\d+) txns?$/))) return `${URDU[m[1]]} · ${m[2]} اندراج`;
   if ((m = text.match(/^(\d+) items? tracked$/))) return `${m[1]} آئٹمز`;
@@ -73,8 +77,10 @@ export function startAutoTranslate(root: HTMLElement = document.body): () => voi
     const known = textNodes.get(node);
     const value = node.nodeValue ?? '';
     if (known && value === known.translated) return;
-    if (skipped(node.parentElement)) return;
-    const out = translateText(value);
+    // Inside the printed invoice only its fixed labels are translated, never what the user typed.
+    const inInvoice = Boolean(node.parentElement?.closest('.paper'));
+    if (inInvoice ? node.parentElement?.closest('[data-no-translate]') : skipped(node.parentElement)) return;
+    const out = inInvoice ? (INVOICE_LABELS_UR[value.trim()] ?? null) : translateText(value);
     if (out === null) {
       if (known) textNodes.delete(node);
       return;

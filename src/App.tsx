@@ -45,6 +45,7 @@ const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
 import TrialExpiredScreen from './components/TrialExpiredScreen';
 import { computeAccess, isUnlockedOnThisDevice } from './lib/subscription';
+import { useNewVersionAvailable } from './lib/newVersion';
 import { startAutoTranslate } from './lib/autoTranslate';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
 const SendMessagePrompt = React.lazy(() => import('./components/SendMessagePrompt').then((m) => ({ default: m.SendMessagePrompt })));
@@ -141,6 +142,7 @@ const BookWorkspace: React.FC = () => {
   }, [user, emailPending]);
 
   // Once a day, while the app is open, copy the business to the connected Dropbox.
+  const newVersion = useNewVersionAvailable();
   const autoBackupRef = useRef('');
   const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
   useEffect(() => {
@@ -237,6 +239,12 @@ const BookWorkspace: React.FC = () => {
 
   return (
     <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
+      {newVersion && (
+        <div className="bg-emerald-50 text-emerald-800 text-xs text-center py-1.5 no-print flex items-center justify-center gap-3" role="status">
+          <span>A new version is available.</span>
+          <button onClick={() => window.location.reload()} className="font-bold underline cursor-pointer">Refresh</button>
+        </div>
+      )}
       {access.reason === 'trial' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
           Free trial: {access.daysLeft} day{access.daysLeft > 1 ? 's' : ''} left
