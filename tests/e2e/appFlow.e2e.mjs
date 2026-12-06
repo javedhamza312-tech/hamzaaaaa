@@ -7,8 +7,8 @@
  * How to run (from the project folder):
  *   1. npm i --no-save playwright-core        (Chrome must be installed)
  *   2. start the emulators:  npx firebase-tools@15 emulators:start --only auth,firestore --project demo-hisabui
- *   3. start the app:        VITE_USE_EMULATORS=true VITE_FREE_ACCESS_PIN_HASH=<sha256 of the PIN> npx vite --port 3999
- *   4. APP_PIN=<the PIN> node tests/e2e/appFlow.e2e.mjs
+ *   3. start the app:        VITE_USE_EMULATORS=true npx vite --port 3999
+ *   4. APP_PIN=<any test PIN> node tests/e2e/appFlow.e2e.mjs   (the script registers that PIN in the emulator itself)
  * The app's firebase.ts must point at the emulator ports used below (auth 9099, firestore 8090).
  */
 import fs from 'node:fs';
@@ -18,13 +18,22 @@ const APP = process.env.APP_URL || 'http://127.0.0.1:3999/';
 const AUTH = process.env.AUTH_EMULATOR || 'http://127.0.0.1:9099/emulator/v1/projects/demo-hisabui';
 const FIRESTORE = process.env.FIRESTORE_EMULATOR || 'http://127.0.0.1:8090';
 const PIN = process.env.APP_PIN;
-if (!PIN) throw new Error('Set APP_PIN to the access PIN whose SHA-256 the app was started with.');
+if (!PIN) throw new Error('Set APP_PIN to a test PIN; it is registered in the emulator as unlockPins/<sha256>.');
 
 const rules = fs.readFileSync(process.env.RULES_FILE || new URL('../../firestore.rules', import.meta.url), 'utf8');
 await fetch(`${FIRESTORE}/emulator/v1/projects/demo-hisabui:securityRules`, {
   method: 'PUT',
   body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: rules }] } }),
 });
+
+// The owner registers a PIN by adding a document named after its SHA-256 (the emulator's "owner" token skips the rules).
+const fingerprint = (await import('node:crypto')).createHash('sha256').update(PIN).digest('hex');
+const added = await fetch(`${FIRESTORE}/v1/projects/demo-hisabui/databases/(default)/documents/unlockPins?documentId=${fingerprint}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+  body: JSON.stringify({ fields: { note: { stringValue: 'e2e test PIN' } } }),
+});
+if (!added.ok && added.status !== 409) throw new Error('could not register the test PIN: ' + added.status);
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.firebaseapp.com ~NOTFOUND'] });
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 800 } })).newPage();

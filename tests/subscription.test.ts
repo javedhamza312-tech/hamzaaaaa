@@ -50,12 +50,18 @@ await check('a PIN unlock still wins, and paid time does not shorten a running t
 });
 await check('PIN: matches only its own fingerprint', async () => {
   const h = await sha256Hex('4827');
-  assert.equal(await isAccessPinValid('4827', h), true);
-  assert.equal(await isAccessPinValid(' 4827 ', `${await sha256Hex('1111')}, ${h}`), true);
-  assert.equal(await isAccessPinValid('4828', h), false);
-  assert.equal(await isAccessPinValid('', h), false);
-  assert.equal(await isAccessPinValid('4827', undefined), false);
-  assert.equal(await isAccessPinValid('4827', ''), false);
+  const asked: string[] = [];
+  const registered = async (hash: string) => (asked.push(hash), hash === h);
+  assert.equal(await isAccessPinValid('4827', registered), true);
+  assert.equal(await isAccessPinValid(' 4827 ', registered), true);
+  assert.equal(await isAccessPinValid('4828', registered), false);
+  assert.equal(await isAccessPinValid('', registered), false);
+  assert.equal(await isAccessPinValid('   ', registered), false);
+  // Only the fingerprint is ever sent to the database, never the PIN itself, and an empty PIN asks nothing.
+  assert.equal(asked.length, 3);
+  assert.ok(asked.every((x) => /^[0-9a-f]{64}$/.test(x) && x !== '4827'));
+  // A database that cannot answer must not unlock anyone.
+  await assert.rejects(isAccessPinValid('4827', async () => { throw new Error('offline'); }));
 });
 await check('plan prices read as whole rupees', () => {
   assert.equal(formatPlanPrice(12000), 'PKR 12,000');
