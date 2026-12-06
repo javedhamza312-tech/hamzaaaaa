@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Check, Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
+import { ManualPaymentInfo } from './ManualPaymentInfo';
+import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
 import { PLAN_PRICES, computeAccess, isUnlockedOnThisDevice } from '../lib/subscription';
 
 const FEATURES = [
@@ -22,6 +24,7 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
   const [tab, setTab] = useState<'about' | 'buy'>('buy');
   const [devices, setDevices] = useState(1);
   const [note, setNote] = useState('');
+  const [showManual, setShowManual] = useState(false);
 
   const access = computeAccess({
     accountCreatedAt: user?.metadata?.creationTime,
@@ -106,6 +109,7 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
             </p>
             <p className="text-2xl font-bold text-[#087C46]">Price: {formatCurrency(PLAN_PRICES[devices], 'PKR')}</p>
           </div>
+          {showManual && <ManualPaymentInfo amount={PLAN_PRICES[devices]} devices={devices} />}
           {note && (
             <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" role="status">
               {note}
@@ -132,9 +136,14 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
             </button>
             <button
               type="button"
-              onClick={() =>
-                setNote('Online payment is not switched on yet. Please contact support to buy your subscription.')
-              }
+              onClick={() => {
+                if (hasManualPayment(readManualPaymentConfig())) {
+                  setNote('');
+                  setShowManual(true);
+                } else {
+                  setNote('Online payment is not switched on yet. Please contact support to buy your subscription.');
+                }
+              }}
               className="h-11 rounded bg-[#087C46] text-white text-sm font-medium"
             >
               Buy
