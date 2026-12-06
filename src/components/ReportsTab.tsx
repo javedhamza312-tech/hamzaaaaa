@@ -779,6 +779,7 @@ export const ReportsTab: React.FC = () => {
     balanceSheet,
     cashFlow,
     expenseStats,
+    ledgerExpenses,
     expenseGroupBy,
     aging,
     agingSide,
