@@ -14,7 +14,7 @@
  * one PIN). Note this runs in the browser, so it keeps honest users in order; it is not a
  * replacement for a server-side check once real payments are connected.
  */
-export const TRIAL_DAYS = 15;
+export const TRIAL_DAYS = 5;
 export const ROLLOUT_DATE = '2026-12-06';
 
 const DAY_MS = 86_400_000;
