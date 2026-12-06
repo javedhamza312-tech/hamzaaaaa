@@ -666,7 +666,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               className="bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer min-w-0"
             >
               <span className="block text-[11px] text-slate-500 truncate">{label}</span>
-              <span className={`block text-sm sm:text-base font-bold font-mono-num truncate ${color}`}>
+              <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${color}`}>
                 {formatCurrency(amount, currency)}
               </span>
             </button>

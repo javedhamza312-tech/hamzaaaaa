@@ -28,10 +28,12 @@ import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
 import { SubscriptionPanel } from './SubscriptionPanel';
+import { computeAccess, isUnlockedOnThisDevice } from '../lib/subscription';
 import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { ResetEntriesPanel } from './ResetEntriesPanel';
+import { StockInFixPanel } from './StockInFixPanel';
 import { useBook } from '../context/BookContext';
 import { TabHeader } from './TabHeader';
 import { formatCurrency } from '../lib/accountingEngine';
@@ -185,6 +187,10 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, logout, t, setActiveTab } =
     useBook();
 
+  const moreAccess = computeAccess({
+    accountCreatedAt: user?.metadata?.creationTime,
+    unlocked: user ? isUnlockedOnThisDevice(user.uid) : false,
+  });
   const [section, setSection] = useState<MoreSection>(
     initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu')
   );
@@ -483,7 +489,34 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
         title={sectionTitle[section]}
         onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
       />
-      {section === 'menu' && <MoreList rows={menuRows} />}
+      {section === 'menu' && (
+        <>
+          <button
+            type="button"
+            onClick={() => setSection('subscription')}
+            data-testid="more-account-card"
+            className="w-full bg-white border border-slate-200 rounded-md px-3.5 py-3 flex items-center gap-3 text-start hover:border-[#087C46] cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-[#087C46] text-white text-base font-bold flex items-center justify-center shrink-0">
+              {Array.from(business?.businessName || 'H')[0]?.toUpperCase()}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span dir="auto" className="block text-sm font-bold text-slate-900 truncate">{business?.businessName}</span>
+              <span className="block text-[11px] text-slate-500 truncate">{user?.email}</span>
+            </span>
+            <span
+              className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${
+                moreAccess.reason === 'trial' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-[#087C46]'
+              }`}
+            >
+              {moreAccess.reason === 'trial'
+                ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
+                : 'Full access'}
+            </span>
+          </button>
+          <MoreList rows={menuRows} />
+        </>
+      )}
 
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
@@ -1245,6 +1278,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {section === 'signin' && <SignInMethodsPanel />}
 
+      {section === 'backup' && <StockInFixPanel />}
       {section === 'backup' && <ResetEntriesPanel />}
     </div>
   );

@@ -119,6 +119,7 @@ export const ReportsTab: React.FC = () => {
   const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t } =
     useBook();
   const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
+  const [reportSearch, setReportSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [comparePrev, setComparePrev] = useState(false);
@@ -1117,12 +1118,25 @@ export const ReportsTab: React.FC = () => {
   return (
     <div className="space-y-3">
       <TabHeader title={t.tabs.reports} />
+      <input
+        type="search"
+        value={reportSearch}
+        onChange={(e) => setReportSearch(e.target.value)}
+        placeholder="Search reports..."
+        aria-label="Search reports"
+        className="w-full min-h-[40px] px-4 text-sm border border-slate-300 rounded-full bg-white focus:outline-none focus:border-[#087C46]"
+      />
       <div className="bg-slate-100 border border-slate-200 rounded-md pb-1">
-        {REPORT_GROUPS.map((group) => (
+        {REPORT_GROUPS.map((group) => {
+          const q = reportSearch.trim().toLowerCase();
+          const shown = REPORT_MENU.filter(
+            (rm) => group.keys.includes(rm.key) && (!q || `${rm.title} ${rm.desc}`.toLowerCase().includes(q))
+          );
+          return shown.length === 0 ? null : (
           <section key={group.title} className="p-2 sm:p-3">
             <h3 className="text-base text-slate-900 mb-2">{group.title}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {REPORT_MENU.filter((rm) => group.keys.includes(rm.key)).map((rm) => (
+              {shown.map((rm) => (
                 <button
                   key={rm.key}
                   onClick={() => setActiveReport(rm.key)}
@@ -1138,7 +1152,11 @@ export const ReportsTab: React.FC = () => {
               ))}
             </div>
           </section>
-        ))}
+          );
+        })}
+        {reportSearch.trim() && !REPORT_MENU.some((rm) => `${rm.title} ${rm.desc}`.toLowerCase().includes(reportSearch.trim().toLowerCase())) && (
+          <p className="p-6 text-center text-sm text-slate-500">{t.common.noRecords}</p>
+        )}
       </div>
     </div>
   );

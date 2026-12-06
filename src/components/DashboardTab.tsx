@@ -490,6 +490,27 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         ))}
       </section>
 
+      {/* AT A GLANCE: sales, profit and stock for the dates chosen above */}
+      <section className="grid grid-cols-3 gap-2" data-testid="glance">
+        {[
+          { label: t.dashboard.totalSales, value: metrics.totalSales, color: 'text-[#087C46]', go: () => navigateTransactions({}) },
+          { label: t.dashboard.profit, value: metrics.profit, color: metrics.profit < 0 ? 'text-red-600' : 'text-[#087C46]', go: () => setActiveTab('reports') },
+          { label: t.dashboard.inventoryValue, value: metrics.inventoryValue, color: 'text-slate-900', go: () => setActiveTab('inventory') },
+        ].map((card) => (
+          <button
+            key={card.label}
+            type="button"
+            onClick={card.go}
+            className="min-w-0 bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer"
+          >
+            <span className="block text-[11px] text-slate-500 truncate">{card.label}</span>
+            <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${card.color}`}>
+              {formatCurrency(card.value, currency)}
+            </span>
+          </button>
+        ))}
+      </section>
+
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-2">
       {/* INVOICES */}
       <section className="bg-white rounded-sm shadow-sm border border-slate-200 px-3 pt-2 pb-3">

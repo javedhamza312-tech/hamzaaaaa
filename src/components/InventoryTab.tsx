@@ -553,6 +553,25 @@ export const InventoryTab: React.FC = () => {
       {/* ITEM LIST */}
       {subTab === 'products' && (
         <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
+            {(
+              [
+                ['Stock value', formatCurrency(stockProducts.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchaseRate, 0), currency), 'text-slate-900', 'all'],
+                ['Low stock', String(stockAlerts.lowStock.length), stockAlerts.lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900', 'low'],
+                ['Out of stock', String(stockAlerts.outOfStock.length), stockAlerts.outOfStock.length > 0 ? 'text-red-600' : 'text-slate-900', 'out'],
+              ] as const
+            ).map(([label, value, color, filter]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStatusFilter(filter as StockStatusFilter)}
+                className="min-w-0 bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer"
+              >
+                <span className="block text-[11px] text-slate-500 truncate">{label}</span>
+                <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${color}`}>{value}</span>
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
               <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
