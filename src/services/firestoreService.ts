@@ -626,10 +626,14 @@ async function provisionBusinessAccountsAndWarehouse(
  */
 export async function initializeBusinessIfNeeded(user: User): Promise<void> {
   const uid = user.uid;
+  let createdNow = false;
   try {
     // 1. Ensure user profile doc exists (non-destructive)
     const userRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userRef);
+    const businessRef = doc(db, 'businesses', uid);
+    const membershipRef = doc(db, 'users', uid, 'businessMemberships', uid);
+    // The three checks do not depend on each other, so they travel together (one wait, not three).
+    const [userSnap, snap, membershipSnap] = await Promise.all([getDoc(userRef), getDoc(businessRef), getDoc(membershipRef)]);
     if (!userSnap.exists()) {
       await setDoc(userRef, {
         uid,
@@ -645,8 +649,6 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
     }
 
     // 2. Check existing personal business doc or memberships
-    const businessRef = doc(db, 'businesses', uid);
-    const snap = await getDoc(businessRef);
     let bizSnapshotData: Record<string, unknown>;
 
     if (!snap.exists()) {
@@ -659,6 +661,7 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
       }
       const profilePayload = buildBusinessProfilePayload(uid, user);
       await setDoc(businessRef, profilePayload);
+      createdNow = true;
       bizSnapshotData = profilePayload;
     } else {
       const data = snap.data() as Record<string, unknown>;
@@ -710,8 +713,6 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
       });
     }
 
-    const membershipRef = doc(db, 'users', uid, 'businessMemberships', uid);
-    const membershipSnap = await getDoc(membershipRef);
     if (!membershipSnap.exists()) {
       await setDoc(membershipRef, {
         businessId: uid,
@@ -734,11 +735,12 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
   }
   // Chart of Accounts repair is idempotent and re-run for the active business by BookContext,
   // so a failure here must not block sign-in.
-  try {
-    await provisionBusinessAccountsAndWarehouse(uid, uid);
-  } catch (err) {
+  // A brand-new business needs its accounts before the first screen. An existing one only gets this
+  // check as a safety net, so sign-in does not wait for it (BookContext repairs missing accounts too).
+  const provision = provisionBusinessAccountsAndWarehouse(uid, uid).catch((err) => {
     console.error('[ChartOfAccounts] provisioning failed for', uid, err);
-  }
+  });
+  if (createdNow) await provision;
 }
 
 export async function saveMessageSettings(businessId: string, settings: MessageSettings): Promise<void> {
