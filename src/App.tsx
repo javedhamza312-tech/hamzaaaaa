@@ -43,6 +43,8 @@ const TransactionsTab = React.lazy(() => screenFiles.transactions().then((m) => 
 const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ default: m.InventoryTab })));
 const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
+import TrialExpiredScreen from './components/TrialExpiredScreen';
+import { computeAccess, isUnlockedOnThisDevice } from './lib/subscription';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
 const SendMessagePrompt = React.lazy(() => import('./components/SendMessagePrompt').then((m) => ({ default: m.SendMessagePrompt })));
 const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
@@ -79,6 +81,7 @@ const BookWorkspace: React.FC = () => {
     t,
   } = useBook();
 
+  const [unlockedUid, setUnlockedUid] = useState('');
   const [accountCategoryPreset, setAccountCategoryPreset] = useState<string>('All');
   const [autoOpenAddAccount, setAutoOpenAddAccount] = useState<boolean>(false);
   const [transactionFilterPreset, setTransactionFilterPreset] = useState<{
@@ -165,6 +168,14 @@ const BookWorkspace: React.FC = () => {
     return <VerifyEmailScreen />;
   }
 
+  const access = computeAccess({
+    accountCreatedAt: user.metadata?.creationTime,
+    unlocked: unlockedUid === user.uid || isUnlockedOnThisDevice(user.uid),
+  });
+  if (!access.allowed) {
+    return <TrialExpiredScreen uid={user.uid} onUnlocked={() => setUnlockedUid(user.uid)} />;
+  }
+
   const isUrdu = business?.language === 'ur';
 
   const toggleLanguage = async () => {
@@ -218,6 +229,11 @@ const BookWorkspace: React.FC = () => {
 
   return (
     <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
+      {access.reason === 'trial' && access.daysLeft <= 7 && (
+        <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
+          Free trial: {access.daysLeft} day{access.daysLeft > 1 ? 's' : ''} left
+        </div>
+      )}
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
       <header className="sticky top-0 z-30 h-14 lg:h-12 bg-[#087C46] text-white px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-sm no-print">
         <div className="flex items-center gap-2 min-w-0">
