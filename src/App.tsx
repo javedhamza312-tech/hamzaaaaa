@@ -444,12 +444,12 @@ const BookWorkspace: React.FC = () => {
             key={item.key}
             onClick={item.onClick}
             aria-current={item.active ? 'page' : undefined}
-            className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 cursor-pointer ${
+            className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 cursor-pointer ${
               item.active ? 'text-[#087C46] font-bold' : 'text-slate-500'
             }`}
           >
             {item.icon}
-            <span className="text-[11px] leading-tight truncate max-w-full">{item.label}</span>
+            <span className="text-[10.5px] leading-tight truncate max-w-full">{item.label}</span>
           </button>
         ))}
       </nav>

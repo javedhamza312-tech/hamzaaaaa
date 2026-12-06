@@ -491,7 +491,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </section>
 
       {/* AT A GLANCE: sales, profit and stock for the dates chosen above */}
-      <section className="grid grid-cols-3 gap-2" data-testid="glance">
+      <section className="grid grid-cols-3 gap-2 lg:hidden" data-testid="glance">
         {[
           { label: t.dashboard.totalSales, value: metrics.totalSales, color: 'text-[#087C46]', go: () => navigateTransactions({}) },
           { label: t.dashboard.profit, value: metrics.profit, color: metrics.profit < 0 ? 'text-red-600' : 'text-[#087C46]', go: () => setActiveTab('reports') },
