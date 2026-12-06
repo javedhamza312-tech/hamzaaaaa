@@ -16,8 +16,19 @@ export function manualPaymentMethods(config: ManualPaymentConfig): Array<{ label
   return rows.filter(([, v]) => (v || '').trim()).map(([label, v]) => ({ label, detail: (v as string).trim() }));
 }
 
+/**
+ * wa.me needs the country code and no leading zero. People type a Pakistani mobile number the way they
+ * dial it (0325 1643667), so 03xx... becomes 923xx... ; numbers that already start with 92 or 00 are kept.
+ */
+export function whatsappDigits(number: string | undefined): string {
+  let digits = (number || '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0')) digits = '92' + digits.slice(1);
+  return digits;
+}
+
 export function whatsappLink(number: string | undefined, text: string): string {
-  const digits = (number || '').replace(/\D/g, '');
+  const digits = whatsappDigits(number);
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : '';
 }
 
