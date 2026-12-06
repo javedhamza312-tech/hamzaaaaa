@@ -1,4 +1,4 @@
-import { round2, type Account, type JournalEntry, type JournalLineInput } from '../types/accounting';
+import { round2, type Account, type JournalEntry, type JournalLineInput, type StockMovement } from '../types/accounting';
 import { findSystemAccount } from './chartOfAccounts';
 
 /** Voucher number of the correcting journal, so a second run knows how much is already moved. */
@@ -21,17 +21,23 @@ export interface StockInProfitFinding {
  * starts with STK- and whose narration starts with "IN ". Stock counts (adjustments) are left alone:
  * a gain found while counting is profit by design.
  */
-export function findStockInCountedAsProfit(accounts: Account[], journalEntries: JournalEntry[]): StockInProfitFinding {
+export function findStockInCountedAsProfit(
+  accounts: Account[],
+  journalEntries: JournalEntry[],
+  stockMovements: StockMovement[] = []
+): StockInProfitFinding {
   const adj = findSystemAccount(accounts, 'INVENTORY_ADJ');
   if (!adj) return { entries: [], counted: 0, alreadyMoved: 0, remaining: 0 };
 
+  // A Stock In is recognised by its narration, or by the stock movement the entry belongs to.
+  const stockInVouchers = new Set(stockMovements.filter((m) => m.movementType === 'in' && m.voucherNumber).map((m) => m.voucherNumber));
   const entries = journalEntries.filter(
     (e) =>
       e.accountId === adj.id &&
       e.credit > 0 &&
       e.debit === 0 &&
       (e.voucherNumber || '').startsWith('STK-') &&
-      (e.narration || '').toUpperCase().startsWith('IN ')
+      ((e.narration || '').toUpperCase().startsWith('IN ') || stockInVouchers.has(e.voucherNumber || ''))
   );
   const counted = round2(entries.reduce((s, e) => s + e.credit, 0));
   const alreadyMoved = round2(

@@ -44,6 +44,13 @@ check('moving it to capital takes the false profit away and keeps the books bala
   assert.equal(again.remaining, 0);
 });
 
+check('an entry whose narration was changed is still found through its stock movement', () => {
+  const odd = post('2026-10-05', 'STK-ODD1', buildStockAdjustmentJournalLines({ deltaQty: 3, unitCost: 10, accounts, narration: 'Stock increase at cost' }));
+  assert.equal(findStockInCountedAsProfit(accounts, odd).remaining, 0);
+  const mv = [{ movementType: 'in', voucherNumber: 'STK-ODD1' }] as never;
+  assert.equal(findStockInCountedAsProfit(accounts, odd, mv).remaining, 30);
+});
+
 check('nothing to do when there is no old Stock In', () => {
   assert.equal(findStockInCountedAsProfit(accounts, [...fixedStyle, ...countGain]).remaining, 0);
   assert.throws(() => buildStockInFixLines(accounts, 0));

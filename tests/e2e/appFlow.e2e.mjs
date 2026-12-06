@@ -72,9 +72,9 @@ await step('More > Buy Subscription: plans, price and honest "not connected" not
   await button('More').click();
   await wait();
   await page.getByText('Buy Subscription', { exact: true }).first().click();
-  for (const t of ['Complete accounting package', 'Price: PKR 24,900', 'Already Purchased?']) await page.getByText(t).first().waitFor({ timeout: 5000 });
+  for (const t of ['Complete accounting package', 'Price: PKR 12,000', 'Already Purchased?']) await page.getByText(t).first().waitFor({ timeout: 5000 });
   await page.getByRole('radio', { name: '3', exact: true }).click();
-  await page.getByText('Price: PKR 59,900').waitFor({ timeout: 3000 });
+  await page.getByText('Price: PKR 36,000').waitFor({ timeout: 3000 });
   await button('Buy').click();
   await page.getByText('Online payment is not switched on yet').waitFor({ timeout: 3000 });
 });

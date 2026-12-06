@@ -79,11 +79,11 @@ export function rememberUnlock(uid: string): void {
   }
 }
 
-/** Plans shown on the purchase screen. Prices are PKR per year and are placeholders until confirmed. */
+/** Plans shown on the purchase screen: PKR 12,000 per device per year. */
 export const PLAN_PRICES: Record<number, number> = {
-  1: 24900,
-  2: 44900,
-  3: 59900,
-  4: 74900,
-  5: 89900,
+  1: 12000,
+  2: 24000,
+  3: 36000,
+  4: 48000,
+  5: 60000,
 };
