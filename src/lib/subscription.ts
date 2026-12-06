@@ -16,6 +16,11 @@
  */
 export const TRIAL_DAYS = 5;
 export const ROLLOUT_DATE = '2026-12-06';
+/**
+ * Accounts created before this moment have no free trial any more: they need a subscription (paidUntil) or the PIN.
+ * Accounts created after it get the normal TRIAL_DAYS.
+ */
+export const TRIAL_ENDED_FOR_ACCOUNTS_BEFORE = '2026-12-06T12:00:00Z';
 
 const DAY_MS = 86_400_000;
 
@@ -56,7 +61,9 @@ export function computeAccess(params: {
   // Unknown creation time: do not lock anybody out by mistake.
   const start = Number.isFinite(created) ? Math.max(created, rollout) : now;
   const endsAt = start + TRIAL_DAYS * DAY_MS;
-  if (now < endsAt) {
+  const existingBefore = new Date(TRIAL_ENDED_FOR_ACCOUNTS_BEFORE).getTime();
+  const trialEnded = Number.isFinite(created) && created < existingBefore;
+  if (!trialEnded && now < endsAt) {
     return { allowed: true, reason: 'trial', daysLeft: Math.max(1, Math.ceil((endsAt - now) / DAY_MS)), ...paid };
   }
   return { allowed: false, reason: 'expired', daysLeft: 0, ...paid };
