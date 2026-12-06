@@ -1186,6 +1186,9 @@ export interface PartyAnalyticsRow {
 export function generateProductAndCustomerAnalytics(params: {
   vouchers: Voucher[];
   products: Product[];
+  /** With these, the cost is what was posted to Cost of Goods Sold for each sale. */
+  journalEntries?: JournalEntry[];
+  accounts?: Account[];
   dateFrom?: string;
   dateTo?: string;
 }): {
@@ -1193,10 +1196,23 @@ export function generateProductAndCustomerAnalytics(params: {
   topCustomers: PartyAnalyticsRow[];
   topSuppliers: PartyAnalyticsRow[];
 } {
-  const { vouchers, products, dateFrom, dateTo } = params;
+  const { vouchers, products, journalEntries, accounts, dateFrom, dateTo } = params;
   const costLookup = new Map<string, number>();
+  const stockItem = new Set<string>();
   for (const p of products) {
     costLookup.set(p.id, Number(p.purchaseRate) || 0);
+    if (!isService(p)) stockItem.add(p.id);
+  }
+  // Cost of Goods Sold posted with each voucher (a return posts the reverse).
+  const cogsIds = new Set(
+    (accounts || []).filter((a) => a.systemCode === 'COST_OF_GOODS_SOLD').map((a) => a.id)
+  );
+  const postedCost = new Map<string, number>();
+  if (journalEntries && cogsIds.size > 0) {
+    for (const e of journalEntries) {
+      if (!e.voucherId || !cogsIds.has(e.accountId)) continue;
+      postedCost.set(e.voucherId, addMoney(postedCost.get(e.voucherId) || 0, subMoney(e.debit || 0, e.credit || 0)));
+    }
   }
 
   const prodMap = new Map<string, ProductProfitabilityRow>();
@@ -1212,13 +1228,28 @@ export function generateProductAndCustomerAnalytics(params: {
       const sign = v.voucherType === 'sales' ? 1 : -1;
       let invoiceCost = 0;
 
-      for (const item of v.items || []) {
+      // Split what was posted between the stock items by their share of cost; with nothing posted
+      // (older books) fall back to each item's current cost. An item without a known cost costs 0.
+      const lines = v.items || [];
+      const weight = (i: VoucherLineItem) =>
+        stockItem.has(i.productId) ? Math.abs(Number(i.quantity) || 0) * (costLookup.get(i.productId) || 0) : 0;
+      const totalWeight = lines.reduce((s, i) => s + weight(i), 0);
+      const posted = postedCost.get(v.id);
+      const costOf = (i: VoucherLineItem, qtySigned: number) => {
+        if (!stockItem.has(i.productId)) return 0;
+        if (posted !== undefined) {
+          const share = totalWeight > 0 ? weight(i) / totalWeight : 0;
+          return round2(posted * share);
+        }
+        return round2((costLookup.get(i.productId) || 0) * qtySigned);
+      };
+
+      for (const item of lines) {
         const qtySigned = round2((Number(item.quantity) || 0) * sign);
         const netRevSigned = round2(
           (Number(item.taxableAmount ?? item.lineTotal) || 0) * sign
         );
-        const unitCost = costLookup.get(item.productId) ?? round2((Number(item.rate) || 0) * 0.7);
-        const itemCostSigned = round2(unitCost * qtySigned);
+        const itemCostSigned = costOf(item, qtySigned);
         invoiceCost = addMoney(invoiceCost, itemCostSigned);
 
         const pKey = item.productId || item.name;
@@ -1340,6 +1371,54 @@ export function generateExpenseAnalytics(params: {
   };
 }
 
+/**
+ * Spending as the ledger records it: every Expense account except the ones that are part of cost
+ * of sales (purchases, cost of goods sold, discounts). Whatever way an expense was entered, it is here.
+ */
+export function generateLedgerExpenseAnalytics(params: {
+  accounts: Account[];
+  journalEntries: JournalEntry[];
+  dateFrom?: string;
+  dateTo?: string;
+}): {
+  totalAmount: number;
+  byCategory: Array<{ category: string; count: number; total: number }>;
+  byMonth: Array<{ month: string; total: number }>;
+} {
+  const { accounts, journalEntries, dateFrom, dateTo } = params;
+  const skip = new Set(['PURCHASE_MAIN', 'COST_OF_GOODS_SOLD', 'DISCOUNT_ALLOWED']);
+  const spending = new Map(
+    accounts.filter((a) => a.category === 'Expense Accounts' && !skip.has(a.systemCode || '')).map((a) => [a.id, a])
+  );
+  const byAccount = new Map<string, { vouchers: Set<string>; total: number }>();
+  const monthMap = new Map<string, number>();
+  let totalAmount = 0;
+  for (const e of journalEntries) {
+    const acc = spending.get(e.accountId);
+    if (!acc) continue;
+    if (dateFrom && e.date < dateFrom) continue;
+    if (dateTo && e.date > dateTo) continue;
+    const amount = subMoney(e.debit || 0, e.credit || 0);
+    const row = byAccount.get(acc.name) || { vouchers: new Set<string>(), total: 0 };
+    row.total = addMoney(row.total, amount);
+    row.vouchers.add(e.voucherId || e.id);
+    byAccount.set(acc.name, row);
+    totalAmount = addMoney(totalAmount, amount);
+    const month = e.date.slice(0, 7);
+    monthMap.set(month, addMoney(monthMap.get(month) || 0, amount));
+  }
+  return {
+    totalAmount,
+    byCategory: Array.from(byAccount.entries())
+      .map(([category, r]) => ({ category, count: r.vouchers.size, total: r.total }))
+      .filter((r) => Math.abs(r.total) > 0.001)
+      .sort((x, y) => y.total - x.total),
+    byMonth: Array.from(monthMap.entries())
+      .map(([month, total]) => ({ month, total }))
+      .sort((x, y) => x.month.localeCompare(y.month)),
+  };
+}
+
 export interface FinancialStatements {
   trialBalance: Array<{
     accountId: string;
@@ -1423,6 +1502,20 @@ export function generateFinancialReports(params: {
       debit: b.balanceSide === 'Dr' ? b.netBalance : 0,
       credit: b.balanceSide === 'Cr' ? b.netBalance : 0,
     }));
+
+  // Opening balances are entered one-sided, so the owner's opening equity is the other side.
+  const openingSigned = round2(
+    accounts.reduce((s, a) => addMoney(s, (a.openingType === 'Dr' ? 1 : -1) * (Number(a.openingBalance) || 0)), 0)
+  );
+  if (Math.abs(openingSigned) > 0.001) {
+    trialBalance.push({
+      accountId: 'opening-balance-equity',
+      accountName: 'Opening Balance Equity',
+      category: 'Capital Accounts',
+      debit: openingSigned < 0 ? -openingSigned : 0,
+      credit: openingSigned > 0 ? openingSigned : 0,
+    });
+  }
 
   const trialTotalDebit = round2(trialBalance.reduce((s, r) => addMoney(s, r.debit), 0));
   const trialTotalCredit = round2(trialBalance.reduce((s, r) => addMoney(s, r.credit), 0));

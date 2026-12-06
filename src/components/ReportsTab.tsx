@@ -38,6 +38,7 @@ import {
   generateAgingReport,
   generateCashFlowStatement,
   generateExpenseAnalytics,
+  generateLedgerExpenseAnalytics,
   generateFinancialReports,
   generateProductAndCustomerAnalytics,
   isService,
@@ -181,6 +182,18 @@ export const ReportsTab: React.FC = () => {
     [expenses, dateFrom, dateTo]
   );
 
+  // Spending as the ledger has it, however the expense was entered.
+  const ledgerExpenses = useMemo(
+    () =>
+      generateLedgerExpenseAnalytics({
+        accounts,
+        journalEntries,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    [accounts, journalEntries, dateFrom, dateTo]
+  );
+
   const aging = useMemo(
     () =>
       generateAgingReport({
@@ -196,10 +209,12 @@ export const ReportsTab: React.FC = () => {
       generateProductAndCustomerAnalytics({
         vouchers,
         products,
+        journalEntries,
+        accounts,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       }),
-    [vouchers, products, dateFrom, dateTo]
+    [vouchers, products, journalEntries, accounts, dateFrom, dateTo]
   );
 
   const invValuation = useMemo(
@@ -241,8 +256,8 @@ export const ReportsTab: React.FC = () => {
     };
 
     if (activeReport === 'expense_report') {
-      const curExp = generateExpenseAnalytics({ expenses, dateFrom: curStart, dateTo: curEnd }).totalAmount;
-      const prevExp = generateExpenseAnalytics({ expenses, dateFrom: prevFrom, dateTo: prevTo }).totalAmount;
+      const curExp = generateLedgerExpenseAnalytics({ accounts, journalEntries, dateFrom: curStart, dateTo: curEnd }).totalAmount;
+      const prevExp = generateLedgerExpenseAnalytics({ accounts, journalEntries, dateFrom: prevFrom, dateTo: prevTo }).totalAmount;
       return metric('Total Expenses', curExp, prevExp);
     }
     if (activeReport === 'cash_flow') {
@@ -402,7 +417,7 @@ export const ReportsTab: React.FC = () => {
     if (activeReport === 'expense_report') {
       const rows =
         expenseGroupBy === 'category'
-          ? expenseStats.byCategory.map((c) => [c.category, String(c.count), formatCurrency(c.total, currency)])
+          ? ledgerExpenses.byCategory.map((c) => [c.category, String(c.count), formatCurrency(c.total, currency)])
           : expenseStats.byDepartment.map((d) => [d.department, String(d.count), formatCurrency(d.total, currency)]);
       return {
         title: `Expense Analytics (${expenseGroupBy === 'category' ? 'By Category' : 'By Department'})`,
@@ -410,8 +425,11 @@ export const ReportsTab: React.FC = () => {
         layout: { name: 0, amount: 2, numeric: [1, 2] },
         rows,
         summary: [
-          ['Total Recorded Spend', formatCurrency(expenseStats.totalAmount, currency)],
-          ['Active Months', String(expenseStats.byMonth.length)],
+          [
+            expenseGroupBy === 'category' ? 'Total Spend (from the ledger)' : 'Total with a department',
+            formatCurrency(expenseGroupBy === 'category' ? ledgerExpenses.totalAmount : expenseStats.totalAmount, currency),
+          ],
+          ['Active Months', String(ledgerExpenses.byMonth.length)],
         ],
       };
     }
