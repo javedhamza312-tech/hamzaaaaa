@@ -88,7 +88,10 @@ await step('Accounts and Transactions show their summary cards', async () => {
 
 await step('Dashboard, Inventory, More and the report search show their new parts', async () => {
   await button('Dashboard').click();
-  await page.getByTestId('glance').waitFor({ timeout: 5000 });
+  // The three headline cards are for phones; on a laptop the page already shows the same numbers.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('glance').waitFor({ state: 'visible', timeout: 5000 });
+  await page.setViewportSize({ width: 1366, height: 800 });
   await button('Inventory').click();
   await page.getByTestId('stock-summary').waitFor({ timeout: 5000 });
   await button('More').click();
