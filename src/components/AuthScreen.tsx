@@ -5,63 +5,69 @@ import { AUTH_FEATURES, IS_EMBEDDED_ANDROID_BROWSER } from '../lib/authConfig';
 import { EmailPhoneSignIn } from './EmailPhoneSignIn';
 import { InstallAppButton } from './InstallAppButton';
 
+const FEATURES = [
+  { icon: CheckCircle2, text: 'Double-entry accounting with 8 voucher types & live Trial Balance' },
+  { icon: Globe2, text: 'International invoicing, configurable GST/VAT taxes, PDF & Excel exports' },
+  { icon: Smartphone, text: 'Automatic inventory stock ledger, barcodes & low-stock alerts' },
+  { icon: ShieldCheck, text: 'Private per-user cloud books with English & Urdu RTL support' },
+];
+
+const Brand: React.FC = () => (
+  <div className="flex items-center gap-3">
+    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center border border-white/25">
+      <BookOpen className="w-6 h-6 text-white" />
+    </div>
+    <div>
+      <h1 className="text-xl font-bold tracking-tight leading-none text-white">HISABPRO GLOBAL</h1>
+      <p className="text-xs text-emerald-100 mt-1">Complete Business Accounting &amp; Management.</p>
+    </div>
+  </div>
+);
+
 export const AuthScreen: React.FC = () => {
   const { signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError } = useBook();
 
   return (
-    <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
-      {/* Classic Book Keeper Green Top Header */}
-      <header className="bg-[#087C46] text-white px-6 py-4 shadow-sm">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center border border-white/20">
-              <BookOpen className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight leading-none">HISABPRO GLOBAL</h1>
-              <p className="text-[11px] text-emerald-100 mt-0.5">
-                Complete Business Accounting &amp; Management.
-              </p>
-            </div>
-          </div>
-          <span className="text-xs font-medium text-emerald-100 hidden sm:inline">
-            PKR · USD · AED · SAR · GBP · EUR
-          </span>
+    <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col lg:flex-row">
+      {/* Brand panel: a short banner on phones, a full side panel on laptops. */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#087C46] via-[#066237] to-[#044A29] text-white px-6 pt-8 pb-16 sm:px-10 lg:w-[46%] lg:max-w-[640px] lg:px-14 lg:py-14 lg:flex lg:flex-col lg:justify-between">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/5" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 w-80 h-80 rounded-full bg-white/5" />
+
+        <div className="relative">
+          <Brand />
         </div>
-      </header>
 
-      <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md lg:max-w-4xl bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-          <div className="bg-[#087C46]/5 border-b border-slate-200 px-6 py-5">
-            <h2 className="text-xl font-bold text-[#17251D]">Sign in to HISABPRO GLOBAL</h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Every account starts with an isolated, real-time double-entry business ledger. Zero sample data.
-            </p>
-          </div>
+        <div className="relative hidden lg:block">
+          <h2 className="text-3xl xl:text-4xl font-bold leading-tight">Your whole business, one clear set of books.</h2>
+          <ul className="mt-8 space-y-4">
+            {FEATURES.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-start gap-3 text-sm text-emerald-50 leading-relaxed">
+                <span className="mt-0.5 w-7 h-7 shrink-0 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center">
+                  <Icon className="w-4 h-4" />
+                </span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-          <div className="p-6 flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
-            <ul className="order-last lg:order-none space-y-3 text-sm text-slate-700 border-t border-slate-100 pt-4 lg:border-t-0 lg:pt-0">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
-                <span>Double-entry accounting with 8 voucher types &amp; live Trial Balance</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Globe2 className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
-                <span>International invoicing, configurable GST/VAT taxes, PDF &amp; Excel exports</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Smartphone className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
-                <span>Automatic inventory stock ledger, barcodes &amp; low-stock alerts</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
-                <span>Private per-user cloud books with English &amp; Urdu RTL support</span>
-              </li>
-            </ul>
+        <p className="relative hidden lg:block text-xs font-medium text-emerald-100/90 tracking-wide">
+          PKR · USD · AED · SAR · GBP · EUR
+        </p>
+      </section>
 
-            <div className="space-y-4">
+      {/* Sign-in card: pulled up over the banner on phones, centred beside the panel on laptops. */}
+      <main className="relative z-10 flex-1 flex flex-col items-center px-4 pb-10 -mt-10 lg:mt-0 lg:justify-center lg:px-10 lg:py-12">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg lg:shadow-md p-6 sm:p-8">
+          <h2 className="text-2xl font-bold text-[#17251D]">Sign in to HISABPRO GLOBAL</h2>
+          <p className="text-sm text-slate-600 mt-1.5 mb-6">
+            Your books are private to your account and update in real time.
+          </p>
+
+          <div className="space-y-5">
             {errorMsg && (
-              <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-3 flex items-start justify-between gap-2">
+              <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg p-3 flex items-start justify-between gap-2">
                 <span>{errorMsg}</span>
                 <button onClick={clearError} className="font-semibold underline shrink-0 cursor-pointer">
                   Dismiss
@@ -70,7 +76,7 @@ export const AuthScreen: React.FC = () => {
             )}
 
             {IS_EMBEDDED_ANDROID_BROWSER && (
-              <div className="text-xs rounded p-3 bg-amber-50 border border-amber-200 text-amber-800">
+              <div className="text-xs rounded-lg p-3 bg-amber-50 border border-amber-200 text-amber-800">
                 Google does not allow sign-in inside this in-app browser. Tap the menu and choose “Open in Chrome”.
               </div>
             )}
@@ -79,9 +85,9 @@ export const AuthScreen: React.FC = () => {
               type="button"
               onClick={() => void signInWithGoogle()}
               disabled={signingIn}
-              className="w-full min-h-[44px] disabled:opacity-70 bg-[#087C46] hover:bg-[#066237] text-white font-semibold text-sm rounded-md px-4 py-2.5 flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+              className="w-full min-h-[48px] disabled:opacity-70 bg-[#087C46] hover:bg-[#066237] text-white font-semibold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087C46] focus-visible:ring-offset-2"
             >
-              <svg className="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 bg-white rounded-full p-0.5" viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -107,7 +113,7 @@ export const AuthScreen: React.FC = () => {
                 type="button"
                 onClick={() => void signInWithApple()}
                 disabled={signingIn}
-                className="w-full min-h-[44px] disabled:opacity-70 bg-black hover:bg-neutral-800 text-white font-semibold text-sm rounded-md px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[48px] disabled:opacity-70 bg-black hover:bg-neutral-800 text-white font-semibold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.029 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
@@ -116,12 +122,30 @@ export const AuthScreen: React.FC = () => {
               </button>
             )}
 
+            {(AUTH_FEATURES.email || AUTH_FEATURES.phone) && (
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">or</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+            )}
+
             <EmailPhoneSignIn />
 
             <InstallAppButton />
-            </div>
           </div>
         </div>
+
+        {/* On phones the feature list sits under the card; laptops already show it in the side panel. */}
+        <ul className="lg:hidden mt-8 w-full max-w-md space-y-3 text-sm text-slate-700">
+          {FEATURES.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex items-start gap-2.5">
+              <Icon className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="lg:hidden mt-5 text-[11px] font-medium text-slate-400 tracking-wide">PKR · USD · AED · SAR · GBP · EUR</p>
       </main>
     </div>
   );
