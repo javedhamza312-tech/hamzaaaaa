@@ -27,6 +27,8 @@ export function translateText(input: string): string | null {
   if ((m = text.match(/^(Sales|Expenses): (.+)$/))) return `${SIDE_LABELS[m[1]]}: ${m[2]}`;
   if ((m = text.match(/^Send WhatsApp reminder to (.+)$/))) return `${m[1]} کو واٹس ایپ یاد دہانی بھیجیں`;
   if ((m = text.match(/^Free trial: (\d+) days? left\.?$/))) return `مفت آزمائش: ${m[1]} دن باقی`;
+  if ((m = text.match(/^Produced items are valued (.+) (more|less) than cost\. The difference will be counted as (profit|a loss) in your reports\. Leave the produced rate empty to use the real cost\.$/)))
+    return `تیار مال کی قیمت لاگت سے ${m[1]} ${m[2] === 'more' ? 'زیادہ' : 'کم'} لگائی گئی ہے۔ یہ فرق آپ کی رپورٹس میں ${m[3] === 'profit' ? 'منافع' : 'نقصان'} گنا جائے گا۔ اصل لاگت لینے کے لیے تیار مال کا ریٹ خالی چھوڑیں۔`;
   if ((m = text.match(/^(\d+) txns?$/))) return `${m[1]} اندراج`;
   if ((m = text.match(/^(Dr|Cr) · (\d+) txns?$/))) return `${URDU[m[1]]} · ${m[2]} اندراج`;
   if ((m = text.match(/^(\d+) items? tracked$/))) return `${m[1]} آئٹمز`;

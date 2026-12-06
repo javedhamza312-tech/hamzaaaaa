@@ -133,8 +133,6 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
     }
   })();
   const preview = calculation?.produced || [];
-  const difference = calculation?.difference || 0;
-  const differenceText = `${formatNumber(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'} than cost`;
 
   const change = <T,>(setter: React.Dispatch<React.SetStateAction<T>>, next: React.SetStateAction<T>) => {
     dirty.current = true;
@@ -169,9 +167,8 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       return;
     }
     const data = input();
-    let valueGap = 0;
     try {
-      valueGap = computeManufacturing(data.consumed, data.produced, data.expenses).difference;
+      computeManufacturing(data.consumed, data.produced, data.expenses);
       if (data.expenses.some((e) => !e.accountId)) throw new Error('Select the account for every manufacturing expense.');
     } catch (err) {
       setError((err as Error).message);
@@ -186,14 +183,6 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       .filter(Boolean);
     if (short.length && !(await confirmDelete(`Not enough stock of ${short.join(', ')}. Save anyway?`))) return;
 
-    if (
-      valueGap &&
-      !(await confirmDelete(
-        `Produced items are valued ${differenceText}. The difference goes to Inventory Adjustment. Save?`
-      ))
-    ) {
-      return;
-    }
 
     setBusy(true);
     setError('');
@@ -503,14 +492,9 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
 
           {heading('Produced Items')}
           <p className="px-4 -mt-1 pb-2 text-[11px] text-slate-500">
-            Leave the rate empty to use the cost, or type your own rate.
+            Leave the rate empty to share the cost by quantity. A rate you type only decides how the cost is shared; making goods never creates profit.
           </p>
           {itemRows(produced, setProduced, 'produced')}
-          {difference !== 0 && (
-            <p role="status" className="mx-3 mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-              Produced items are valued {differenceText}. This will be recorded in Inventory Adjustment.
-            </p>
-          )}
 
           <div className="bg-white mt-3 px-4 py-3">
             <input
