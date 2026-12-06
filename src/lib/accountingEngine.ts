@@ -1691,20 +1691,24 @@ export function computeReportPeriod(
  * - quantity gain (stock in, positive adjustment/count variance): Dr Inventory / Cr Inventory Adjustment
  * - quantity loss (stock out, damaged, negative variance):        Dr Inventory Adjustment / Cr Inventory
  * Transfers and zero-value movements produce no lines.
+ *
+ * Stock that simply arrives ("Stock In") is not something the business earned, so it can be
+ * credited to the owner's capital instead (`gainFrom`). Otherwise it would show up as profit.
  */
 export function buildStockAdjustmentJournalLines(params: {
   deltaQty: number;
   unitCost: number;
   accounts: Account[];
   narration?: string;
+  gainFrom?: 'OWNER_CAPITAL';
 }): JournalLineInput[] {
-  const { deltaQty, unitCost, accounts, narration } = params;
+  const { deltaQty, unitCost, accounts, narration, gainFrom } = params;
   const valueMinor = toMinor(Math.abs(Number(deltaQty) || 0) * Math.max(0, Number(unitCost) || 0));
   if (valueMinor <= 0) return [];
   const value = fromMinor(valueMinor);
   const inventory = requireSystemAccount(accounts, 'INVENTORY_MAIN');
-  const adjustment = requireSystemAccount(accounts, 'INVENTORY_ADJ');
   const gain = deltaQty > 0;
+  const adjustment = requireSystemAccount(accounts, gain && gainFrom ? gainFrom : 'INVENTORY_ADJ');
   const dr = gain ? inventory : adjustment;
   const cr = gain ? adjustment : inventory;
   return assertBalancedLines([

@@ -495,6 +495,22 @@ test('Shrinkage posted to the ledger: balance sheet balances, loss hits net prof
   assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
 });
 
+test('Stock In credited to Owner Capital: no profit, balance sheet balances; a counted gain still is profit', () => {
+  const product: Product = { id: 'p1', userId: 'u', name: 'W', unit: 'Pcs', purchaseRate: 50, saleRate: 80, openingStock: 0, currentStock: 10, minStock: 0 };
+  const stockIn = buildStockAdjustmentJournalLines({ deltaQty: 10, unitCost: 50, accounts: ACCOUNTS, gainFrom: 'OWNER_CAPITAL' });
+  assert.equal(net(stockIn, acc('INVENTORY_MAIN').id), 500);
+  assert.equal(net(stockIn, acc('OWNER_CAPITAL').id), -500);
+  assert.equal(net(stockIn, acc('INVENTORY_ADJ').id), 0);
+  const r = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: toEntries('v_in', 'journal', stockIn), vouchers: [], products: [product], taxRates: [] });
+  assert.equal(r.netProfit, 0);
+  assert.equal(r.closingStockValue, 500);
+  assert.equal(r.totalAssets, r.totalLiabilitiesAndCapital);
+  // Without the option (a physical count that finds more stock) the gain is still reported.
+  const counted = buildStockAdjustmentJournalLines({ deltaQty: 10, unitCost: 50, accounts: ACCOUNTS });
+  const c = generateFinancialReports({ accounts: ACCOUNTS, journalEntries: toEntries('v_cnt', 'journal', counted), vouchers: [], products: [product], taxRates: [] });
+  assert.equal(c.netProfit, 500);
+});
+
 test('Available advance: supplier pays 100 in advance, then bills 500 → 100 can be applied', () => {
   const advance = buildVoucherJournalLines({
     voucherType: 'payment', accounts: ACCOUNTS, partyAccount: supplier, paymentAccount: acc('CASH_MAIN'),
