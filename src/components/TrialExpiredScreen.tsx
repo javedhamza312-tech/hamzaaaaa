@@ -18,6 +18,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
   const [pinError, setPinError] = useState('');
   const [checking, setChecking] = useState(false);
   const [payNote, setPayNote] = useState('');
+  const [loginNote, setLoginNote] = useState('');
 
   const unlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,11 +108,22 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => void logout()}
+            // Login is only for people who already bought a subscription. There is no paid
+            // subscription on record yet, so nobody gets in this way until payments are connected.
+            onClick={() =>
+              setLoginNote(
+                'No active subscription was found for this account. Tap Purchase/Renew to buy one, or enter an access PIN below.'
+              )
+            }
             className="w-full h-11 rounded bg-[#087C46] text-white font-medium"
           >
             Login
           </button>
+          {loginNote && (
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" role="alert">
+              {loginNote}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => setView('purchase')}
@@ -152,6 +164,13 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, onUnlocked }) => {
             </p>
           )}
         </form>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="text-xs text-slate-500 underline"
+        >
+          Sign out of this account
+        </button>
       </div>
     </div>
   );
