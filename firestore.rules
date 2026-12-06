@@ -1006,6 +1006,29 @@ service cloud.firestore {
     match /subscriptions/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
       allow list, write: if false;
+
+      // Device places. The owner sets how many devices were paid for (devices: 2 in the note above). A device
+      // takes the first free place (slot1, slot2, ...) for its own account only, so a subscription for 2
+      // devices cannot be used on a third. A place left unused for 30 days can be taken over. Nobody can
+      // delete a place from the app; the owner frees one in the Firebase console.
+      match /devices/{slot} {
+        allow get, list: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+        allow create: if isValidId(uid) && isSignedIn() && request.auth.uid == uid
+          && slot.matches('^slot([1-9]|1[0-9]|20)$')
+          && int(slot.replace('slot', '')) <= get(/databases/$(database)/documents/subscriptions/$(uid)).data.get('devices', 1)
+          && request.resource.data.keys().hasOnly(['deviceId', 'lastSeen'])
+          && request.resource.data.deviceId is string
+          && request.resource.data.deviceId.size() >= 8 && request.resource.data.deviceId.size() <= 64
+          && request.resource.data.lastSeen == request.time;
+        allow update: if isValidId(uid) && isSignedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['deviceId', 'lastSeen'])
+          && request.resource.data.deviceId is string
+          && request.resource.data.deviceId.size() >= 8 && request.resource.data.deviceId.size() <= 64
+          && request.resource.data.lastSeen == request.time
+          && (resource.data.deviceId == request.resource.data.deviceId
+            || resource.data.lastSeen < request.time - duration.value(30, 'd'));
+        allow delete: if false;
+      }
     }
 
     // 5. Business Invitations (Email-Matched RBAC Onboarding)

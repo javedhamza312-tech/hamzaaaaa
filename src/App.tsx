@@ -45,6 +45,8 @@ const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
 import TrialExpiredScreen from './components/TrialExpiredScreen';
 import { useAccess } from './lib/useAccess';
+import { useDeviceLimit } from './lib/deviceLimit';
+import DeviceLimitScreen from './components/DeviceLimitScreen';
 import { useNewVersionAvailable } from './lib/newVersion';
 import { startAutoTranslate } from './lib/autoTranslate';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
@@ -144,6 +146,8 @@ const BookWorkspace: React.FC = () => {
   // Once a day, while the app is open, copy the business to the connected Dropbox.
   const newVersion = useNewVersionAvailable();
   const access = useAccess(user, Boolean(user) && unlockedUid === user?.uid);
+  // Only a paid (not trial, not PIN) account is limited to the number of devices it paid for.
+  const deviceCheck = useDeviceLimit(user?.uid || '', Boolean(user) && access.reason === 'paid', access.devices);
   const autoBackupRef = useRef('');
   const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
   useEffect(() => {
@@ -190,6 +194,8 @@ const BookWorkspace: React.FC = () => {
     }
     return <TrialExpiredScreen uid={user.uid} endedOn={access.paidUntil} onUnlocked={() => setUnlockedUid(user.uid)} />;
   }
+
+  if (deviceCheck === 'full') return <DeviceLimitScreen uid={user.uid} devices={access.devices} />;
 
   const isUrdu = business?.language === 'ur';
 
