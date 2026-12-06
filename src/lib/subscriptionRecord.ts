@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { paidUntilEnd } from './subscription';
+import { normalizeDevices } from './deviceLimit';
 
 export interface SubscriptionRecord {
   /** The date paid up to, from subscriptions/<account id>. Null when there is no valid record. */
   paidUntil: string | null;
+  /** How many devices were paid for (1 when the owner has not set it). */
+  devices: number;
   /** False until the first answer from the server (or a short wait), so a paying customer is never shown "expired" by mistake. */
   loaded: boolean;
 }
@@ -26,7 +29,7 @@ const entries = new Map<string, Entry>();
  * "no paid record", exactly as before.
  */
 export function useSubscriptionRecord(uid: string): SubscriptionRecord {
-  const [record, setRecord] = useState<SubscriptionRecord>(() => entries.get(uid)?.record ?? { paidUntil: null, loaded: false });
+  const [record, setRecord] = useState<SubscriptionRecord>(() => entries.get(uid)?.record ?? { paidUntil: null, devices: 1, loaded: false });
   useEffect(() => {
     if (!uid) return;
     let entry = entries.get(uid);
@@ -34,7 +37,7 @@ export function useSubscriptionRecord(uid: string): SubscriptionRecord {
       const fresh: Entry = {
         count: 0,
         unsubscribe: () => undefined,
-        record: { paidUntil: null, loaded: false },
+        record: { paidUntil: null, devices: 1, loaded: false },
         listeners: new Set(),
         timer: setTimeout(() => set(fresh, { ...fresh.record, loaded: true }), 4000),
       };
@@ -49,11 +52,11 @@ export function useSubscriptionRecord(uid: string): SubscriptionRecord {
           if (!snap.exists() && snap.metadata.fromCache) return;
           const value = snap.exists() ? String(snap.data()?.paidUntil ?? '') : '';
           clearTimeout(fresh.timer);
-          set(fresh, { paidUntil: Number.isFinite(paidUntilEnd(value)) ? value.trim() : null, loaded: true });
+          set(fresh, { paidUntil: Number.isFinite(paidUntilEnd(value)) ? value.trim() : null, devices: normalizeDevices(snap.exists() ? snap.data()?.devices : 1), loaded: true });
         },
         () => {
           clearTimeout(fresh.timer);
-          set(fresh, { paidUntil: null, loaded: true });
+          set(fresh, { paidUntil: null, devices: 1, loaded: true });
         }
       );
       entries.set(uid, fresh);
@@ -74,5 +77,5 @@ export function useSubscriptionRecord(uid: string): SubscriptionRecord {
       }
     };
   }, [uid]);
-  return uid ? record : { paidUntil: null, loaded: true };
+  return uid ? record : { paidUntil: null, devices: 1, loaded: true };
 }

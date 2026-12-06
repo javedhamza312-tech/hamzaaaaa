@@ -7,6 +7,8 @@ export const URDU_MORE: Record<string, string> = {
   'Your Account ID (send it with your payment)': 'آپ کی اکاؤنٹ آئی ڈی (ادائیگی کے ساتھ بھیجیں)',
   Copy: 'کاپی',
   Copied: 'کاپی ہو گئی',
+  'Device limit reached': 'ڈیوائسز کی حد پوری ہو گئی',
+  'Sign out': 'لاگ آؤٹ',
   'Paid / Remaining:': 'ادا شدہ / باقی:',
   'Total Amount:': 'کل رقم:',
   'Double-Entry Ledger Postings': 'ڈبل انٹری لیجر اندراجات',
