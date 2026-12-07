@@ -64,3 +64,95 @@ check('validation', () => {
   assert.ok(validateSlip({ basic: 1, additions: 0, absentDays: 0, otherDeductions: 0, month: '2026-13' }).length);
 });
 console.log(n + ' checks passed');
+
+import { employeeMonth, monthWeeks, payrollTotals, suggestedWeekly, validatePayment, weekOfDay } from '../src/lib/payroll.ts';
+
+const slip = (employeeId: string, month: string, net: number, extra: Record<string, unknown> = {}) => ({ id: `${employeeId}_${month}`, employeeId, month, net, ...extra }) as never;
+const pay = (id: string, employeeId: string, month: string, date: string, amount: number, kind = 'weekly', voucherId = 'v' + id) => ({ id, employeeId, month, date, amount, kind, voucherId }) as never;
+const live = (id: string, voucherNumber = 'PAY-' + id) => ({ id, status: 'posted', voucherNumber }) as never;
+
+check('weekly pay: salary 30000, 7500 given each week for three weeks leaves 7500', () => {
+  const m = employeeMonth({
+    employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000)],
+    payments: [pay('1', 'a', '2026-12', '2026-12-07', 7500), pay('2', 'a', '2026-12', '2026-12-14', 7500), pay('3', 'a', '2026-12', '2026-12-21', 7500)],
+    vouchers: [live('v1'), live('v2'), live('v3')],
+  });
+  assert.equal(m.net, 30000);
+  assert.equal(m.given, 22500);
+  assert.equal(m.balance, 7500);
+  assert.deepEqual(m.weeks.map((w) => w.amount), [7500, 7500, 7500, 0, 0]);
+});
+check('an advance larger than the salary shows as an advance the staff member holds (negative balance)', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000)], payments: [pay('1', 'a', '2026-12', '2026-12-03', 35000, 'advance')], vouchers: [live('v1')] });
+  assert.equal(m.balance, -5000);
+});
+check('that advance is taken off next month\'s salary automatically', () => {
+  const m = employeeMonth({
+    employeeId: 'a', month: '2027-01', slips: [slip('a', '2026-12', 30000), slip('a', '2027-01', 30000)],
+    payments: [pay('1', 'a', '2026-12', '2026-12-03', 35000, 'advance')], vouchers: [live('v1')],
+  });
+  assert.equal(m.carry, -5000);
+  assert.equal(m.balance, 25000);
+});
+check('salary not given in an earlier month carries forward as still owed', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2027-01', slips: [slip('a', '2026-12', 30000), slip('a', '2027-01', 30000)], payments: [pay('1', 'a', '2026-12', '2026-12-30', 20000)], vouchers: [live('v1')] });
+  assert.equal(m.carry, 10000);
+  assert.equal(m.balance, 40000);
+});
+check('an advance given in a month that has no slip yet still counts', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: [pay('1', 'a', '2026-12', '2026-12-02', 2000, 'advance')], vouchers: [live('v1')] });
+  assert.equal(m.net, 0);
+  assert.equal(m.balance, -2000);
+});
+check('a cancelled or missing expense voucher is not counted and is marked not live', () => {
+  const m = employeeMonth({
+    employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000)],
+    payments: [pay('1', 'a', '2026-12', '2026-12-07', 7500), pay('2', 'a', '2026-12', '2026-12-14', 7500), pay('3', 'a', '2026-12', '2026-12-15', 100, 'weekly', 'ghost')],
+    vouchers: [live('v1'), { id: 'v2', status: 'cancelled', voucherNumber: 'PAY-2' } as never],
+  });
+  assert.equal(m.given, 7500);
+  assert.equal(m.balance, 22500);
+  assert.deepEqual(m.lines.map((l) => l.live), [true, false, false]);
+});
+check('a slip paid in one go with the old button counts as a payment of its net', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000, { paidVoucherId: 'vx', paidDate: '2026-12-31' })], payments: [], vouchers: [live('vx', 'PAY-9')] });
+  assert.equal(m.given, 30000);
+  assert.equal(m.balance, 0);
+  assert.equal(m.lines[0].legacy, true);
+  const open = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000, { paidVoucherId: 'vx' })], payments: [], vouchers: [{ id: 'vx', status: 'cancelled' } as never] });
+  assert.equal(open.balance, 30000);
+});
+check('other employees and other months never leak in', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('b', '2026-12', 99999)], payments: [pay('1', 'b', '2026-12', '2026-12-07', 500), pay('2', 'a', '2027-01', '2027-01-07', 500)], vouchers: [live('v1'), live('v2')] });
+  assert.equal(m.net, 0);
+  assert.equal(m.given, 0);
+  assert.equal(m.carry, 0);
+});
+check('week blocks follow days 1-7, 8-14, 15-21, 22-28, 29-end', () => {
+  assert.deepEqual([1, 7, 8, 14, 15, 21, 22, 28, 29, 31].map(weekOfDay), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  assert.deepEqual(monthWeeks('2026-02', []).map((w) => [w.fromDay, w.toDay]), [[1, 7], [8, 14], [15, 21], [22, 28]]);
+  assert.deepEqual(monthWeeks('2026-12', []).map((w) => [w.fromDay, w.toDay]), [[1, 7], [8, 14], [15, 21], [22, 28], [29, 31]]);
+});
+check('totals: still to give and advances held are kept apart', () => {
+  const t = payrollTotals(['a', 'b'], '2026-12', [slip('a', '2026-12', 30000), slip('b', '2026-12', 20000)], [pay('1', 'a', '2026-12', '2026-12-07', 10000), pay('2', 'b', '2026-12', '2026-12-07', 25000, 'advance')], [live('v1'), live('v2')]);
+  assert.deepEqual(t, { net: 50000, given: 35000, toGive: 20000, advances: 5000 });
+});
+check('pennies stay exact', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 100)], payments: [pay('1', 'a', '2026-12', '2026-12-07', 33.33), pay('2', 'a', '2026-12', '2026-12-14', 33.33), pay('3', 'a', '2026-12', '2026-12-21', 33.33)], vouchers: [live('v1'), live('v2'), live('v3')] });
+  assert.equal(m.given, 99.99);
+  assert.equal(m.balance, 0.01);
+});
+check('suggested weekly pay is a quarter of the salary, but never more than what is left', () => {
+  assert.equal(suggestedWeekly(30000, 30000), 7500);
+  assert.equal(suggestedWeekly(30000, 4000), 4000);
+  assert.equal(suggestedWeekly(30000, 0), 7500);
+  assert.equal(suggestedWeekly(30000, -2000), 7500);
+});
+check('payment validation', () => {
+  assert.deepEqual(validatePayment({ amount: 100, kind: 'weekly', month: '2026-12', date: '2026-12-07' }), []);
+  assert.ok(validatePayment({ amount: 0, kind: 'weekly', month: '2026-12', date: '2026-12-07' }).length);
+  assert.ok(validatePayment({ amount: 5, kind: 'gift', month: '2026-12', date: '2026-12-07' }).length);
+  assert.ok(validatePayment({ amount: 5, kind: 'weekly', month: '2026-13', date: '2026-12-07' }).length);
+  assert.ok(validatePayment({ amount: 5, kind: 'weekly', month: '2026-12', date: 'today' }).length);
+});
+console.log(n + ' checks passed (incl. weekly pay and advances)');
