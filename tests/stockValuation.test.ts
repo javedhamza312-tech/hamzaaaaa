@@ -55,3 +55,30 @@ check('an entry not yet confirmed by the server counts as the newest', () => {
   assert.equal(v.items[0].fifoValue, 0);
 });
 console.log(`${n} passed`);
+
+// --- the business-wide method: one choice values the stock everywhere --------------------------------------
+import { generateFinancialReports } from '../src/lib/accountingEngine.ts';
+import { buildBalanceSheet } from '../src/lib/balanceSheet.ts';
+
+// 10 bought at 10, 10 bought at 30, 10 sold: weighted average leaves 10 @ 20 = 200, FIFO leaves 10 @ 30 = 300.
+const widget = product({ id: 'w', name: 'widget', currentStock: 10, purchaseRate: 20 });
+const widgetMoves = [
+  move({ productId: 'w', movementType: 'purchase', quantity: 10, rate: 10, date: '2026-12-01', createdAt: at(1) }),
+  move({ productId: 'w', movementType: 'purchase', quantity: 10, rate: 30, date: '2026-12-02', createdAt: at(2) }),
+  move({ productId: 'w', movementType: 'sale', quantity: -10, rate: 40, date: '2026-12-03', createdAt: at(3) }),
+];
+const reportInput = { accounts: [], journalEntries: [], vouchers: [], products: [widget], taxRates: [], stockMovements: widgetMoves };
+
+check('the chosen method decides the stock value', () => {
+  assert.equal(computeInventoryValuation([widget], widgetMoves, 'weighted_avg').totalSelectedValue, 200);
+  assert.equal(computeInventoryValuation([widget], widgetMoves, 'fifo').totalSelectedValue, 300);
+});
+check('Balance Sheet closing stock follows the chosen method', () => {
+  assert.equal(generateFinancialReports({ ...reportInput, valuationMethod: 'weighted_avg' }).closingStockValue, 200);
+  assert.equal(generateFinancialReports({ ...reportInput, valuationMethod: 'fifo' }).closingStockValue, 300);
+  assert.equal(generateFinancialReports(reportInput).closingStockValue, 200); // nothing chosen = average cost, as before
+  const sheet = (m?: 'fifo' | 'weighted_avg') => JSON.stringify(buildBalanceSheet({ ...reportInput, valuationMethod: m }));
+  assert.ok(sheet('fifo').includes('300') && sheet('weighted_avg').includes('200'));
+  assert.notEqual(sheet('fifo'), sheet('weighted_avg'));
+});
+console.log('stock method checks done');

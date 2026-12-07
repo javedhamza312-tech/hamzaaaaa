@@ -267,6 +267,12 @@ export interface BusinessProfile {
   language: LanguageCode;
   dateFormat?: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY';
   numberFormatLocale?: string;
+  /** Decimals shown for money (0, 1 or 2). Amounts are always kept to 2 decimals; this only changes how they read. */
+  amountDecimals?: 0 | 1 | 2;
+  /** Short text shown instead of the currency code in front of amounts (for example "Rs"). Empty = the code. */
+  currencySymbol?: string;
+  /** One method for the whole business: it values the stock on the Balance Sheet and in every stock report. */
+  inventoryValuationMethod?: 'weighted_avg' | 'fifo';
   exchangeRates?: ExchangeRateEntry[];
   financialYearStart?: string;
   financialYearEnd?: string;

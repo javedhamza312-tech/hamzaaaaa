@@ -75,6 +75,7 @@ export const InventoryTab: React.FC = () => {
     stockMovements,
     setActiveTab,
     t,
+    inventoryValuationMethod,
   } = useBook();
   const stockProducts = useMemo(() => products.filter((p) => !isService(p)), [products]);
   const services = useMemo(() => products.filter(isService), [products]);
@@ -225,9 +226,9 @@ export const InventoryTab: React.FC = () => {
       computeInventoryValuation(
         stockProducts,
         stockMovements,
-        valuationViewMethod === 'product_default' ? undefined : valuationViewMethod
+        valuationViewMethod === 'product_default' ? inventoryValuationMethod : valuationViewMethod
       ),
-    [stockProducts, stockMovements, valuationViewMethod]
+    [stockProducts, stockMovements, valuationViewMethod, inventoryValuationMethod]
   );
 
   const retailTotal = useMemo(
@@ -556,7 +557,7 @@ export const InventoryTab: React.FC = () => {
           <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
             {(
               [
-                ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements).totalSelectedValue, currency), 'text-slate-900', 'all'],
+                ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements, inventoryValuationMethod).totalSelectedValue, currency), 'text-slate-900', 'all'],
                 ['Low stock', String(stockAlerts.lowStock.length), stockAlerts.lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900', 'low'],
                 ['Out of stock', String(stockAlerts.outOfStock.length), stockAlerts.outOfStock.length > 0 ? 'text-red-600' : 'text-slate-900', 'out'],
               ] as const
@@ -976,7 +977,7 @@ export const InventoryTab: React.FC = () => {
             <div className="flex gap-1">
               {(
                 [
-                  ['product_default', 'Product Default'],
+                  ['product_default', 'Business Setting'],
                   ['weighted_avg', 'Force Weighted Avg'],
                   ['fifo', 'Force FIFO'],
                 ] as const

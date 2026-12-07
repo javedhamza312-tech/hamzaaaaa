@@ -12,6 +12,7 @@ import {
 } from '../lib/dropbox';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportFullBusinessBackupJson } from '../services/migrationService';
+import { getReminderEvery, markBackupDone, setReminderEvery, type ReminderEvery } from '../lib/backupReminder';
 
 /** Save a full copy of the business to the user's own Dropbox, or to this device. */
 export const DropboxBackupPanel: React.FC = () => {
@@ -42,6 +43,7 @@ export const DropboxBackupPanel: React.FC = () => {
     run(async () => {
       const { jsonString, fileName } = await exportFullBusinessBackupJson(user, activeBusinessId, 'Dropbox backup');
       const path = await uploadBackupToDropbox(user.uid, activeBusinessId, fileName, jsonString);
+      markBackupDone(user.uid, activeBusinessId);
       return `Saved to Dropbox: ${path}`;
     });
 
@@ -56,6 +58,7 @@ export const DropboxBackupPanel: React.FC = () => {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+      markBackupDone(user.uid, activeBusinessId);
       return `Backup downloaded: ${fileName}`;
     });
 
@@ -77,6 +80,26 @@ export const DropboxBackupPanel: React.FC = () => {
           {last ? `Last backup: ${new Date(last.at).toLocaleString()}` : 'No backup from this device yet.'}
         </p>
       )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="backup-reminder" className="text-xs font-semibold text-slate-700">
+          Backup Reminders
+        </label>
+        <select
+          id="backup-reminder"
+          value={getReminderEvery(user.uid, activeBusinessId)}
+          onChange={(e) => {
+            setReminderEvery(user.uid, activeBusinessId, e.target.value as ReminderEvery);
+            setVersion((v) => v + 1);
+          }}
+          className="border border-slate-300 rounded px-2 py-1.5 text-xs bg-white"
+        >
+          <option value="off">Off</option>
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+        </select>
+        <span className="text-[11px] text-slate-500">Reminds you on this device when the last copy is that old.</span>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {connection ? (

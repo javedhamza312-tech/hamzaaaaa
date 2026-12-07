@@ -23,6 +23,7 @@ import {
   requireSystemAccount,
 } from './chartOfAccounts';
 import { noteUnitCost } from './costing';
+import { currencyLabel, getDisplayFormat } from './displayFormat';
 import { productsAsOf } from './stockAsOf';
 
 /**
@@ -98,18 +99,26 @@ export function isDebitNature(category: AccountCategory): boolean {
 
 export function formatCurrency(amount: number, currency = 'PKR', locale = 'en-PK'): string {
   const safe = Number.isFinite(amount) ? round2(amount) : 0;
-  const formatted = Math.abs(safe).toLocaleString(locale || 'en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const { decimals } = getDisplayFormat();
+  // A negative amount that rounds to nothing (-0.20 shown with no decimals) is written as plain 0.
+  const shown = Math.abs(safe).toLocaleString(locale || 'en-PK', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
-  const prefix = safe < 0 ? '-' : '';
-  return `${prefix}${currency} ${formatted}`;
+  const isZero = Number(shown.replace(/[^0-9]/g, '')) === 0;
+  const prefix = safe < 0 && !isZero ? '-' : '';
+  return `${prefix}${currencyLabel(currency)} ${shown}`;
 }
 
+/**
+ * A plain number for tables. It may be an amount or a quantity, so the owner's "decimals" setting only hides
+ * a useless ".00" (whole numbers); a real fraction is always shown, up to 2 decimals.
+ */
 export function formatNumber(amount: number, locale = 'en-PK'): string {
   const safe = Number.isFinite(amount) ? round2(amount) : 0;
+  const { decimals } = getDisplayFormat();
   return safe.toLocaleString(locale || 'en-PK', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: decimals === 2 ? 2 : Number.isInteger(safe) ? 0 : decimals,
     maximumFractionDigits: 2,
   });
 }

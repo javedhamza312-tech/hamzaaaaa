@@ -170,6 +170,24 @@ export const URDU_MORE: Record<string, string> = {
   'No items yet. Press + to add one.': 'ابھی کوئی آئٹم نہیں۔ شامل کرنے کے لیے + دبائیں۔',
   'Disclaimer: Regional tax presets are convenience templates only. Please verify current statutory rates (FBR, FTA, ZATCA, HMRC, US State, CRA, ATO) with your local tax advisor before filing.':
     'نوٹ: علاقائی ٹیکس ٹیمپلیٹس صرف سہولت کے لیے ہیں۔ موجودہ قانونی شرحیں اپنے ٹیکس مشیر سے ضرور تصدیق کریں۔',
+  'Decimal Places (Amount)': 'اعشاریہ کے ہندسے (رقم)',
+  'Currency Symbol': 'کرنسی کی علامت',
+  'Inventory Valuation Method': 'اسٹاک کی قدر نکالنے کا طریقہ',
+  'AVCO (Average Cost)': 'اوسط لاگت (AVCO)',
+  'FIFO (First-In First-Out)': 'پہلے آیا پہلے گیا (FIFO)',
+  'Only changes how amounts read. Your books keep 2 decimals.': 'صرف رقم لکھنے کا انداز بدلتا ہے۔ آپ کے کھاتوں میں 2 اعشاریہ ہی رہتے ہیں۔',
+  'Shown instead of the currency code, for example Rs. Empty = the code.': 'کرنسی کوڈ کی جگہ دکھائی جاتی ہے، مثلاً Rs۔ خالی ہو تو کوڈ ہی دکھے گا۔',
+  'Values the stock on the Balance Sheet, Dashboard and stock reports.': 'بیلنس شیٹ، ڈیش بورڈ اور اسٹاک رپورٹس میں اسٹاک کی قدر اسی سے نکلتی ہے۔',
+  'Business Setting': 'کاروبار کی ترتیب',
+  'Backup Reminders': 'بیک اپ کی یاد دہانی',
+  'Off': 'بند',
+  'Daily': 'روزانہ',
+  'Weekly': 'ہفتہ وار',
+  'Later': 'بعد میں',
+  'Back up now': 'ابھی بیک اپ کریں',
+  'Saving...': 'محفوظ ہو رہا ہے...',
+  'Reminds you on this device when the last copy is that old.': 'اس ڈیوائس پر یاد دلاتا ہے جب آخری کاپی اتنی پرانی ہو جائے۔',
+  'Backup reminder: no backup has been saved from this device yet.': 'بیک اپ کی یاد دہانی: اس ڈیوائس سے ابھی تک کوئی بیک اپ محفوظ نہیں ہوا۔',
 };
 
 /** Texts with a number or a name inside, matched by pattern in autoTranslate.ts. */

@@ -27,6 +27,7 @@ export function translateText(input: string): string | null {
   // "Sales: 900.00", "Expenses: 400.00"
   if ((m = text.match(/^(Sales|Expenses): (.+)$/))) return `${SIDE_LABELS[m[1]]}: ${m[2]}`;
   if ((m = text.match(/^Send WhatsApp reminder to (.+)$/))) return `${m[1]} کو واٹس ایپ یاد دہانی بھیجیں`;
+  if ((m = text.match(/^Backup reminder: your last backup was (\d+) days? ago\.?$/))) return `بیک اپ کی یاد دہانی: آپ کا آخری بیک اپ ${m[1]} دن پہلے کا ہے۔`;
   if ((m = text.match(/^Free trial: (\d+) days? left\.?$/))) return `مفت آزمائش: ${m[1]} دن باقی`;
   if ((m = text.match(/^Produced items are valued (.+) (more|less) than cost\. The difference will be counted as (profit|a loss) in your reports\. Leave the produced rate empty to use the real cost\.$/)))
     return `تیار مال کی قیمت لاگت سے ${m[1]} ${m[2] === 'more' ? 'زیادہ' : 'کم'} لگائی گئی ہے۔ یہ فرق آپ کی رپورٹس میں ${m[3] === 'profit' ? 'منافع' : 'نقصان'} گنا جائے گا۔ اصل لاگت لینے کے لیے تیار مال کا ریٹ خالی چھوڑیں۔`;

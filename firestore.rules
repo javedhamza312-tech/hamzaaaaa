@@ -264,6 +264,7 @@ service cloud.firestore {
         && (m.data.role == 'Owner' || incoming().diff(existing()).affectedKeys().hasOnly([
           'businessName', 'ownerName', 'businessLogo', 'email', 'phone', 'website', 'address', 'city', 'country',
           'ntn', 'strn', 'currency', 'timeZone', 'language', 'dateFormat', 'numberFormatLocale', 'exchangeRates',
+          'amountDecimals', 'currencySymbol', 'inventoryValuationMethod',
           'financialYearStart', 'financialYearEnd', 'closedThroughDate',
           'taxProfile', 'registrationDetails', 'invoiceFooter', 'defaultTerms', 'bankDetails',
           'defaultTemplateId', 'enableYearPrefix', 'prefixes', 'sequences', 'updatedAt'
@@ -276,6 +277,7 @@ service cloud.firestore {
           'businessId', 'ownerId', 'userId', 'businessName', 'ownerName', 'businessLogo',
           'email', 'phone', 'website', 'address', 'city', 'country',
           'ntn', 'strn', 'currency', 'timeZone', 'language', 'dateFormat', 'numberFormatLocale',
+          'amountDecimals', 'currencySymbol', 'inventoryValuationMethod',
           'exchangeRates', 'financialYearStart', 'financialYearEnd', 'closedThroughDate',
           'taxProfile', 'registrationDetails',
           'invoiceFooter', 'defaultTerms', 'bankDetails', 'defaultTemplateId', 'enableYearPrefix',
@@ -294,7 +296,7 @@ service cloud.firestore {
           + data.get('strn', '') + data.get('timeZone', '') + data.get('numberFormatLocale', '')
           + data.get('financialYearStart', '') + data.get('financialYearEnd', '') + data.get('closedThroughDate', '')
           + data.get('invoiceFooter', '') + data.get('defaultTerms', '') + data.get('bankDetails', '')
-          + data.get('defaultTemplateId', '')) is string
+          + data.get('defaultTemplateId', '') + data.get('currencySymbol', '')) is string
         && data.get('ownerName', '').size() <= 100
         && data.get('businessLogo', '').size() <= 1200
         && data.get('email', '').size() <= 150
@@ -307,6 +309,7 @@ service cloud.firestore {
         && data.get('strn', '').size() <= 40
         && data.get('timeZone', '').size() <= 60
         && data.get('numberFormatLocale', '').size() <= 20
+        && data.get('currencySymbol', '').size() <= 6
         && data.get('financialYearStart', '').size() <= 10
         && data.get('financialYearEnd', '').size() <= 10
         && data.get('closedThroughDate', '').size() <= 10
@@ -317,6 +320,8 @@ service cloud.firestore {
         && isValidReqStr(data, 'currency', 2, 10)
         && data.language in ['en', 'ur']
         && (!('dateFormat' in data) || (data.dateFormat in ['YYYY-MM-DD', 'DD-MM-YYYY', 'MM/DD/YYYY']))
+        && data.get('amountDecimals', 2) in [0, 1, 2]
+        && data.get('inventoryValuationMethod', 'weighted_avg') in ['weighted_avg', 'fifo']
         && data.get('exchangeRates', []) is list && data.get('exchangeRates', []).size() <= 30
         && (data.get('exchangeRates', []).size() == 0 || data.exchangeRates[0] is map)
         && data.get('taxProfile', {}) is map && data.get('taxProfile', {}).size() <= 10

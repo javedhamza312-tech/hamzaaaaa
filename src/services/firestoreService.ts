@@ -277,7 +277,7 @@ const ALLOWED_BUSINESS_KEYS = new Set([
   'businessId', 'ownerId', 'userId', 'businessName', 'ownerName', 'businessLogo',
   'email', 'phone', 'website', 'address', 'city', 'country',
   'ntn', 'strn', 'currency', 'timeZone', 'language',
-  'dateFormat', 'numberFormatLocale', 'exchangeRates',
+  'dateFormat', 'numberFormatLocale', 'amountDecimals', 'currencySymbol', 'inventoryValuationMethod', 'exchangeRates',
   'financialYearStart', 'financialYearEnd', 'closedThroughDate',
   'taxProfile', 'registrationDetails',
   'invoiceFooter', 'defaultTerms', 'bankDetails', 'defaultTemplateId', 'enableYearPrefix',
@@ -365,6 +365,15 @@ function buildBusinessProfilePayload(
   }
   if (typeof existing?.numberFormatLocale === 'string' && existing.numberFormatLocale.trim()) {
     base.numberFormatLocale = sanitizeStr(existing.numberFormatLocale, 20);
+  }
+  if (existing?.amountDecimals === 0 || existing?.amountDecimals === 1 || existing?.amountDecimals === 2) {
+    base.amountDecimals = existing.amountDecimals;
+  }
+  if (typeof existing?.currencySymbol === 'string' && existing.currencySymbol.trim()) {
+    base.currencySymbol = sanitizeStr(existing.currencySymbol, 6);
+  }
+  if (existing?.inventoryValuationMethod === 'fifo' || existing?.inventoryValuationMethod === 'weighted_avg') {
+    base.inventoryValuationMethod = existing.inventoryValuationMethod;
   }
   if (Array.isArray(existing?.exchangeRates)) {
     base.exchangeRates = existing.exchangeRates.slice(0, 30);
@@ -793,6 +802,13 @@ export async function updateBusinessProfile(
       clean.dateFormat = updates.dateFormat;
     }
     if (updates.numberFormatLocale !== undefined) clean.numberFormatLocale = sanitizeStr(updates.numberFormatLocale, 20);
+    if (updates.amountDecimals === 0 || updates.amountDecimals === 1 || updates.amountDecimals === 2) {
+      clean.amountDecimals = updates.amountDecimals;
+    }
+    if (updates.currencySymbol !== undefined) clean.currencySymbol = sanitizeStr(updates.currencySymbol, 6);
+    if (updates.inventoryValuationMethod === 'fifo' || updates.inventoryValuationMethod === 'weighted_avg') {
+      clean.inventoryValuationMethod = updates.inventoryValuationMethod;
+    }
     if (updates.exchangeRates !== undefined) {
       clean.exchangeRates = (updates.exchangeRates || [])
         .filter((r) => r && r.currency && Number(r.rateToBase) > 0)

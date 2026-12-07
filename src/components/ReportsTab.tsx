@@ -116,7 +116,7 @@ function computePreviousPeriod(dateFrom: string, dateTo: string): { prevFrom: st
 
 export const ReportsTab: React.FC = () => {
   const showDate = useFormatDate();
-  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t } =
+  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod } =
     useBook();
   const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
   const [reportSearch, setReportSearch] = useState('');
@@ -141,8 +141,9 @@ export const ReportsTab: React.FC = () => {
         stockMovements,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
+        valuationMethod: inventoryValuationMethod,
       }),
-    [accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateFrom, dateTo]
+    [accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateFrom, dateTo, inventoryValuationMethod]
   );
 
   const isBalanceSheet = activeReport === 'balance_sheet';
@@ -157,9 +158,10 @@ export const ReportsTab: React.FC = () => {
             taxRates,
             stockMovements,
             asOf: dateTo || undefined,
+            valuationMethod: inventoryValuationMethod,
           })
         : null,
-    [isBalanceSheet, accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateTo]
+    [isBalanceSheet, accounts, journalEntries, vouchers, products, taxRates, stockMovements, dateTo, inventoryValuationMethod]
   );
 
   const cashFlow = useMemo(
@@ -219,8 +221,8 @@ export const ReportsTab: React.FC = () => {
   );
 
   const invValuation = useMemo(
-    () => computeInventoryValuation(products.filter((p) => !isService(p)), stockMovements),
-    [products, stockMovements]
+    () => computeInventoryValuation(products.filter((p) => !isService(p)), stockMovements, inventoryValuationMethod),
+    [products, stockMovements, inventoryValuationMethod]
   );
 
   // Period comparison computation
@@ -239,6 +241,7 @@ export const ReportsTab: React.FC = () => {
       stockMovements,
       dateFrom: curStart,
       dateTo: curEnd,
+      valuationMethod: inventoryValuationMethod,
     });
     const prevFin = generateFinancialReports({
       accounts,
@@ -249,6 +252,7 @@ export const ReportsTab: React.FC = () => {
       stockMovements,
       dateFrom: prevFrom,
       dateTo: prevTo,
+      valuationMethod: inventoryValuationMethod,
     });
 
     const metric = (label: string, current: number, previous: number) => {

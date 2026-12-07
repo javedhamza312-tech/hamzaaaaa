@@ -32,6 +32,7 @@ const save = (uid, changes) =>
 const form = (city) => ({
   businessName: 'P', ownerName: 'Owner', phone: '0300', website: 'a.pk', address: 'Road', city, country: 'Pakistan', ntn: '1',
   strn: '2', currency: 'PKR', language: 'ur', dateFormat: 'DD-MM-YYYY', numberFormatLocale: 'en-US',
+  amountDecimals: 0, currencySymbol: 'Rs', inventoryValuationMethod: 'fifo',
   exchangeRates: [{ currency: 'USD', rateToBase: 278, updatedDate: '2026-12-05' }], financialYearStart: '2026-07-01',
   financialYearEnd: '2027-06-30', invoiceFooter: 'Thanks', defaultTerms: 'Terms', bankDetails: 'Bank',
 });
@@ -55,5 +56,22 @@ await t('wrong type is rejected', () => assertFails(save(O, { phone: 5 })));
 await t('unknown field is rejected', () => assertFails(save(O, { hacked: true })));
 await t('owner cannot be replaced', () => assertFails(save(O, { ownerId: V })));
 await t('bad language is rejected', () => assertFails(save(O, { language: 'xx' })));
+await t('display settings (decimals, symbol, stock method) can each be set and changed', async () => {
+  for (const changes of [{ amountDecimals: 1 }, { amountDecimals: 2 }, { currencySymbol: 'PKR' }, { currencySymbol: '' }, { inventoryValuationMethod: 'weighted_avg' }, { inventoryValuationMethod: 'fifo' }]) {
+    await assertSucceeds(save(O, changes));
+  }
+  await assertSucceeds(save(A, { amountDecimals: 0, currencySymbol: 'Rs' }));
+});
+await t('decimals other than 0, 1 or 2 are rejected', async () => {
+  for (const bad of [3, -1, 1.5, '2', null]) await assertFails(save(O, { amountDecimals: bad }));
+});
+await t('an unknown stock method is rejected', async () => {
+  for (const bad of ['lifo', 'FIFO', '', 1]) await assertFails(save(O, { inventoryValuationMethod: bad }));
+});
+await t('a long or non-text currency symbol is rejected', async () => {
+  await assertFails(save(O, { currencySymbol: 'x'.repeat(7) }));
+  await assertFails(save(O, { currencySymbol: 5 }));
+});
+await t('a viewer cannot change the display settings', () => assertFails(save(V, { amountDecimals: 0 })));
 await env.cleanup();
 console.log(`All ${n} business profile checks passed.`);
