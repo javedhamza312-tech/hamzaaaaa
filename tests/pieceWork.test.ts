@@ -74,4 +74,18 @@ check('validation', () => {
   assert.ok(validatePieces({ pieces: 10, rate: 5, date: '2026-12-20', weekStart: W }).length);
   assert.ok(validatePiecePayment({ amount: 0, date: '2026-12-08' }).length);
 });
+check('speed: 3 years of daily entries and payments is summed in well under a second', () => {
+  const recs: never[] = [];
+  const vouchers: never[] = [];
+  for (let w = 0; w < 156; w++) {
+    const ws = addDays('2023-01-02', w * 7);
+    for (let d = 0; d < 7; d++) recs.push(day('d' + w + '_' + d, addDays(ws, d), 100 + d, 10, ws));
+    recs.push(pay('p' + w, 3000, 'v' + w, addDays(ws, 6), ws));
+    vouchers.push(live('v' + w));
+  }
+  const t0 = Date.now();
+  const s = weekSummaries(recs, vouchers);
+  assert.equal(s.weeks.length, 156);
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+});
 console.log(n + ' checks passed (piece work)');

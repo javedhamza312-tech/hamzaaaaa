@@ -26,6 +26,7 @@ await t('owner adds a day entry', () => assertSucceeds(setDoc(ref(O, 'd1'), entr
 await t('expenses member adds a day entry', () => assertSucceeds(setDoc(ref(E, 'd2'), entry(E, 'd2'))));
 await t('owner records a payment', () => assertSucceeds(setDoc(ref(O, 'p1'), payment(O, 'p1'))));
 await t('an entry can be edited (pieces and rate)', () => assertSucceeds(updateDoc(ref(O, 'd1'), { pieces: 150, rate: 13, updatedAt: serverTimestamp() })));
+await t('another member can edit an entry somebody else created (the creator stays as it was)', () => assertSucceeds(updateDoc(ref(E, 'd1'), { pieces: 160, updatedAt: serverTimestamp() })));
 await t('expenses member lists the records', () => assertSucceeds(getDocs(query(collection(db(E), 'businesses', BIZ, 'pieceRecords'), where('businessId', '==', BIZ)))));
 await t('viewer cannot read or list', async () => {
   await assertFails(getDoc(ref(V, 'd1')));

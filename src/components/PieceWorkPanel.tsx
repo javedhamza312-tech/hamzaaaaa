@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Trash2 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete } from '../lib/confirmDelete';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
+import { messageUrl } from '../lib/messageTemplates';
 import { addDays, entryAmount, pieceWeek, PieceRecord, weekDates, weekStartOf, weekSummaries } from '../lib/pieceWork';
 import {
   addPieceEntry,
@@ -40,11 +41,12 @@ export const PieceWorkPanel: React.FC = () => {
     const saved = Number(localStorage.getItem(START_KEY));
     return Number.isInteger(saved) && saved >= 0 && saved <= 6 && localStorage.getItem(START_KEY) !== null ? saved : 1;
   });
-  const startDay = lockedStart ?? chosenStart;
 
   const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(todayISO(), lockedStart ?? chosenStart));
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const addBox = useRef<HTMLDivElement>(null);
   const [newDate, setNewDate] = useState(todayISO());
   const [newPieces, setNewPieces] = useState('');
   const [newNote, setNewNote] = useState('');
@@ -57,6 +59,12 @@ export const PieceWorkPanel: React.FC = () => {
   const [giving, setGiving] = useState(false);
   const [giveAmount, setGiveAmount] = useState('');
   const [giveNote, setGiveNote] = useState('');
+
+  // Once data exists the week's first day is fixed by it. Records load a moment after the screen opens, so line the shown week up with them.
+  useEffect(() => {
+    if (lockedStart === null) return;
+    setWeekStart((current) => (new Date(`${current}T00:00:00Z`).getUTCDay() === lockedStart ? current : weekStartOf(current, lockedStart)));
+  }, [lockedStart]);
 
   const voucherMap = useMemo(() => new Map(vouchers.map((v) => [v.id, v])), [vouchers]);
   const week = useMemo(() => pieceWeek({ weekStart, records: pieceRecords, vouchers, voucherMap }), [weekStart, pieceRecords, vouchers, voucherMap]);
@@ -79,7 +87,6 @@ export const PieceWorkPanel: React.FC = () => {
 
   const goToWeek = (start: string) => {
     setWeekStart(start);
-    setNewDate(dates.includes(todayISO()) && start === weekStart ? todayISO() : start);
     setEditing(null);
     setGiving(false);
   };
@@ -88,9 +95,12 @@ export const PieceWorkPanel: React.FC = () => {
     return <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">{ur ? 'پیس ورک صرف اخراجات سنبھالنے والے دیکھ سکتے ہیں۔' : 'Only people who manage expenses can see piece work.'}</div>;
   }
 
-  const entryDate = dates.includes(newDate) ? newDate : weekStart;
+  const today = todayISO();
+  const entryDate = dates.includes(newDate) ? newDate : dates.includes(today) ? today : weekStart;
 
   const addEntry = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setMessage(null);
     try {
@@ -98,15 +108,18 @@ export const PieceWorkPanel: React.FC = () => {
       setNewRate(rateField);
       setNewPieces('');
       setNewNote('');
+      addBox.current?.querySelector<HTMLInputElement>('input[aria-label="Pieces"]')?.focus();
     } catch (err) {
       report(getFriendlyErrorMessage(err, 'Could not save the pieces.'), false);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   const saveEdit = async () => {
-    if (!editing) return;
+    if (!editing || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
       await updatePieceEntry(activeBusinessId, editing.id, { pieces: Number(editPieces) || 0, rate: Number(editRate) || 0, note: editNote, date: editDate, weekStart });
@@ -114,6 +127,7 @@ export const PieceWorkPanel: React.FC = () => {
     } catch (err) {
       report(getFriendlyErrorMessage(err, 'Could not save the change.'), false);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -171,6 +185,14 @@ export const PieceWorkPanel: React.FC = () => {
   };
 
   const left = week.balance;
+  const shareText = [
+    `${business?.businessName || ''} - ${ur ? 'پیس ورک' : 'Piece work'} ${formatDate(week.weekStart)} - ${formatDate(week.weekEnd)}`,
+    ...week.days.filter((d) => d.entries.length).map((d) => `${formatDate(d.date)}: ${d.entries.map((e) => `${fmtPieces(e.pieces || 0)} x ${e.rate || 0}`).join(' + ')} = ${formatCurrency(d.amount, currency)}`),
+    `${ur ? 'کل پیس' : 'Total pieces'}: ${fmtPieces(week.pieces)}`,
+    `${ur ? 'کل رقم' : 'Total amount'}: ${formatCurrency(week.total, currency)}`,
+    `${ur ? 'دیے' : 'Paid'}: ${formatCurrency(week.paid, currency)}`,
+    `${left < 0 ? (ur ? 'زیادہ دیے' : 'Overpaid') : ur ? 'باقی' : 'Left'}: ${formatCurrency(Math.abs(left), currency)}`,
+  ].join('\n');
 
   return (
     <div className="space-y-3 max-w-3xl">
@@ -221,8 +243,15 @@ export const PieceWorkPanel: React.FC = () => {
         {message && <p className={message.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}>{message.text}</p>}
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5 text-sm">
+      <div
+        ref={addBox}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); void addEntry(); } }}
+        className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5 text-sm"
+      >
         <div className="font-semibold text-slate-900">{ur ? 'پیس لکھیں' : 'Add pieces'}</div>
+        {pieceRecords.length === 0 && (
+          <p className="text-xs text-slate-500">{ur ? 'دن چنیں، کتنے پیس بنے اور ایک پیس کا ریٹ لکھیں، پھر "شامل کریں" دبائیں (یا Enter)۔ کل رقم خود بن جائے گی۔' : 'Pick the day, write how many pieces and the rate per piece, then press Add (or Enter). The total comes by itself.'}</p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <select value={entryDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Day" className="border border-slate-300 rounded px-2 py-2">
             {dates.map((d) => <option key={d} value={d}>{dayName(d)} · {formatDate(d)}</option>)}
@@ -307,6 +336,14 @@ export const PieceWorkPanel: React.FC = () => {
             </div>
           ))}
         </div>
+        <a
+          href={messageUrl('whatsapp', undefined, shareText)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 px-3 py-2 rounded-md bg-[#25D366] text-white text-xs font-semibold"
+        >
+          <MessageCircle className="w-3.5 h-3.5" /> {ur ? 'ہفتے کا حساب واٹس ایپ' : 'Share week on WhatsApp'}
+        </a>
         {!giving && (
           <button type="button" onClick={startGiving} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ادائیگی کریں' : 'Give payment'}</button>
         )}

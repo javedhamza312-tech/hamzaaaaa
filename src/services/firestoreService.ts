@@ -4550,8 +4550,9 @@ export async function updatePieceEntry(uid: string, id: string, params: { pieces
   const problems = validatePieces({ pieces, rate, date: params.date, weekStart: params.weekStart });
   if (problems.length) throw new Error(problems[0]);
   try {
+    // The creator (userId) stays as it was: the rules do not let anyone else change it.
     await updateDoc(pieceRef(uid, id), {
-      id, userId: getActorUid(uid), businessId: uid, kind: 'day', date: params.date, weekStart: params.weekStart,
+      id, businessId: uid, kind: 'day', date: params.date, weekStart: params.weekStart,
       pieces, rate, note: sanitizeStr(params.note, 300), updatedAt: serverTimestamp(),
     });
   } catch (error) {
