@@ -253,12 +253,12 @@ export const PieceWorkPanel: React.FC = () => {
           <p className="text-xs text-slate-500">{ur ? 'دن چنیں، کتنے پیس بنے اور ایک پیس کا ریٹ لکھیں، پھر "شامل کریں" دبائیں (یا Enter)۔ کل رقم خود بن جائے گی۔' : 'Pick the day, write how many pieces and the rate per piece, then press Add (or Enter). The total comes by itself.'}</p>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <select value={entryDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Day" className="border border-slate-300 rounded px-2 py-2">
+          <select value={entryDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Day" className="col-span-2 sm:col-span-1 border border-slate-300 rounded px-2 py-2">
             {dates.map((d) => <option key={d} value={d}>{dayName(d)} · {formatDate(d)}</option>)}
           </select>
           <NumericInput allowDecimal value={newPieces} onValueChange={(raw) => setNewPieces(raw)} placeholder={ur ? 'کتنے پیس' : 'How many pieces'} aria-label="Pieces" className="border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
           <NumericInput allowDecimal value={rateField} onValueChange={(raw) => setNewRate(raw)} placeholder={ur ? 'ایک پیس کا ریٹ' : 'Rate per piece'} aria-label="Rate per piece" className="border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
-          <div className="flex items-center justify-end text-sm font-mono-num text-slate-700" data-testid="piece-preview">= {formatCurrency(entryAmount(Number(newPieces) || 0, Number(rateField) || 0), currency)}</div>
+          <div className="col-span-2 sm:col-span-1 flex items-center justify-end text-sm font-mono-num text-slate-700" data-testid="piece-preview">= {formatCurrency(entryAmount(Number(newPieces) || 0, Number(rateField) || 0), currency)}</div>
         </div>
         <input type="text" value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Pieces note" className="w-full border border-slate-300 rounded px-2 py-2" />
         <button type="button" disabled={busy} onClick={() => void addEntry()} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer disabled:opacity-50">
@@ -288,14 +288,14 @@ export const PieceWorkPanel: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600" data-testid="piece-entry">
-                  <span className="min-w-0 truncate">{fmtPieces(e.pieces || 0)} {ur ? 'پیس' : 'pieces'} × {formatCurrency(e.rate || 0, currency)} = {formatCurrency(entryAmount(e.pieces || 0, e.rate || 0), currency)}{e.note ? ` · ${e.note}` : ''}</span>
+                <div key={e.id} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-slate-600" data-testid="piece-entry">
+                  <span className="min-w-0 flex-1 basis-40 break-words">{fmtPieces(e.pieces || 0)} {ur ? 'پیس' : 'pieces'} × {formatCurrency(e.rate || 0, currency)} = {formatCurrency(entryAmount(e.pieces || 0, e.rate || 0), currency)}{e.note ? ` · ${e.note}` : ''}</span>
                   <span className="flex items-center gap-2 shrink-0">
-                    <button type="button" aria-label="Edit pieces entry" onClick={() => { setEditing(e); setEditPieces(String(e.pieces || '')); setEditRate(String(e.rate || '')); setEditNote(e.note || ''); setEditDate(e.date); }} className="inline-flex items-center gap-1 font-semibold text-slate-700 border border-slate-300 rounded-md px-2 py-1.5 cursor-pointer">
+                    <button type="button" aria-label="Edit pieces entry" onClick={() => { setEditing(e); setEditPieces(String(e.pieces || '')); setEditRate(String(e.rate || '')); setEditNote(e.note || ''); setEditDate(e.date); }} className="inline-flex items-center gap-1 font-semibold text-slate-700 border border-slate-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
                       <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
                     </button>
                     {can('deleteInvoices') && (
-                      <button type="button" aria-label="Delete pieces entry" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, e.id), ur ? 'یہ اندراج حذف کریں؟' : 'Delete this entry?')} className="inline-flex items-center gap-1 font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">
+                      <button type="button" aria-label="Delete pieces entry" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, e.id), ur ? 'یہ اندراج حذف کریں؟' : 'Delete this entry?')} className="inline-flex items-center gap-1 font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
                       </button>
                     )}
@@ -312,41 +312,43 @@ export const PieceWorkPanel: React.FC = () => {
         <div className="space-y-1.5" data-testid="piece-payments">
           {week.payments.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this week.'}</p>}
           {week.payments.map((p) => (
-            <div key={p.id} className={`flex flex-wrap items-center justify-between gap-2 text-sm border-b border-slate-100 pb-1.5 ${p.live ? '' : 'text-slate-400 line-through'}`}>
-              <span className="min-w-0 truncate">
+            <div key={p.id} className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 text-sm border-b border-slate-100 pb-1.5 ${p.live ? '' : 'text-slate-400 line-through'}`}>
+              <span className="min-w-0 flex-1 basis-40 break-words">
                 {formatDate(p.date)}{p.note ? ` · ${p.note}` : ''}{p.voucherNumber ? ` · ${p.voucherNumber}` : ''}
                 {p.live ? '' : p.editedElsewhere ? ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}` : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
               </span>
               <span className="flex items-center gap-2 shrink-0">
                 <span className="font-mono-num">{formatCurrency(p.amount, currency)}</span>
                 {p.live && (
-                  <button type="button" aria-label="Edit payment" onClick={() => editPayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md px-2 py-1.5 cursor-pointer">
+                  <button type="button" aria-label="Edit payment" onClick={() => editPayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
                     <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
                   </button>
                 )}
                 {p.live && can('deleteInvoices') && (
-                  <button type="button" aria-label="Delete payment" onClick={() => deletePayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">
+                  <button type="button" aria-label="Delete payment" onClick={() => deletePayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
                   </button>
                 )}
                 {!p.live && can('deleteInvoices') && (
-                  <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, p.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
+                  <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, p.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
                 )}
               </span>
             </div>
           ))}
         </div>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-2">
         <a
           href={messageUrl('whatsapp', undefined, shareText)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 px-3 py-2 rounded-md bg-[#25D366] text-white text-xs font-semibold"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md bg-[#25D366] text-white text-sm font-semibold"
         >
-          <MessageCircle className="w-3.5 h-3.5" /> {ur ? 'ہفتے کا حساب واٹس ایپ' : 'Share week on WhatsApp'}
+          <MessageCircle className="w-4 h-4" /> {ur ? 'ہفتے کا حساب واٹس ایپ' : 'Share week on WhatsApp'}
         </a>
         {!giving && (
-          <button type="button" onClick={startGiving} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ادائیگی کریں' : 'Give payment'}</button>
+          <button type="button" onClick={startGiving} className="inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ادائیگی کریں' : 'Give payment'}</button>
         )}
+        </div>
         {giving && (
           <div className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="piece-give-box">
             <div className="text-xs text-slate-500">{left > 0 ? (ur ? `باقی دینا ہے: ${formatCurrency(left, currency)}` : `Left to give: ${formatCurrency(left, currency)}`) : ur ? 'اس ہفتے کی رقم پوری ہو چکی۔' : 'This week is already fully paid.'}</div>
