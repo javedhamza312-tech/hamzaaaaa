@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { isChunkError, repairAndReload } from '../lib/chunkRecovery';
+import { reportClientError } from '../lib/errorReport';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -37,6 +38,7 @@ export class ErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown, info: React.ErrorInfo): void {
     console.error('Application ErrorBoundary caught:', error, info.componentStack);
+    reportClientError(error, 'screen');
   }
 
   render() {

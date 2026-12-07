@@ -3,6 +3,7 @@ import App from './App.tsx';
 import './index.css';
 import {registerAppShell} from './lib/pwa';
 import {repairAndReload} from './lib/chunkRecovery';
+import {startErrorReporting} from './lib/errorReport';
 
 // After a new deployment an open page may ask for a file that no longer exists: load the new
 // version, at most once a minute so a real outage cannot cause a reload loop.
@@ -14,5 +15,6 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
+startErrorReporting();
 createRoot(document.getElementById('root')!).render(<App />);
 registerAppShell();
