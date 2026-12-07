@@ -44,6 +44,7 @@ import {
   generateProductAndCustomerAnalytics,
   isService,
 } from '../lib/accountingEngine';
+import { payrollReport, pieceReport } from '../lib/workReports';
 import { exportReportCSV, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { round2, todayISO } from '../types/accounting';
 
@@ -66,7 +67,9 @@ type ReportKey =
   | 'account_ledger'
   | 'sales_report'
   | 'purchase_report'
-  | 'production_report';
+  | 'production_report'
+  | 'payroll_report'
+  | 'piece_report';
 
 const REPORT_MENU: Array<{
   key: ReportKey;
@@ -93,12 +96,15 @@ const REPORT_MENU: Array<{
   { key: 'account_ledger', title: 'Account Ledger', desc: 'Detailed running balance per account', icon: <BookOpen className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'sales_report', title: 'Sales Register', desc: 'Sales invoices & returns summary', icon: <Receipt className="w-4 h-4" />, color: 'bg-emerald-50 text-[#087C46]' },
   { key: 'production_report', title: 'Production Report', desc: 'Goods made, materials used & cost per unit', icon: <Boxes className="w-4 h-4" />, color: 'bg-teal-50 text-teal-700' },
+  { key: 'payroll_report', title: 'Staff Payroll Report', desc: 'Salary, money given, advances & what is left, per staff and month', icon: <Users className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
+  { key: 'piece_report', title: 'Piece Work Report', desc: 'Pieces, amount, paid & left for each week', icon: <Boxes className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
   { key: 'purchase_report', title: 'Purchase Register', desc: 'Purchase bills & supplier summary', icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
 ];
 
 const REPORT_GROUPS: Array<{ title: string; keys: ReportKey[] }> = [
   { title: 'Invoice / Purchase Reports', keys: ['sales_report', 'purchase_report', 'production_report', 'day_book', 'product_profitability', 'sales_tax_register', 'tax_report'] },
   { title: 'Party / Payment Reports', keys: ['aging_report', 'party_analytics', 'account_ledger', 'cash_book', 'bank_book'] },
+  { title: 'Staff & Factory Reports', keys: ['payroll_report', 'piece_report'] },
   { title: 'Accounting Reports', keys: ['trial_balance', 'profit_loss', 'balance_sheet', 'trading_account', 'cash_flow', 'expense_report', 'inventory_valuation'] },
 ];
 
@@ -117,7 +123,7 @@ function computePreviousPeriod(dateFrom: string, dateTo: string): { prevFrom: st
 
 export const ReportsTab: React.FC = () => {
   const showDate = useFormatDate();
-  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod } =
+  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod, employees, salarySlips, salaryPayments, pieceRecords, can } =
     useBook();
   const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
   const [reportSearch, setReportSearch] = useState('');
@@ -572,6 +578,39 @@ export const ReportsTab: React.FC = () => {
       };
     }
 
+    if (activeReport === 'payroll_report') {
+      const rep = payrollReport({ employees, slips: salarySlips, payments: salaryPayments, vouchers, dateFrom, dateTo, today: todayISO() });
+      const monthName = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+      return {
+        title: 'Staff Payroll Report',
+        columns: ['Month', 'Staff', 'Salary', 'Brought forward', 'Given', 'Left (+) / Advance (-)'],
+        layout: { name: 1, amount: 5, group: 0, numeric: [2, 3, 4, 5] },
+        rows: rep.rows.map((r) => [monthName(r.month), r.name, formatNumber(r.salary), formatNumber(r.carry), formatNumber(r.given), formatNumber(r.balance)]),
+        summary: [
+          ['Total Salary', formatCurrency(rep.salary, currency)],
+          ['Total Given', formatCurrency(rep.given, currency)],
+          ['Advances Held (last month)', formatCurrency(rep.advances, currency)],
+          ['Still To Give (last month)', formatCurrency(rep.toGive, currency)],
+        ],
+      };
+    }
+
+    if (activeReport === 'piece_report') {
+      const rep = pieceReport({ records: pieceRecords, vouchers, dateFrom, dateTo });
+      return {
+        title: 'Piece Work Report',
+        columns: ['Week', 'Pieces', 'Amount', 'Paid', 'Left (+) / Overpaid (-)'],
+        layout: { name: 0, amount: 2, numeric: [1, 2, 3, 4] },
+        rows: rep.rows.map((r) => [`${showDate(r.weekStart)} - ${showDate(r.weekEnd)}`, formatNumber(r.pieces), formatNumber(r.total), formatNumber(r.paid), formatNumber(r.balance)]),
+        summary: [
+          ['Total Pieces', formatNumber(rep.pieces)],
+          ['Total Amount', formatCurrency(rep.total, currency)],
+          ['Total Paid', formatCurrency(rep.paid, currency)],
+          ['Still To Give', formatCurrency(rep.toGive, currency)],
+        ],
+      };
+    }
+
     if (activeReport === 'tax_report') {
       const netPayable = fin.taxSummary.reduce((s, x) => s + x.netTax, 0);
       const totOutput = fin.taxSummary.reduce((s, x) => s + x.outputTax, 0);
@@ -797,6 +836,10 @@ export const ReportsTab: React.FC = () => {
     selectedAccountId,
     currency,
     t,
+    employees,
+    salarySlips,
+    salaryPayments,
+    pieceRecords,
   ]);
 
   if (activeReport && reportData) {
@@ -1120,7 +1163,7 @@ export const ReportsTab: React.FC = () => {
         {REPORT_GROUPS.map((group) => {
           const q = reportSearch.trim().toLowerCase();
           const shown = REPORT_MENU.filter(
-            (rm) => group.keys.includes(rm.key) && (!q || `${rm.title} ${rm.desc}`.toLowerCase().includes(q))
+            (rm) => group.keys.includes(rm.key) && (group.title !== 'Staff & Factory Reports' || can('manageExpenses')) && (!q || `${rm.title} ${rm.desc}`.toLowerCase().includes(q))
           );
           return shown.length === 0 ? null : (
           <section key={group.title} className="p-2 sm:p-3">
