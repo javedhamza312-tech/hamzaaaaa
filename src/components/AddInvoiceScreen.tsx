@@ -66,6 +66,8 @@ interface AddInvoiceScreenProps {
   prefillProductId?: string;
   editDraft?: Voucher;
   duplicateFrom?: Voucher;
+  /** Keep the copied entry's date (correcting a posted entry). */
+  keepDate?: boolean;
   convertedFromDoc?: CommercialDocument;
   defaultNumber: string;
   onClose: () => void;
@@ -123,6 +125,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   prefillProductId,
   editDraft,
   duplicateFrom,
+  keepDate,
   convertedFromDoc,
   defaultNumber,
   onClose,
@@ -162,10 +165,10 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     editDraft ? editDraft.voucherNumber : savedDraft?.voucherNumber || defaultNumber
   );
   const [date, setDate] = useState(
-    editDraft ? editDraft.date : savedDraft?.date || todayISO()
+    editDraft ? editDraft.date : keepDate && duplicateFrom ? duplicateFrom.date : savedDraft?.date || todayISO()
   );
   const [dueDate, setDueDate] = useState(
-    editDraft ? editDraft.dueDate || editDraft.date : savedDraft?.dueDate || todayISO()
+    editDraft ? editDraft.dueDate || editDraft.date : keepDate && duplicateFrom ? duplicateFrom.dueDate || duplicateFrom.date : savedDraft?.dueDate || todayISO()
   );
   const [poNumber, setPoNumber] = useState(
     seedDoc?.poNumber || savedDraft?.poNumber || ''

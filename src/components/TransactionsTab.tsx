@@ -28,6 +28,7 @@ import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { ManufacturingJournal } from './ManufacturingJournal';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
@@ -157,6 +158,9 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher } | null>(null);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
+  const mayCorrect = can('createInvoices') || can('postJournals');
+  const editPosted = (v: Voucher) =>
+    void correctVoucher(activeBusinessId!, v, openVoucherModal).then((msg) => msg && window.alert(msg));
 
   const partyAccounts = useMemo(
     () => accounts.filter((a) => a.category === 'Customers' || a.category === 'Suppliers'),
@@ -1052,6 +1056,17 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               >
                                 <FileDown className="w-3.5 h-3.5" />
                               </button>
+                              {mayCorrect && canCorrectVoucher(v) && (
+                                <button
+                                  type="button"
+                                  onClick={() => editPosted(v)}
+                                  title="Edit"
+                                  aria-label="Edit entry"
+                                  className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               {(!isManufacturing(v) || canManufacture) && (
                                 <button
                                   type="button"
@@ -1473,6 +1488,19 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     className="px-2.5 py-1.5 border border-amber-300 bg-white text-amber-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Edit2 className="w-3.5 h-3.5" /> Edit Draft
+                  </button>
+                )}
+                {mayCorrect && canCorrectVoucher(selectedVoucher) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedVoucher;
+                      setSelectedVoucher(null);
+                      editPosted(target);
+                    }}
+                    className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" /> Edit
                   </button>
                 )}
                 {!isManufacturing(selectedVoucher) && (
