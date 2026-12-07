@@ -85,9 +85,9 @@ await step('Transactions list: the sale has an Edit button', async () => {
   if (n < 1) throw new Error('no Edit entry button in the Transactions list');
 });
 
-await step('Edit -> Yes cancels the sale and opens the form with the same item and date', async () => {
+await step('Edit opens the form at once (no question) with the same item; the old sale is still live', async () => {
   await page.getByRole('button', { name: 'Edit entry' }).first().click();
-  await page.locator('dialog button', { hasText: 'Yes' }).click();
+  if (await page.locator('dialog').count()) throw new Error('a confirm box appeared');
   await page.getByText('Prayer Mat').filter({ visible: true }).first().waitFor({ timeout: 15000 });
 });
 
@@ -108,6 +108,23 @@ await step('Customer page (Accounts) also has the Edit button', async () => {
   await page.getByText('Ali Traders', { exact: true }).filter({ visible: true }).first().click(); await wait(2000);
   const n = await page.getByRole('button', { name: 'Edit entry' }).count();
   if (n !== 1) throw new Error('expected 1 Edit entry button on the customer page, got ' + n);
+});
+
+await step('a receipt can be edited too: the form keeps its amount and saving replaces it', async () => {
+  await page.getByRole('button', { name: 'Transaction', exact: true }).filter({ visible: true }).last().click(); await wait(500);
+  await page.getByText('Receipt', { exact: true }).filter({ visible: true }).last().click(); await wait(1500);
+  const amount = page.getByText('Total', { exact: false }).filter({ visible: true }).first().locator('xpath=..').locator('input').first();
+  await amount.fill('1500');
+  await button('Save').click(); await wait(4000);
+  const edits = page.getByRole('button', { name: 'Edit entry' });
+  const before = await edits.count();
+  // the receipt is the newest card; edit the last Edit button that belongs to a receipt
+  await page.locator('[data-voucher^="REC"]').first().getByRole('button', { name: 'Edit entry' }).click(); await wait(2000);
+  const kept = await page.locator('input').evaluateAll((els) => els.map((e) => e.value).filter((v) => /1500/.test(v)));
+  if (!kept.length) throw new Error('the edit form did not keep the 1500 amount');
+  await button('Save').click(); await wait(4000);
+  const t = await bodyText();
+  if (!/Cancelled/i.test(t)) throw new Error('old receipt not shown as Cancelled');
 });
 
 await step('no page errors', async () => {

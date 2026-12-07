@@ -27,7 +27,7 @@ import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, p
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeInvoiceTotals } from '../lib/invoiceTotals';
 import { exportInvoicePDF } from '../lib/exportUtils';
-import { postVoucher, saveProduct } from '../services/firestoreService';
+import { cancelVoucherWithReversal, postVoucher, saveProduct } from '../services/firestoreService';
 import {
   Account,
   AccountWithBalance,
@@ -68,6 +68,8 @@ interface AddInvoiceScreenProps {
   duplicateFrom?: Voucher;
   /** Keep the copied entry's date (correcting a posted entry). */
   keepDate?: boolean;
+  /** The posted invoice being edited: cancelled and reversed when the corrected one is saved. */
+  replaces?: Voucher;
   convertedFromDoc?: CommercialDocument;
   defaultNumber: string;
   onClose: () => void;
@@ -126,6 +128,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   editDraft,
   duplicateFrom,
   keepDate,
+  replaces,
   convertedFromDoc,
   defaultNumber,
   onClose,
@@ -257,7 +260,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   // Paid Amount (for credit customer invoices)
   const [paidAmountInput, setPaidAmountInput] = useState(
-    editDraft ? String(editDraft.paidAmount || 0) : savedDraft?.paidAmountInput || '0'
+    editDraft ? String(editDraft.paidAmount || 0) : replaces ? String(replaces.paidAmount || 0) : savedDraft?.paidAmountInput || '0'
   );
 
   // Narration, Attachment, Template & Terms
@@ -990,6 +993,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           ? validCharges.map((c) => c.label).join(', ').slice(0, 80)
           : '';
 
+      if (replaces && !saveAsDraft) {
+        await cancelVoucherWithReversal(uid, replaces, 'Edited: replaced by a corrected entry');
+      }
       const saved = await postVoucher(uid, {
         voucherType: 'sales',
         voucherNumber: voucherNumber.trim(),

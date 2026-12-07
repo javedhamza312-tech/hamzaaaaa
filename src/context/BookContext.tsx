@@ -88,6 +88,8 @@ export interface VoucherModalPrefill {
   duplicateFrom?: Voucher;
   /** With duplicateFrom: keep the old entry's date (used when correcting a posted entry). */
   keepDate?: boolean;
+  /** The posted entry being edited: it is cancelled and reversed when the corrected one is saved. */
+  replaces?: Voucher;
   convertedFromDoc?: CommercialDocument;
   mode?: 'expense' | 'supplier_payment' | 'customer_receipt';
 }
