@@ -1,6 +1,7 @@
 /** The history of one item: what moved it, newest first. */
 import type { StockMovement, Voucher } from '../types/accounting';
 import { round2 } from '../types/accounting';
+import { savedAt } from './entryOrder';
 
 /** How a movement changes total stock. A transfer only moves it between warehouses. */
 export function movementDelta(m: Pick<StockMovement, 'movementType' | 'quantity'>): number {
@@ -22,6 +23,8 @@ export interface ProductEntry {
   rate: number;
   /** False for drafts, services and cancelled entries: the stock did not change. */
   movedStock: boolean;
+  /** A movement whose ledger entry was cancelled (it and its reversal both stay in the history). */
+  cancelled?: boolean;
 }
 
 export function productEntries(
@@ -32,6 +35,7 @@ export function productEntries(
   const own = movements.filter((m) => m.productId === productId);
   const listed = vouchers.filter((v) => (v.items || []).some((i) => i.productId === productId));
   const listedIds = new Set(listed.map((v) => v.id));
+  const cancelledIds = new Set(vouchers.filter((v) => v.status === 'cancelled').map((v) => v.id));
 
   const entries: ProductEntry[] = listed.map((voucher) => {
     const lines = (voucher.items || []).filter((i) => i.productId === productId);
@@ -58,6 +62,7 @@ export function productEntries(
       quantity: movement.movementType === 'transfer' ? Math.abs(movement.quantity) : movementDelta(movement),
       rate: Number(movement.rate) || 0,
       movedStock: true,
+      cancelled: Boolean(movement.voucherId) && cancelledIds.has(movement.voucherId as string),
     });
   }
   // Opening stock stays last among entries of the same day.
@@ -71,7 +76,9 @@ export function productLedger(productId: string, movements: StockMovement[]) {
   let running = 0;
   return movements
     .filter((m) => m.productId === productId)
-    .sort((a, b) => a.date.localeCompare(b.date) || opening(a) - opening(b))
+    .map((m, index) => ({ m, index, saved: savedAt(m.createdAt) }))
+    .sort((a, b) => a.m.date.localeCompare(b.m.date) || opening(a.m) - opening(b.m) || a.saved - b.saved || a.index - b.index)
+    .map(({ m }) => m)
     .map((m) => {
       const delta = movementDelta(m);
       running = round2(running + delta);

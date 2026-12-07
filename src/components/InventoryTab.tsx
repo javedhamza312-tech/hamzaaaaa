@@ -35,7 +35,8 @@ import {
   recordStockMovement,
   saveProduct,
 } from '../services/firestoreService';
-import { Product, round2, todayISO } from '../types/accounting';
+import { Product, round2, StockMovement, todayISO } from '../types/accounting';
+import { stripCostNote } from '../lib/costing';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 import { ENTRY_CHIP, ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
@@ -83,6 +84,8 @@ export const InventoryTab: React.FC = () => {
   const [unitFilter, setUnitFilter] = useState('');
   const [serviceForm, setServiceForm] = useState(false);
   const [moveError, setMoveError] = useState('');
+  /** Reference of the entry being corrected (already cancelled), shown at the top of the form. */
+  const [moveAgain, setMoveAgain] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<InvSubTab>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
@@ -363,7 +366,9 @@ export const InventoryTab: React.FC = () => {
 
   const openStockMove = (
     type: 'in' | 'out' | 'adjustment' | 'transfer' | 'damaged' | 'count',
-    prod?: Product
+    prod?: Product,
+    /** Details of an entry being corrected: the old entry is already cancelled. */
+    again?: StockMovement
   ) => {
     const target = prod || stockProducts[0];
     if (!target) {
@@ -389,6 +394,18 @@ export const InventoryTab: React.FC = () => {
     setMoveExpiry(target.expiryDate || '');
     setMoveSerial('');
     setMoveNotes('');
+    setMoveAgain(null);
+    if (again) {
+      setMoveQty(String(again.quantity));
+      setMoveRate(String(again.rate));
+      setMoveDate(again.date);
+      setMoveFromLoc(again.toLocation || again.fromLocation || home);
+      setMoveBatch(again.batchNumber || '');
+      setMoveExpiry(again.expiryDate || '');
+      setMoveSerial(again.serialNumber || '');
+      setMoveNotes(stripCostNote(again.notes));
+      setMoveAgain(again.voucherNumber || 'the old entry');
+    }
   };
 
   const warehouseNames = [...new Set([defaultWarehouseName(warehouses), ...warehouses.map((w) => w.name)])];
@@ -1307,6 +1324,11 @@ export const InventoryTab: React.FC = () => {
         >
           <form ref={moveFormRef} onSubmit={handleSaveMovement}>
             <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+            {moveAgain && (
+              <p role="status" className="mb-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed">
+                {`Editing #${moveAgain}: the old entry has been cancelled and its stock and ledger put back. Save to record the corrected entry.`}
+              </p>
+            )}
             <EntrySection first>
               {moveModalType === 'in' && (
                 <p className="text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 leading-relaxed">
@@ -1439,6 +1461,12 @@ export const InventoryTab: React.FC = () => {
             setBannerNotice(null);
           }}
           onEdit={() => openEditProduct(products.find((p) => p.id === openId)!)}
+          onEditEntry={(entry) => {
+            const target = products.find((p) => p.id === openId);
+            if (target && (entry.movementType === 'in' || entry.movementType === 'out' || entry.movementType === 'damaged' || entry.movementType === 'adjustment')) {
+              openStockMove(entry.movementType, target, entry);
+            }
+          }}
           onDelete={() =>
             activeBusinessId && void confirmAndDelete(() => deleteProduct(activeBusinessId, openId))
           }
