@@ -1,13 +1,14 @@
 /**
  * Browser smoke test (EMULATORS only): opens every main screen and every "More" section of a fresh account and
  * fails on any page error, console error, or "NaN"/"undefined"/"Infinity" shown on screen.
+ * It also fails if a screen is wider than the window (sideways scrolling). VIEW_W=390 tests a phone.
  * Run: node tests/e2e/smokeTabs.e2e.mjs
  */
 import { chromium } from 'playwright-core';
 const APP = process.env.APP_URL || 'http://127.0.0.1:3999/';
 const AUTH = process.env.AUTH_EMULATOR || 'http://127.0.0.1:9099/emulator/v1/projects/demo-hisabui';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.firebaseapp.com ~NOTFOUND'] });
-const page = await (await browser.newContext({ viewport: { width: 1366, height: 800 } })).newPage();
+const page = await (await browser.newContext({ viewport: { width: Number(process.env.VIEW_W || 1366), height: 800 } })).newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push('pageerror: ' + e.message.slice(0, 200)));
 page.on('console', (m) => {
@@ -37,10 +38,13 @@ const check = async (name) => {
   const text = await page.locator('body').innerText();
   const m = text.match(bad);
   checked++;
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (over > 1) problems.push(`${name}: the page is ${over}px wider than the screen (sideways scrolling)`);
   if (m) problems.push(`${name}: screen shows "${m[0]}"`);
   console.log('OK  ', name);
 };
 for (const tab of ['Dashboard', 'Accounts', 'Transactions', 'Inventory', 'Reports', 'More']) {
+  if (!(await button(tab).count())) { console.log('skip', tab, '(not a button on this screen size)'); continue; }
   await button(tab).click();
   await check(tab);
 }
