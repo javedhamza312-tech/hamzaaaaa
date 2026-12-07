@@ -21,6 +21,7 @@ import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
 import { paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
+import { cleanLimits } from '../lib/budgets';
 import {
   averageCost,
   computeManufacturing,
@@ -750,6 +751,19 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
     console.error('[ChartOfAccounts] provisioning failed for', uid, err);
   });
   if (createdNow) await provision;
+}
+
+/** Saves the monthly spending limits. Only valid limits for existing expense accounts are stored. */
+export async function saveBudgetLimits(businessId: string, limits: Record<string, number>, accounts: Account[]): Promise<void> {
+  try {
+    await setDoc(doc(db, 'businesses', businessId, 'preferences', 'budgets'), {
+      businessId,
+      limits: cleanLimits(limits, accounts),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${businessId}/preferences/budgets`);
+  }
 }
 
 export async function saveMessageSettings(businessId: string, settings: MessageSettings): Promise<void> {
