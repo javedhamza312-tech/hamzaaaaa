@@ -141,9 +141,36 @@ await step('a second weekly payment of 8,000 adds up', async () => {
   if (Math.abs((await cell('row-left')) - (globalThis.__net - 15500)) > 0.005) throw new Error('left ' + (await cell('row-left')));
 });
 
+await step('Edit on a payment line: change 8,000 to 9,000, the old expense is replaced and payroll follows', async () => {
+  await openRow();
+  const line = page.getByTestId('payment-lines').locator('div').filter({ hasText: 'week 2' }).first();
+  await line.getByRole('button', { name: 'Edit payment' }).click(); await wait(1500);
+  const input = page.getByRole('dialog').getByText('Total (Rs=)').locator('xpath=..').locator('input').first();
+  if (num(await input.inputValue()) !== 8000) throw new Error('form did not open with 8,000: ' + (await input.inputValue()));
+  await input.fill('9000');
+  await button('Save').click(); await wait(5000);
+  await openRow();
+  if ((await cell('row-given')) !== 16500) throw new Error('given after edit ' + (await cell('row-given')));
+  const lines = await page.getByTestId('payment-lines').innerText();
+  if (!/9,000/.test(lines) || /8,000/.test(lines)) throw new Error('lines after edit: ' + lines);
+  if ((lines.match(/Weekly/g) || []).length !== 2) throw new Error('should still be two weekly lines: ' + lines);
+});
+
+await step('Delete on a payment line: a mistaken 1,000 is removed and given goes back to 16,500', async () => {
+  await givePay('Weekly pay', 1000, 'oops');
+  await openRow();
+  if ((await cell('row-given')) !== 17500) throw new Error('given with the mistake ' + (await cell('row-given')));
+  const line = page.getByTestId('payment-lines').locator('div').filter({ hasText: 'oops' }).first();
+  await line.getByRole('button', { name: 'Delete payment' }).click(); await wait(600);
+  await page.getByRole('button', { name: 'Yes', exact: true }).click(); await wait(3500);
+  await openRow();
+  if ((await cell('row-given')) !== 16500) throw new Error('given after delete ' + (await cell('row-given')));
+  if (/oops/.test(await page.getByTestId('payment-lines').innerText())) throw new Error('deleted line is still listed');
+});
+
 await step('an advance bigger than what is left turns the row into "Advance" and shows the advances total', async () => {
-  const bigger = Math.ceil(globalThis.__net - 15500) + 5000;
-  globalThis.__total = 15500 + bigger;
+  const bigger = Math.ceil(globalThis.__net - 16500) + 5000;
+  globalThis.__total = 16500 + bigger;
   await givePay('Advance', bigger, 'eid');
   await openRow();
   const left = await cell('row-left');
@@ -163,7 +190,7 @@ await step('everything is the same after a reload', async () => {
   await page.reload({ waitUntil: 'domcontentloaded' }); await button('Dashboard').waitFor({ timeout: 45000 }); await wait(4000);
   await openPayroll();
   await openRow();
-  if ((await cell('row-given')) <= 15500) throw new Error('given after reload ' + (await cell('row-given')));
+  if ((await cell('row-given')) <= 16500) throw new Error('given after reload ' + (await cell('row-given')));
   if (!/Advance/.test(await row().getByTestId('row-status').innerText())) throw new Error('status after reload');
   const lines = await page.getByTestId('payment-lines').innerText();
   if (!/week 1/.test(lines) || !/week 2/.test(lines) || !/eid/.test(lines)) throw new Error('lines after reload: ' + lines);
