@@ -23,6 +23,7 @@ import { paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
+import { netSalary, slipId, validateSlip, type Employee, type SalarySlip } from '../lib/payroll';
 import {
   averageCost,
   computeManufacturing,
@@ -4342,6 +4343,107 @@ export async function saveInstallmentPlan(
     return planId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/installmentPlans/${planId}`);
+  }
+}
+
+/** Adds a staff member, or changes one. Salary slips already written keep their own amounts. */
+export async function saveEmployee(
+  uid: string,
+  params: { id?: string; name: string; phone?: string; jobTitle?: string; monthlySalary: number; joinDate?: string; status?: Employee['status']; notes?: string }
+): Promise<string> {
+  const name = sanitizeStr(params.name, 120);
+  if (!name) throw new Error('Enter the staff member\'s name.');
+  const monthlySalary = round2(params.monthlySalary);
+  if (!(monthlySalary >= 0)) throw new Error('The salary cannot be negative.');
+  const id = params.id || generateSafeId('emp');
+  const fields = {
+    id,
+    businessId: uid,
+    name,
+    phone: sanitizeStr(params.phone, 30),
+    jobTitle: sanitizeStr(params.jobTitle, 60),
+    monthlySalary,
+    joinDate: sanitizeStr(params.joinDate, 10),
+    status: params.status || 'active',
+    notes: sanitizeStr(params.notes, 400),
+  };
+  const ref = doc(db, 'businesses', uid, 'employees', id);
+  try {
+    if (params.id) await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
+    else await setDoc(ref, { ...fields, userId: getActorUid(uid), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/employees/${id}`);
+  }
+}
+
+export async function deleteEmployee(uid: string, empId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'employees', empId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/employees/${empId}`);
+  }
+}
+
+/**
+ * Writes the month's salary slip of an employee (one document per employee and month, so preparing twice never
+ * doubles it). The net is always worked out here from the parts. Paying is a separate, ordinary expense voucher.
+ */
+export async function saveSalarySlip(
+  uid: string,
+  params: {
+    employee: Pick<Employee, 'id' | 'name'>;
+    month: string;
+    basic: number;
+    additions: number;
+    absentDays: number;
+    otherDeductions: number;
+    notes?: string;
+    /** Set when the slip is paid (or cleared with '' when paying again after a cancelled payment). */
+    paidVoucherId?: string;
+    paidDate?: string;
+    isNew?: boolean;
+  }
+): Promise<string> {
+  const input = {
+    basic: round2(params.basic),
+    additions: round2(params.additions),
+    absentDays: Math.round(Number(params.absentDays) * 2) / 2,
+    otherDeductions: round2(params.otherDeductions),
+    month: params.month,
+  };
+  const problems = validateSlip(input);
+  if (problems.length) throw new Error(problems[0]);
+  const id = slipId(params.employee.id, params.month);
+  const fields = {
+    id,
+    businessId: uid,
+    employeeId: params.employee.id,
+    employeeName: sanitizeStr(params.employee.name, 120),
+    month: params.month,
+    basic: input.basic,
+    additions: input.additions,
+    absentDays: input.absentDays,
+    otherDeductions: input.otherDeductions,
+    net: netSalary(input),
+    notes: sanitizeStr(params.notes, 400),
+    ...(params.paidVoucherId !== undefined ? { paidVoucherId: params.paidVoucherId, paidDate: sanitizeStr(params.paidDate, 10) } : {}),
+  };
+  const ref = doc(db, 'businesses', uid, 'salarySlips', id);
+  try {
+    if (params.isNew) await setDoc(ref, { ...fields, userId: getActorUid(uid), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    else await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/salarySlips/${id}`);
+  }
+}
+
+export async function deleteSalarySlip(uid: string, id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'salarySlips', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/salarySlips/${id}`);
   }
 }
 

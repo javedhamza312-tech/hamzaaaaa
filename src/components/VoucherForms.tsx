@@ -353,9 +353,11 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       ? String(amountSeed.grandTotal || '')
       : prefill?.linkedVoucher
         ? String(prefill.linkedVoucher.remainingAmount)
-        : ''
+        : prefill?.amount && prefill.amount > 0
+          ? String(prefill.amount)
+          : ''
   );
-  const [narration, setNarration] = useState(seedVoucher?.narration || '');
+  const [narration, setNarration] = useState(seedVoucher?.narration || prefill?.narration || '');
   const [chequeNumber, setChequeNumber] = useState(amountSeed?.chequeNumber || '');
   const [chequeDate, setChequeDate] = useState(amountSeed?.chequeDate || '');
   const [warehouseName, setWarehouseName] = useState(
@@ -682,7 +684,10 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
 
-      if (!saveAsDraft) offerMessage({ voucher: saved });
+      if (!saveAsDraft) {
+        prefill?.onSaved?.(saved);
+        offerMessage({ voucher: saved });
+      }
 
       if (afterAction === 'pdf') {
         exportInvoicePDF(saved, business);

@@ -711,6 +711,39 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Staff and their monthly salary slips. Cheap checks only (this file is near the 1000-expression limit).
+    function isValidEmployee(data, businessId, empId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'monthlySalary', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'businessId', 'name', 'phone', 'jobTitle', 'monthlySalary', 'joinDate', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == empId
+        && isValidId(data.userId)
+        && data.get('businessId', businessId) == businessId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && ('' + data.get('phone', '') + data.get('jobTitle', '') + data.get('joinDate', '')).size() <= 200
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 400
+        && data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary < 1000000000000
+        && data.status in ['active', 'left'];
+    }
+
+    function isValidSalarySlip(data, businessId, slipKey) {
+      return data.keys().hasAll(['id', 'userId', 'employeeId', 'employeeName', 'month', 'basic', 'additions', 'absentDays', 'otherDeductions', 'net', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'businessId', 'employeeId', 'employeeName', 'month', 'basic', 'additions', 'absentDays', 'otherDeductions', 'net', 'paidVoucherId', 'paidDate', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == slipKey
+        && isValidId(data.userId)
+        && data.get('businessId', businessId) == businessId
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 128
+        && data.id == data.employeeId + '_' + data.month
+        && data.employeeName is string && data.employeeName.size() <= 120
+        && data.month is string && data.month.size() == 7
+        && ('' + data.get('paidVoucherId', '') + data.get('paidDate', '')).size() <= 140
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 400
+        && data.basic is number && data.basic >= 0 && data.basic < 1000000000000
+        && data.additions is number && data.additions >= 0 && data.additions < 1000000000000
+        && data.otherDeductions is number && data.otherDeductions >= 0 && data.otherDeductions < 1000000000000
+        && data.absentDays is number && data.absentDays >= 0 && data.absentDays <= 31
+        && data.net is number && data.net >= 0 && data.net < 1000000000000;
+    }
+
     // A customer's balance split into instalments. The ledger is not touched; payments are ordinary receipts.
     // Cheap checks only (the list's entries are validated by the app): this file is near the 1000-expression limit.
     function isValidInstallmentPlan(data, businessId, planId) {
@@ -1728,6 +1761,51 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(businessId) && isValidId(planId)
           && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+      }
+
+      // Staff and salary slips: only people who manage expenses (and the owner) can see or change them.
+      match /employees/{empId} {
+        allow get: if isValidId(businessId) && isValidId(empId) && hasPerm(businessId, 'manageExpenses') && parentBusinessExists(businessId);
+        allow list: if hasPerm(businessId, 'manageExpenses') && hasListTenantScope(businessId);
+        allow create: if isValidId(businessId) && isValidId(empId)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && hasCreateTenantStamp(businessId)
+          && isValidEmployee(incoming(), businessId, empId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(empId)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && isValidEmployee(incoming(), businessId, empId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(businessId) && isValidId(empId)
+          && hasPerm(businessId, 'manageExpenses') && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+      }
+
+      match /salarySlips/{slipKey} {
+        allow get: if isValidId(businessId) && isValidId(slipKey) && hasPerm(businessId, 'manageExpenses') && parentBusinessExists(businessId);
+        allow list: if hasPerm(businessId, 'manageExpenses') && hasListTenantScope(businessId);
+        allow create: if isValidId(businessId) && isValidId(slipKey)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && hasCreateTenantStamp(businessId)
+          && isValidSalarySlip(incoming(), businessId, slipKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(slipKey)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && isValidSalarySlip(incoming(), businessId, slipKey)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(businessId) && isValidId(slipKey)
+          && hasPerm(businessId, 'manageExpenses') && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
       }
 
       match /invoiceTemplates/{templateId} {

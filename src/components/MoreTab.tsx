@@ -26,6 +26,7 @@ import {
   Trash2,
   Wallet,
   CalendarClock,
+  Users,
 } from 'lucide-react';
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
@@ -71,6 +72,7 @@ import {
 } from '../types/accounting';
 import { BudgetsPanel } from './BudgetsPanel';
 import { InstallmentsPanel } from './InstallmentsPanel';
+import { PayrollPanel } from './PayrollPanel';
 import { takeMoreSectionRequest } from '../lib/moreSectionRequest';
 import { BusinessSecurityPanel } from './BusinessSecurityPanel';
 import { NumericInput } from './NumericInput';
@@ -89,6 +91,7 @@ export type MoreSection =
   | 'misc'
   | 'budgets'
   | 'installments'
+  | 'payroll'
   | 'subscription'
   | 'help';
 
@@ -109,6 +112,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   misc: 'settings',
   budgets: 'settings',
   installments: 'menu',
+  payroll: 'menu',
 };
 
 type MoreRow = { label: string; icon: React.ReactNode; color: string; badge?: number; onClick: () => void };
@@ -463,6 +467,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     misc: ur ? 'متفرق (پیغامات)' : 'Miscellaneous (Messages)',
     budgets: ur ? 'خرچ کی حدیں (بجٹ)' : 'Spending Limits (Budget)',
     installments: ur ? 'قسطیں' : 'Instalments (Qist)',
+    payroll: ur ? 'عملے کی تنخواہ' : 'Staff Payroll',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
     subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
   };
@@ -481,6 +486,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       onClick: () => setActiveTab('inventory'),
     },
     row('installments', <CalendarClock className="w-5 h-5" />, 'bg-[#34C759]'),
+    ...(can('manageExpenses') ? [row('payroll', <Users className="w-5 h-5" />, 'bg-[#5AC8FA]')] : []),
     row('taxes', <Percent className="w-5 h-5" />, 'bg-[#007AFF]'),
     row('settings', <Settings className="w-5 h-5" />, 'bg-[#8E8E93]', pendingInvites.length),
     row('desktop', <Monitor className="w-5 h-5" />, 'bg-[#FF2D55]'),
@@ -545,6 +551,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'misc' && <MiscSettings />}
       {section === 'budgets' && <BudgetsPanel />}
       {section === 'installments' && <InstallmentsPanel />}
+      {section === 'payroll' && <PayrollPanel />}
       {section === 'business' && (
         <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]')]} />
       )}
