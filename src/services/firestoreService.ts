@@ -24,7 +24,8 @@ import { paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
-import { newPortalToken, type PortalSnapshot } from '../lib/portal';
+import { newPortalToken } from '../lib/portalToken';
+import type { PortalSnapshot } from '../lib/portal';
 import { validatePiecePayment, validatePieces } from '../lib/pieceWork';
 import { netSalary, slipId, validatePayment, validateSlip, type Employee, type PaymentKind, type SalarySlip } from '../lib/payroll';
 import {

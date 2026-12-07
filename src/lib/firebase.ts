@@ -172,6 +172,5 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-if (typeof window !== 'undefined') {
-  testConnection();
-}
+// testConnection() is no longer run at start-up: it opened a database connection and sent a request for every
+// visitor, even one who has not signed in yet, only to print a hint in the console.

@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
-import { DashboardTab } from './components/DashboardTab';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
@@ -32,6 +31,7 @@ import { MainTab } from './types/accounting';
 // Screens other than the dashboard are downloaded separately, so the app opens sooner.
 // The PDF and Excel libraries travel with them instead of blocking the first screen.
 const screenFiles = {
+  dashboard: () => import('./components/DashboardTab'),
   accounts: () => import('./components/AccountsTab'),
   transactions: () => import('./components/TransactionsTab'),
   inventory: () => import('./components/InventoryTab'),
@@ -40,17 +40,17 @@ const screenFiles = {
   voucher: () => import('./components/VoucherForms'),
   commercial: () => import('./components/CommercialDocModal'),
 };
+const DashboardTab = React.lazy(() => screenFiles.dashboard().then((m) => ({ default: m.DashboardTab })));
 const AccountsTab = React.lazy(() => screenFiles.accounts().then((m) => ({ default: m.AccountsTab })));
 const TransactionsTab = React.lazy(() => screenFiles.transactions().then((m) => ({ default: m.TransactionsTab })));
 const InventoryTab = React.lazy(() => screenFiles.inventory().then((m) => ({ default: m.InventoryTab })));
 const ReportsTab = React.lazy(() => screenFiles.reports().then((m) => ({ default: m.ReportsTab })));
 const MoreTab = React.lazy(() => screenFiles.more().then((m) => ({ default: m.MoreTab })));
-import TrialExpiredScreen from './components/TrialExpiredScreen';
+const TrialExpiredScreen = React.lazy(() => import('./components/TrialExpiredScreen'));
 import { useAccess } from './lib/useAccess';
 import { useDeviceLimit } from './lib/deviceLimit';
 import DeviceLimitScreen from './components/DeviceLimitScreen';
 import { useNewVersionAvailable } from './lib/newVersion';
-import { startAutoTranslate } from './lib/autoTranslate';
 const AccountScreen = React.lazy(() => import('./components/AccountScreen').then((m) => ({ default: m.AccountScreen })));
 const SendMessagePrompt = React.lazy(() => import('./components/SendMessagePrompt').then((m) => ({ default: m.SendMessagePrompt })));
 const VoucherFormModal = React.lazy(() => screenFiles.voucher().then((m) => ({ default: m.VoucherFormModal })));
@@ -93,7 +93,16 @@ const BookWorkspace: React.FC = () => {
   const urduMode = business?.language === 'ur';
   useEffect(() => {
     if (!urduMode) return;
-    return startAutoTranslate();
+    // The Urdu word lists are only downloaded for a business that uses Urdu.
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('./lib/autoTranslate').then((m) => {
+      if (!cancelled) stop = m.startAutoTranslate();
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, [urduMode]);
   const [accountCategoryPreset, setAccountCategoryPreset] = useState<string>('All');
   const [autoOpenAddAccount, setAutoOpenAddAccount] = useState<boolean>(false);
@@ -133,6 +142,16 @@ const BookWorkspace: React.FC = () => {
       window.clearTimeout(timer);
     };
   }, [ready]);
+
+  // Remember that this device has signed in, so the next visit can start downloading the dashboard early.
+  useEffect(() => {
+    if (!user) return;
+    try {
+      localStorage.setItem('hp-returning', '1');
+    } catch {
+      // Private browsing.
+    }
+  }, [user]);
 
   // Coming back from Dropbox's permission page.
   // An open account screen sits over the page, so changing section closes it.
@@ -216,7 +235,11 @@ const BookWorkspace: React.FC = () => {
         </div>
       );
     }
-    return <TrialExpiredScreen uid={user.uid} endedOn={access.paidUntil} onUnlocked={() => setUnlockedUid(user.uid)} />;
+    return (
+      <Suspense fallback={screenLoading}>
+        <TrialExpiredScreen uid={user.uid} endedOn={access.paidUntil} onUnlocked={() => setUnlockedUid(user.uid)} />
+      </Suspense>
+    );
   }
 
   if (deviceCheck === 'full') return <DeviceLimitScreen uid={user.uid} devices={access.devices} />;
