@@ -174,10 +174,10 @@ export const PayrollPanel: React.FC = () => {
       const pay = salaryPayments.find((p) => p.employeeId === id);
       const name = emp?.name || slip?.employeeName || pay?.employeeName || id;
       const employee: Employee = emp || { id, userId: '', name, monthlySalary: slip?.basic || 0, status: 'left' } as Employee;
-      return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers }) };
+      return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers, employee: emp }) };
     }).sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   }, [employees, salarySlips, salaryPayments, vouchers, month]);
-  const totals = useMemo(() => payrollTotals(rows.map((r) => r.employee.id), month, salarySlips, salaryPayments, vouchers), [rows, month, salarySlips, salaryPayments, vouchers]);
+  const totals = useMemo(() => payrollTotals(rows.map((r) => r.employee.id), month, salarySlips, salaryPayments, vouchers, employees), [rows, employees, month, salarySlips, salaryPayments, vouchers]);
   const salaryAccount = accounts.find((a) => isActiveAccount(a) && a.category === 'Expense Accounts' && SALARY_ACCOUNT.test(a.name));
 
   const startGiving = (employee: Employee, kind: PaymentKind, balance: number) => {

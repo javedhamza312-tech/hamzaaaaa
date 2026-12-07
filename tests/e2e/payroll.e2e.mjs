@@ -206,6 +206,17 @@ await step('next month: the advance is taken off automatically (carry shown, lef
   if (Math.abs(left - (30000 - 5000)) > 1.5) throw new Error('next month left ' + left + ' expected ~25000');
 });
 
+await step('a staff member whose salary was never prepared still shows the monthly salary and left = salary', async () => {
+  await button('Add staff').click(); await wait(800);
+  await page.getByLabel('Name', { exact: true }).fill('Zara');
+  await page.getByLabel('Monthly Salary').fill('20000');
+  await button('Save').click(); await wait(2500);
+  const zara = page.getByTestId('payroll-row').filter({ hasText: 'Zara' }).first();
+  const t = await zara.innerText();
+  if (!/20,000/.test(t)) throw new Error('Zara row: ' + t);
+  if (num(await zara.getByTestId('row-left').innerText()) !== 20000) throw new Error('left ' + (await zara.getByTestId('row-left').innerText()));
+});
+
 await step('no page errors', async () => {
   if (pageErrors.length) throw new Error(pageErrors[0]);
 });
