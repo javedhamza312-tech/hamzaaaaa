@@ -25,6 +25,7 @@ import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
 import { newPortalToken, type PortalSnapshot } from '../lib/portal';
+import { validatePiecePayment, validatePieces } from '../lib/pieceWork';
 import { netSalary, slipId, validatePayment, validateSlip, type Employee, type PaymentKind, type SalarySlip } from '../lib/payroll';
 import {
   averageCost,
@@ -4520,6 +4521,66 @@ export async function saveSalarySlip(
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/salarySlips/${id}`);
+  }
+}
+
+const pieceRef = (uid: string, id: string) => doc(db, 'businesses', uid, 'pieceRecords', id);
+
+/** One entry: pieces made on a day and the rate per piece (several entries on a day are added up). */
+export async function addPieceEntry(uid: string, params: { date: string; weekStart: string; pieces: number; rate: number; note?: string }): Promise<string> {
+  const pieces = Math.round(params.pieces * 100) / 100;
+  const rate = Math.round(params.rate * 100) / 100;
+  const problems = validatePieces({ pieces, rate, date: params.date, weekStart: params.weekStart });
+  if (problems.length) throw new Error(problems[0]);
+  const id = generateSafeId('pc');
+  try {
+    await setDoc(pieceRef(uid, id), {
+      id, userId: getActorUid(uid), businessId: uid, kind: 'day', date: params.date, weekStart: params.weekStart,
+      pieces, rate, note: sanitizeStr(params.note, 300), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/pieceRecords/${id}`);
+  }
+}
+
+export async function updatePieceEntry(uid: string, id: string, params: { pieces: number; rate: number; note?: string; date: string; weekStart: string }): Promise<void> {
+  const pieces = Math.round(params.pieces * 100) / 100;
+  const rate = Math.round(params.rate * 100) / 100;
+  const problems = validatePieces({ pieces, rate, date: params.date, weekStart: params.weekStart });
+  if (problems.length) throw new Error(problems[0]);
+  try {
+    await updateDoc(pieceRef(uid, id), {
+      id, userId: getActorUid(uid), businessId: uid, kind: 'day', date: params.date, weekStart: params.weekStart,
+      pieces, rate, note: sanitizeStr(params.note, 300), updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/pieceRecords/${id}`);
+  }
+}
+
+/** A payment against a week, written right after its expense voucher was saved. */
+export async function recordPiecePayment(uid: string, params: { weekStart: string; date: string; amount: number; note?: string; voucherId: string }): Promise<string> {
+  const amount = Math.round(params.amount * 100) / 100;
+  const problems = validatePiecePayment({ amount, date: params.date });
+  if (problems.length) throw new Error(problems[0]);
+  const id = generateSafeId('ppay');
+  try {
+    await setDoc(pieceRef(uid, id), {
+      id, userId: getActorUid(uid), businessId: uid, kind: 'pay', date: params.date, weekStart: params.weekStart,
+      amount, note: sanitizeStr(params.note, 300), voucherId: params.voucherId, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/pieceRecords/${id}`);
+  }
+}
+
+export async function deletePieceRecord(uid: string, id: string): Promise<void> {
+  try {
+    await deleteDoc(pieceRef(uid, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/pieceRecords/${id}`);
   }
 }
 
