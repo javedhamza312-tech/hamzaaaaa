@@ -83,6 +83,9 @@ await step('open Piece Work: the week is shown, everything starts at zero', asyn
   await openPiece();
   if (!/\d{2}-\d{2}-\d{4}/.test(await page.getByTestId('piece-week').innerText())) throw new Error('week label missing');
   await expectWeek(0, 0, 'start');
+  await page.getByLabel('Week starts on').selectOption('6'); await wait(500);
+  const first = (await page.getByTestId('piece-week').innerText()).match(/(\d{2})-(\d{2})-(\d{4})/);
+  if (new Date(Date.UTC(+first[3], +first[2] - 1, +first[1])).getUTCDay() !== 6) throw new Error('week does not start on Saturday: ' + first[0]);
 });
 
 await step('100 pieces at 10 = 1,000 (the preview shows it before saving)', async () => {
@@ -145,6 +148,21 @@ await step('everything is the same after a reload', async () => {
   await openPiece();
   await expectWeek(120, 1200, 'after reload');
   if ((await tid('piece-paid')) !== 1200 || (await tid('piece-left')) !== 0) throw new Error('paid/left after reload');
+});
+
+await step('Enter adds an entry, the week stays a Saturday week after a reload, and the WhatsApp text carries the totals', async () => {
+  await page.getByLabel('Pieces', { exact: true }).fill('10');
+  await page.getByLabel('Rate per piece', { exact: true }).fill('10');
+  await page.getByLabel('Rate per piece', { exact: true }).press('Enter'); await wait(2000);
+  await expectWeek(130, 1300, 'after Enter');
+  if ((await tid('piece-left')) !== 100) throw new Error('left should be 100');
+  const href = decodeURIComponent((await page.getByRole('link', { name: /Share week on WhatsApp/ }).getAttribute('href')) || '');
+  if (!href.includes('Total amount') || !href.includes('1,300')) throw new Error('whatsapp text: ' + href.slice(0, 300));
+  await page.reload({ waitUntil: 'domcontentloaded' }); await button('Dashboard').waitFor({ timeout: 45000 }); await wait(4000);
+  await openPiece();
+  const m = (await page.getByTestId('piece-week').innerText()).match(/(\d{2})-(\d{2})-(\d{4})/);
+  if (new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])).getUTCDay() !== 6) throw new Error('week moved off Saturday after reload: ' + m[0]);
+  await expectWeek(130, 1300, 'after reload 2');
 });
 
 await step('no page errors', async () => {

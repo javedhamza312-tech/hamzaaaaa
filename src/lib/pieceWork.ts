@@ -142,9 +142,16 @@ export interface PieceWeekSummary {
 /** Every week that has any record, newest first, plus what is still to give over all of them. */
 export function weekSummaries(records: PieceRecord[], vouchers: Voucher[]): { weeks: PieceWeekSummary[]; toGive: number } {
   const byId = new Map(vouchers.map((v) => [v.id, v]));
-  const starts = [...new Set(records.map((r) => r.weekStart))].sort().reverse();
+  // Group once, so every week only looks at its own records.
+  const groups = new Map<string, PieceRecord[]>();
+  for (const r of records) {
+    const g = groups.get(r.weekStart);
+    if (g) g.push(r);
+    else groups.set(r.weekStart, [r]);
+  }
+  const starts = [...groups.keys()].sort().reverse();
   const weeks = starts.map((weekStart) => {
-    const w = pieceWeek({ weekStart, records, vouchers, voucherMap: byId });
+    const w = pieceWeek({ weekStart, records: groups.get(weekStart)!, vouchers, voucherMap: byId });
     return { weekStart, pieces: w.pieces, total: w.total, paid: w.paid, balance: w.balance };
   });
   const toGive = weeks.reduce((s, w) => (w.balance > 0 ? s + toMinor(w.balance) : s), 0);
