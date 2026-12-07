@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/delete-account", "destination": "/delete-account.html" },
     {
       "source": "/__/auth/:path*",
       "destination": "https://quantum-sublime-hflln.firebaseapp.com/__/auth/:path*"
