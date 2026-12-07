@@ -15,14 +15,13 @@ import {
   netSalary,
   nextMonth,
   PaymentKind,
-  payrollTotals,
   previousMonth,
   SalarySlip,
   slipState,
   suggestedWeekly,
 } from '../lib/payroll';
 import { cancelVoucherWithReversal, createAccount, deleteEmployee, deleteSalaryPayment, deleteSalarySlip, recordSalaryPayment, saveEmployee, saveSalarySlip } from '../services/firestoreService';
-import { todayISO } from '../types/accounting';
+import { fromMinor, toMinor, todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
 import { NumericInput } from './NumericInput';
@@ -163,6 +162,7 @@ export const PayrollPanel: React.FC = () => {
   const [staffError, setStaffError] = useState('');
 
   // Everyone still working, plus anyone who has a slip or a payment this month (so people who left are not lost).
+  const voucherMap = useMemo(() => new Map(vouchers.map((v) => [v.id, v])), [vouchers]);
   const rows = useMemo(() => {
     const ids = new Set<string>();
     for (const e of employees) if (e.status === 'active') ids.add(e.id);
@@ -174,10 +174,20 @@ export const PayrollPanel: React.FC = () => {
       const pay = salaryPayments.find((p) => p.employeeId === id);
       const name = emp?.name || slip?.employeeName || pay?.employeeName || id;
       const employee: Employee = emp || { id, userId: '', name, monthlySalary: slip?.basic || 0, status: 'left' } as Employee;
-      return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers, employee: emp }) };
+      return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers, voucherMap, employee: emp }) };
     }).sort((a, b) => a.employee.name.localeCompare(b.employee.name));
-  }, [employees, salarySlips, salaryPayments, vouchers, month]);
-  const totals = useMemo(() => payrollTotals(rows.map((r) => r.employee.id), month, salarySlips, salaryPayments, vouchers, employees), [rows, employees, month, salarySlips, salaryPayments, vouchers]);
+  }, [employees, salarySlips, salaryPayments, vouchers, voucherMap, month]);
+  // Totals come from the rows already worked out (same numbers, no second pass over the books).
+  const totals = useMemo(() => {
+    let net = 0, given = 0, toGive = 0, advances = 0;
+    for (const { em } of rows) {
+      net += toMinor(em.net);
+      given += toMinor(em.given);
+      if (em.balance > 0) toGive += toMinor(em.balance);
+      else if (em.balance < 0) advances += toMinor(-em.balance);
+    }
+    return { net: fromMinor(net), given: fromMinor(given), toGive: fromMinor(toGive), advances: fromMinor(advances) };
+  }, [rows]);
   const salaryAccount = accounts.find((a) => isActiveAccount(a) && a.category === 'Expense Accounts' && SALARY_ACCOUNT.test(a.name));
 
   const startGiving = (employee: Employee, kind: PaymentKind, balance: number) => {
@@ -201,7 +211,7 @@ export const PayrollPanel: React.FC = () => {
       amount,
       narration: `${label} ${month} - ${employee.name}${note ? ` (${note})` : ''}`,
       onSaved: (voucher) => {
-        void recordSalaryPayment(activeBusinessId, { employee, month, date: voucher.date, amount, kind, note, voucherId: voucher.id })
+        void recordSalaryPayment(activeBusinessId, { employee, month, date: voucher.date, amount: voucher.grandTotal, kind, note, voucherId: voucher.id })
           .catch((err) => report(getFriendlyErrorMessage(err, 'The payment was saved as an expense, but it could not be added to payroll. Do not pay it again: reload and check.'), false));
       },
     });
@@ -449,7 +459,7 @@ export const PayrollPanel: React.FC = () => {
                     <div key={l.id} className={`flex flex-wrap items-center justify-between gap-2 text-sm border-b border-slate-100 pb-1.5 ${l.live ? '' : 'text-slate-400 line-through'}`}>
                       <span className="min-w-0 truncate">
                         {formatDate(l.date)} · {l.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : l.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتہ وار' : 'Weekly'}
-                        {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
+                        {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : l.editedElsewhere ? ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}` : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         <span className="font-mono-num">{formatCurrency(l.amount, currency)}</span>

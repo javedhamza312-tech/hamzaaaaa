@@ -1,5 +1,6 @@
 import type { Voucher } from '../types/accounting';
 import { fromMinor, toMinor } from '../types/accounting';
+import { EDIT_REASON } from './correctVoucher';
 
 /** A staff member. The salary here is the usual monthly amount; each month's slip can differ. */
 export interface Employee {
@@ -158,6 +159,8 @@ export interface PaymentLine {
   live: boolean;
   /** True for a salary slip paid in one go with the old "Pay salary" button. */
   legacy: boolean;
+  /** True when the expense was edited from the Transactions screen: that replaced it, so it no longer counts here. */
+  editedElsewhere: boolean;
 }
 
 export interface WeekLine {
@@ -181,25 +184,22 @@ export interface EmployeeMonth {
   weeks: WeekLine[];
 }
 
-const liveVoucher = (voucherId: string, vouchers: Voucher[]): Voucher | undefined => {
-  const v = vouchers.find((x) => x.id === voucherId);
-  return v && v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft ? v : undefined;
-};
+type VoucherLookup = Map<string, Voucher>;
+const lookupOf = (vouchers: Voucher[]): VoucherLookup => new Map(vouchers.map((v) => [v.id, v]));
+
+const isLive = (v: Voucher | undefined): v is Voucher => Boolean(v) && v!.status !== 'cancelled' && v!.status !== 'draft' && !v!.isDraft;
 
 /** Every counted payment of an employee for a month: the new payment records plus an old one-go "paid" slip. */
-function monthPayments(employeeId: string, month: string, slips: SalarySlip[], payments: SalaryPayment[], vouchers: Voucher[]): PaymentLine[] {
-  const lines: PaymentLine[] = payments
-    .filter((p) => p.employeeId === employeeId && p.month === month)
-    .map((p) => {
-      const v = liveVoucher(p.voucherId, vouchers);
-      return { id: p.id, date: p.date, amount: p.amount, kind: p.kind, note: p.note || '', voucherNumber: vouchers.find((x) => x.id === p.voucherId)?.voucherNumber || '', live: Boolean(v), legacy: false };
-    });
-  const slip = slips.find((s) => s.employeeId === employeeId && s.month === month);
+function monthPayments(mine: SalaryPayment[], slip: SalarySlip | undefined, byId: VoucherLookup): PaymentLine[] {
+  const lines: PaymentLine[] = mine.map((p) => {
+    const v = byId.get(p.voucherId);
+    return { id: p.id, date: p.date, amount: p.amount, kind: p.kind, note: p.note || '', voucherNumber: v?.voucherNumber || '', live: isLive(v), legacy: false, editedElsewhere: Boolean(v && v.status === 'cancelled' && v.cancelledReason === EDIT_REASON) };
+  });
   if (slip?.paidVoucherId) {
-    const v = liveVoucher(slip.paidVoucherId, vouchers);
-    if (v) lines.push({ id: 'slip_' + slip.id, date: slip.paidDate || v.date, amount: slip.net, kind: 'final', note: '', voucherNumber: v.voucherNumber, live: true, legacy: true });
+    const v = byId.get(slip.paidVoucherId);
+    if (isLive(v)) lines.push({ id: 'slip_' + slip.id, date: slip.paidDate || v.date, amount: slip.net, kind: 'final', note: '', voucherNumber: v.voucherNumber, live: true, legacy: true, editedElsewhere: false });
   }
-  return lines.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  return lines.sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id));
 }
 
 /** The 7-day blocks of a month: days 1–7, 8–14, 15–21, 22–28 and the rest. */
@@ -228,7 +228,7 @@ export function monthWeeks(month: string, lines: PaymentLine[]): WeekLine[] {
  * One employee's month: salary, what carried over, what was given and what is left. The carry is the sum over all
  * earlier months of (net salary − money given): positive means salary still owed, negative means an advance the
  * staff member holds, which is taken off this month's salary automatically. Cash is counted on the day it is given,
- * so nothing is posted twice.
+ * so nothing is posted twice. Pass `voucherMap` (built once for many employees) to avoid re-indexing the vouchers.
  */
 export function employeeMonth(params: {
   employeeId: string;
@@ -236,35 +236,45 @@ export function employeeMonth(params: {
   slips: SalarySlip[];
   payments: SalaryPayment[];
   vouchers: Voucher[];
+  voucherMap?: VoucherLookup;
   /** When given, a month without a slip counts the monthly salary (from the first month this person has any record), so a salary that was never "prepared" still shows. */
   employee?: Pick<Employee, 'monthlySalary' | 'status' | 'joinDate'>;
 }): EmployeeMonth {
   const { employeeId, month, slips, payments, vouchers, employee } = params;
-  const mine = new Set<string>();
-  for (const s of slips) if (s.employeeId === employeeId) mine.add(s.month);
-  for (const p of payments) if (p.employeeId === employeeId) mine.add(p.month);
-  const start = [...mine, month].sort()[0];
+  const byId = params.voucherMap || lookupOf(vouchers);
+  // One pass over this person's records, grouped by month.
+  const slipByMonth = new Map<string, SalarySlip>();
+  const paysByMonth = new Map<string, SalaryPayment[]>();
+  for (const sl of slips) if (sl.employeeId === employeeId) slipByMonth.set(sl.month, sl);
+  for (const p of payments) {
+    if (p.employeeId !== employeeId) continue;
+    const list = paysByMonth.get(p.month);
+    if (list) list.push(p);
+    else paysByMonth.set(p.month, [p]);
+  }
+  const start = [...slipByMonth.keys(), ...paysByMonth.keys(), month].sort()[0];
   const netOf = (m: string): number => {
-    const slip = slips.find((s) => s.employeeId === employeeId && s.month === m);
+    const slip = slipByMonth.get(m);
     if (slip) return slip.net;
     if (employee && employee.status === 'active' && m >= start && (!employee.joinDate || employee.joinDate.slice(0, 7) <= m)) return employee.monthlySalary;
     return 0;
+  };
+  const givenOf = (m: string): number => {
+    let sum = 0;
+    for (const l of monthPayments(paysByMonth.get(m) || [], slipByMonth.get(m), byId)) if (l.live) sum += toMinor(l.amount);
+    return sum;
   };
   const months: string[] = [];
   if (employee) {
     for (let m = start, guard = 0; m < month && guard < 60; m = nextMonth(m), guard++) months.push(m);
   } else {
-    for (const m of [...mine].filter((x) => x < month).sort()) months.push(m);
+    for (const m of [...slipByMonth.keys(), ...paysByMonth.keys()]) if (m < month && !months.includes(m)) months.push(m);
   }
   let carry = 0;
-  for (const m of months) {
-    const net = netOf(m);
-    const given = monthPayments(employeeId, m, slips, payments, vouchers).filter((l) => l.live).reduce((s, l) => s + toMinor(l.amount), 0);
-    carry += toMinor(net) - given;
-  }
+  for (const m of months) carry += toMinor(netOf(m)) - givenOf(m);
   const net = netOf(month);
-  const lines = monthPayments(employeeId, month, slips, payments, vouchers);
-  const given = lines.filter((l) => l.live).reduce((s, l) => s + toMinor(l.amount), 0);
+  const lines = monthPayments(paysByMonth.get(month) || [], slipByMonth.get(month), byId);
+  const given = lines.reduce((sum, l) => (l.live ? sum + toMinor(l.amount) : sum), 0);
   return {
     net,
     carry: fromMinor(carry),
@@ -287,12 +297,13 @@ export interface PayrollTotals {
 }
 
 export function payrollTotals(employeeIds: string[], month: string, slips: SalarySlip[], payments: SalaryPayment[], vouchers: Voucher[], employees: Employee[] = []): PayrollTotals {
+  const voucherMap = lookupOf(vouchers);
   let net = 0;
   let given = 0;
   let toGive = 0;
   let advances = 0;
   for (const id of employeeIds) {
-    const m = employeeMonth({ employeeId: id, month, slips, payments, vouchers, employee: employees.find((e) => e.id === id) });
+    const m = employeeMonth({ employeeId: id, month, slips, payments, vouchers, voucherMap, employee: employees.find((e) => e.id === id) });
     net += toMinor(m.net);
     given += toMinor(m.given);
     if (m.balance > 0) toGive += toMinor(m.balance);
