@@ -35,6 +35,7 @@ import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { MenuItem, ScreenMenu } from './ScreenMenu';
+import { PortalLinkModal } from './PortalLinkModal';
 
 type Choice = { label: string; type: VoucherType; mode?: 'expense' | 'supplier_payment' | 'customer_receipt' };
 
@@ -123,6 +124,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'vouchers' | 'ledger'>('vouchers');
   const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [portalOpen, setPortalOpen] = useState(false);
   const [limit, setLimit] = useState(30);
   const [showAllLedger, setShowAllLedger] = useState(false);
   const [menu, setMenu] = useState('');
@@ -256,6 +258,9 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
                 .catch(() => setMessage('Clipboard permission is unavailable in this browser.')),
           },
         ]
+      : []),
+    ...(account.category === 'Customers' && can('manageCustomers')
+      ? [{ label: 'Share statement link', run: () => setPortalOpen(true) }]
       : []),
     ...(!account.isSystem && account.isActive === false && can('manageAccounts')
       ? [{ label: 'Restore account', run: () => requestAccountAction(account.id, 'restore') }]
@@ -662,6 +667,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
           onClose={() => setPaying(null)}
         />
       )}
+      {portalOpen && <PortalLinkModal account={account} onClose={() => setPortalOpen(false)} />}
     </div>
   );
 };

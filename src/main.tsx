@@ -16,5 +16,11 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 startErrorReporting();
-createRoot(document.getElementById('root')!).render(<App />);
-registerAppShell();
+const root = createRoot(document.getElementById('root')!);
+if (window.location.pathname.startsWith('/portal/')) {
+  // A customer's statement link: a small public page, no sign-in, none of the app is loaded.
+  void import('./components/PortalView.tsx').then(({PortalView}) => root.render(<PortalView />));
+} else {
+  root.render(<App />);
+  registerAppShell();
+}

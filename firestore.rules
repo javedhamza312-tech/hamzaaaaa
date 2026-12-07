@@ -744,6 +744,26 @@ service cloud.firestore {
         && data.net is number && data.net >= 0 && data.net < 1000000000000;
     }
 
+    // The public copy of one customer's statement (see /customerPortals). Cheap checks only.
+    function isValidPortal(data, token) {
+      return data.keys().hasAll(['token', 'businessId', 'accountId', 'createdBy', 'createdAt', 'updatedAt', 'expiresAt', 'businessName', 'businessPhone', 'currency', 'language', 'customerName', 'asOf', 'openingBalance', 'closingBalance', 'truncated', 'rows', 'plans'])
+        && data.keys().hasOnly(['token', 'businessId', 'accountId', 'createdBy', 'createdAt', 'updatedAt', 'expiresAt', 'businessName', 'businessPhone', 'currency', 'language', 'customerName', 'asOf', 'openingBalance', 'closingBalance', 'truncated', 'rows', 'plans'])
+        && data.token == token
+        && isValidId(data.businessId) && isValidId(data.accountId)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.expiresAt is timestamp && data.expiresAt > request.time && data.expiresAt <= request.time + duration.value(366, 'd')
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.businessPhone is string && data.businessPhone.size() <= 40
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8
+        && data.language in ['en', 'ur']
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.asOf is string && data.asOf.size() == 10
+        && data.openingBalance is number && data.closingBalance is number
+        && data.truncated is bool
+        && data.rows is list && data.rows.size() <= 200
+        && data.plans is list && data.plans.size() <= 3;
+    }
+
     // A customer's balance split into instalments. The ledger is not touched; payments are ordinary receipts.
     // Cheap checks only (the list's entries are validated by the app): this file is near the 1000-expression limit.
     function isValidInstallmentPlan(data, businessId, planId) {
@@ -1100,6 +1120,33 @@ service cloud.firestore {
         && request.resource.data.version is string && request.resource.data.version.size() <= 40
         && request.resource.data.at == request.time;
       allow read, update, delete: if false;
+    }
+
+    // Customer statement links. The ONLY thing readable without signing in, and only one document at a time:
+    // the page of a link whose 32-character secret token you know and that has not expired. Nobody can list,
+    // so tokens cannot be discovered. The page holds a copy of one customer's statement (never other customers,
+    // never private notes). People who manage customers create, refresh and remove it; creating or changing it
+    // must come with the business's own link record for the same token, written in the same batch.
+    match /customerPortals/{token} {
+      allow get: if token.matches('^[0-9A-Za-z]{32}$') && resource.data.expiresAt > request.time;
+      allow list: if false;
+      allow create: if token.matches('^[0-9A-Za-z]{32}$') && isVerified()
+        && isValidPortal(incoming(), token)
+        && hasPerm(incoming().businessId, 'manageCustomers')
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)/portalLinks/$(incoming().accountId)).data.token == token;
+      allow update: if isVerified()
+        && isValidPortal(incoming(), token)
+        && hasPerm(existing().businessId, 'manageCustomers')
+        && incoming().businessId == existing().businessId
+        && incoming().accountId == existing().accountId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)/portalLinks/$(incoming().accountId)).data.token == token;
+      allow delete: if isVerified() && hasPerm(existing().businessId, 'manageCustomers');
     }
 
     // Account deletion requests: an account may ask once (and read its own request); the owner deletes the account
@@ -1806,6 +1853,22 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(businessId) && isValidId(slipKey)
           && hasPerm(businessId, 'manageExpenses') && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+      }
+
+      // The business's own record of a customer's statement link (one per customer): the secret token and its expiry.
+      match /portalLinks/{accountKey} {
+        allow get: if isValidId(businessId) && isValidId(accountKey) && hasPerm(businessId, 'manageCustomers') && parentBusinessExists(businessId);
+        allow list: if hasPerm(businessId, 'manageCustomers') && hasListTenantScope(businessId);
+        allow create, update: if isValidId(businessId) && isValidId(accountKey)
+          && hasPerm(businessId, 'manageCustomers')
+          && parentBusinessExists(businessId)
+          && hasCreateTenantStamp(businessId)
+          && incoming().keys().hasOnly(['id', 'userId', 'businessId', 'accountId', 'token', 'expiresAt', 'createdAt', 'updatedAt'])
+          && incoming().id == accountKey && incoming().accountId == accountKey
+          && incoming().token.matches('^[0-9A-Za-z]{32}$')
+          && incoming().expiresAt is timestamp
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(businessId) && isValidId(accountKey) && hasPerm(businessId, 'manageCustomers') && parentBusinessExists(businessId);
       }
 
       match /invoiceTemplates/{templateId} {

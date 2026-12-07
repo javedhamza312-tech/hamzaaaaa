@@ -15,6 +15,7 @@ import {
   where,
   writeBatch,
   QueryDocumentSnapshot,
+  Timestamp,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
@@ -23,6 +24,7 @@ import { paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
+import { newPortalToken, type PortalSnapshot } from '../lib/portal';
 import { netSalary, slipId, validateSlip, type Employee, type SalarySlip } from '../lib/payroll';
 import {
   averageCost,
@@ -4343,6 +4345,88 @@ export async function saveInstallmentPlan(
     return planId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/installmentPlans/${planId}`);
+  }
+}
+
+export interface PortalLinkInfo {
+  token: string;
+  expiresAt: Date;
+}
+
+/** The business's own record of a customer's statement link, or null when none was made. */
+export async function getPortalLink(uid: string, accountId: string): Promise<PortalLinkInfo | null> {
+  try {
+    const snap = await getDoc(doc(db, 'businesses', uid, 'portalLinks', accountId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as { token?: string; expiresAt?: { toDate: () => Date } };
+    if (!data.token || !data.expiresAt) return null;
+    return { token: data.token, expiresAt: data.expiresAt.toDate() };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `businesses/${uid}/portalLinks/${accountId}`);
+  }
+}
+
+/**
+ * Makes or refreshes a customer's public statement link. The link record and the public page are written in one
+ * batch (the rules require the record for the same token). An unexpired link keeps its address and gets fresh
+ * data; a new, expired or missing one gets a new secret token (the old address then stops working).
+ */
+export async function publishPortalLink(
+  uid: string,
+  params: { accountId: string; snapshot: PortalSnapshot; validDays: number; existing?: PortalLinkInfo | null }
+): Promise<PortalLinkInfo> {
+  const expiresAt = new Date(Date.now() + Math.min(365, Math.max(1, Math.floor(params.validDays))) * 86400000);
+  const actor = getActorUid(uid);
+  const publicFields = { ...params.snapshot, expiresAt: Timestamp.fromDate(expiresAt) };
+  const linkRef = (token: string, createdAt: boolean) => ({
+    id: params.accountId,
+    userId: actor,
+    businessId: uid,
+    accountId: params.accountId,
+    token,
+    expiresAt: Timestamp.fromDate(expiresAt),
+    updatedAt: serverTimestamp(),
+    ...(createdAt ? { createdAt: serverTimestamp() } : {}),
+  });
+  const recordRef = doc(db, 'businesses', uid, 'portalLinks', params.accountId);
+  const reusable = params.existing && params.existing.expiresAt.getTime() > Date.now() ? params.existing.token : '';
+
+  const createNew = async (): Promise<PortalLinkInfo> => {
+    const token = newPortalToken();
+    const batch = writeBatch(db);
+    batch.set(recordRef, linkRef(token, true));
+    batch.set(doc(db, 'customerPortals', token), { ...publicFields, token, businessId: uid, accountId: params.accountId, createdBy: actor, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    await batch.commit();
+    return { token, expiresAt };
+  };
+
+  try {
+    if (reusable) {
+      try {
+        const batch = writeBatch(db);
+        batch.set(recordRef, linkRef(reusable, true));
+        batch.update(doc(db, 'customerPortals', reusable), { ...publicFields, updatedAt: serverTimestamp() });
+        await batch.commit();
+        return { token: reusable, expiresAt };
+      } catch {
+        // The public page is gone (removed by hand): start again with a new address.
+      }
+    }
+    return await createNew();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/portalLinks/${params.accountId}`);
+  }
+}
+
+/** Stops sharing: removes the public page and the record, so the old address reads nothing. */
+export async function stopPortalLink(uid: string, accountId: string, token: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'businesses', uid, 'portalLinks', accountId));
+    batch.delete(doc(db, 'customerPortals', token));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/portalLinks/${accountId}`);
   }
 }
 
