@@ -1,6 +1,7 @@
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
 import type { Employee, SalaryPayment, SalarySlip } from '../lib/payroll';
+import type { PieceRecord } from '../lib/pieceWork';
 import {
   DEFAULT_MESSAGE_SETTINGS,
   documentTemplateKey,
@@ -151,6 +152,7 @@ interface BookContextValue {
   employees: Employee[];
   salarySlips: SalarySlip[];
   salaryPayments: SalaryPayment[];
+  pieceRecords: PieceRecord[];
   invoiceTemplates: InvoiceTemplateConfig[];
   payments: PaymentRecord[];
   journalEntries: JournalEntry[];
@@ -260,6 +262,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [salarySlips, setSalarySlips] = useState<SalarySlip[]>([]);
   const [salaryPayments, setSalaryPayments] = useState<SalaryPayment[]>([]);
+  const [pieceRecords, setPieceRecords] = useState<PieceRecord[]>([]);
   const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplateConfig[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
@@ -315,6 +318,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setEmployees([]);
     setSalarySlips([]);
     setSalaryPayments([]);
+    setPieceRecords([]);
     setInvoiceTemplates([]);
     setPayments([]);
     setJournalEntries([]);
@@ -753,7 +757,9 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       bindCollection<Employee>('employees', setEmployees, (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id), true);
       bindCollection<SalarySlip>('salarySlips', setSalarySlips, (a, b) => b.month.localeCompare(a.month) || a.employeeName.localeCompare(b.employeeName), true);
       bindCollection<SalaryPayment>('salaryPayments', setSalaryPayments, (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id), true);
+      bindCollection<PieceRecord>('pieceRecords', setPieceRecords, (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id), true);
     } else {
+      setPieceRecords([]);
       setEmployees([]);
       setSalarySlips([]);
       setSalaryPayments([]);
@@ -1036,6 +1042,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         employees,
         salarySlips,
         salaryPayments,
+        pieceRecords,
         invoiceTemplates,
         payments,
         journalEntries,

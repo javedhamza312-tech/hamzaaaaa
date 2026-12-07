@@ -741,6 +741,23 @@ service cloud.firestore {
         && data.kind in ['weekly', 'advance', 'final'];
     }
 
+    // Piece work: an entry (pieces made on a day and the rate per piece) or a payment against a week (the money is an ordinary expense voucher).
+    function isValidPieceRecord(data, businessId, recId) {
+      return data.keys().hasAll(['id', 'userId', 'kind', 'date', 'weekStart', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'businessId', 'kind', 'date', 'weekStart', 'pieces', 'rate', 'amount', 'note', 'voucherId', 'createdAt', 'updatedAt'])
+        && data.id == recId
+        && isValidId(data.userId)
+        && data.get('businessId', businessId) == businessId
+        && data.kind in ['day', 'pay']
+        && data.date is string && data.date.size() == 10
+        && data.weekStart is string && data.weekStart.size() == 10
+        && data.get('pieces', 0) is number && data.get('pieces', 0) >= 0 && data.get('pieces', 0) < 1000000000
+        && data.get('rate', 0) is number && data.get('rate', 0) >= 0 && data.get('rate', 0) < 1000000000
+        && data.get('amount', 0) is number && data.get('amount', 0) >= 0 && data.get('amount', 0) < 1000000000000
+        && data.get('note', '') is string && data.get('note', '').size() <= 300
+        && data.get('voucherId', '') is string && data.get('voucherId', '').size() <= 128;
+    }
+
     function isValidSalarySlip(data, businessId, slipKey) {
       return data.keys().hasAll(['id', 'userId', 'employeeId', 'employeeName', 'month', 'basic', 'additions', 'absentDays', 'otherDeductions', 'net', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'userId', 'businessId', 'employeeId', 'employeeName', 'month', 'basic', 'additions', 'absentDays', 'otherDeductions', 'net', 'paidVoucherId', 'paidDate', 'notes', 'createdAt', 'updatedAt'])
@@ -1861,6 +1878,28 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(businessId) && isValidId(payId)
           && hasPerm(businessId, 'manageExpenses') && parentBusinessExists(businessId);
+      }
+
+      match /pieceRecords/{recId} {
+        allow get: if isValidId(businessId) && isValidId(recId) && hasPerm(businessId, 'manageExpenses') && parentBusinessExists(businessId);
+        allow list: if hasPerm(businessId, 'manageExpenses') && hasListTenantScope(businessId);
+        allow create: if isValidId(businessId) && isValidId(recId)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && hasCreateTenantStamp(businessId)
+          && isValidPieceRecord(incoming(), businessId, recId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(recId)
+          && hasPerm(businessId, 'manageExpenses')
+          && parentBusinessExists(businessId)
+          && isValidPieceRecord(incoming(), businessId, recId)
+          && incoming().userId == existing().userId
+          && incoming().kind == existing().kind
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(businessId) && isValidId(recId)
+          && hasPerm(businessId, 'manageExpenses') && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
       }
 
       match /salarySlips/{slipKey} {
