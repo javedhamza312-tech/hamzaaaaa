@@ -5,7 +5,7 @@ import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
-import { createAccount, postVoucher } from '../services/firestoreService';
+import { cancelVoucherWithReversal, createAccount, postVoucher } from '../services/firestoreService';
 import {
   Account,
   JournalLineInput,
@@ -79,6 +79,7 @@ export const VoucherFormModal: React.FC = () => {
         editDraft={voucherPrefill?.editDraft}
         duplicateFrom={voucherPrefill?.duplicateFrom}
         keepDate={voucherPrefill?.keepDate}
+        replaces={voucherPrefill?.replaces}
         convertedFromDoc={voucherPrefill?.convertedFromDoc}
         defaultNumber={nextVoucherNumber('sales')}
         onClose={() => openVoucherModal(null)}
@@ -336,25 +337,26 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const [otherCharges, setOtherCharges] = useState(
     seedVoucher?.otherCharges ? String(seedVoucher.otherCharges) : ''
   );
+  const amountSeed = prefill?.editDraft || prefill?.replaces;
   const [paidAmountInput, setPaidAmountInput] = useState(
-    prefill?.editDraft
-      ? prefill.editDraft.paidAmount
-        ? String(prefill.editDraft.paidAmount)
+    amountSeed
+      ? amountSeed.paidAmount
+        ? String(amountSeed.paidAmount)
         : ''
       : prefill?.linkedVoucher
         ? String(prefill.linkedVoucher.remainingAmount)
         : ''
   );
   const [receiptAmount, setReceiptAmount] = useState(
-    prefill?.editDraft
-      ? String(prefill.editDraft.grandTotal || '')
+    amountSeed
+      ? String(amountSeed.grandTotal || '')
       : prefill?.linkedVoucher
         ? String(prefill.linkedVoucher.remainingAmount)
         : ''
   );
   const [narration, setNarration] = useState(seedVoucher?.narration || '');
-  const [chequeNumber, setChequeNumber] = useState(prefill?.editDraft?.chequeNumber || '');
-  const [chequeDate, setChequeDate] = useState(prefill?.editDraft?.chequeDate || '');
+  const [chequeNumber, setChequeNumber] = useState(amountSeed?.chequeNumber || '');
+  const [chequeDate, setChequeDate] = useState(amountSeed?.chequeDate || '');
   const [warehouseName, setWarehouseName] = useState(
     seedVoucher?.warehouseName || prefill?.linkedVoucher?.warehouseName || ''
   );
@@ -639,6 +641,10 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           ? chequeNumber.trim()
           : '';
 
+      // Editing a posted entry: the old one is cancelled and reversed first, then the corrected one is posted.
+      if (prefill?.replaces && !saveAsDraft) {
+        await cancelVoucherWithReversal(uid, prefill.replaces, 'Edited: replaced by a corrected entry');
+      }
       const saved = await postVoucher(uid, {
         voucherType: type,
         voucherNumber,
