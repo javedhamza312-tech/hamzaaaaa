@@ -848,6 +848,19 @@ function openingRate(product: Product, movements: StockMovement[]): number {
   return Number(opening ? opening.rate : product.purchaseRate) || 0;
 }
 
+/** Entry not yet confirmed by the server: it was just saved on this device, so it is the newest. */
+const UNKNOWN_TIME = Number.MAX_SAFE_INTEGER;
+
+/** When an entry was saved, in milliseconds. */
+function savedAt(createdAt: unknown): number {
+  const t = createdAt as { toMillis?: () => number; seconds?: number } | null | undefined;
+  if (t && typeof t.toMillis === 'function') {
+    const ms = t.toMillis();
+    return Number.isFinite(ms) ? ms : UNKNOWN_TIME;
+  }
+  return t && typeof t.seconds === 'number' ? t.seconds * 1000 : UNKNOWN_TIME;
+}
+
 export function computeInventoryValuation(
   products: Product[],
   stockMovements: StockMovement[],
@@ -868,14 +881,17 @@ export function computeInventoryValuation(
   const items: ProductInventoryValuation[] = products.map((p) => {
     const method = methodOverride || p.valuationMethod || 'weighted_avg';
     const qtyOnHand = Math.max(0, Number(p.currentStock) || 0);
-    const weightedAvgValue = round2(qtyOnHand * (Number(p.purchaseRate) || 0));
 
     // FIFO layers built chronologically from opening stock + incoming layers - outgoing sales/out/damaged
     const layers: Array<{ qty: number; rate: number }> = [];
     if (p.openingStock > 0) {
       layers.push({ qty: Number(p.openingStock), rate: openingRate(p, movementsByProduct.get(p.id) || []) });
     }
-    const moves = [...(movementsByProduct.get(p.id) || [])].sort((a, b) => a.date.localeCompare(b.date));
+    // Same day: the order the entries were saved in (a Stock In before the Stock Out that uses it).
+    const moves = (movementsByProduct.get(p.id) || [])
+      .map((mv, index) => ({ mv, index, saved: savedAt(mv.createdAt) }))
+      .sort((a, b) => a.mv.date.localeCompare(b.mv.date) || a.saved - b.saved || a.index - b.index)
+      .map((x) => x.mv);
     for (const mv of moves) {
       const q = Math.abs(Number(mv.quantity) || 0);
       // The opening movement is the opening layer added above.
@@ -927,6 +943,14 @@ export function computeInventoryValuation(
       }
       fifoValue = round2(val);
     }
+
+    // Average cost: the item's own cost rate. An item that has stock but no cost rate (it was never bought or
+    // costed, only moved with Stock In / Manufacturing) is valued at the average of what its recorded
+    // movements cost, never at zero while FIFO shows a value.
+    const ownRate = Number(p.purchaseRate) || 0;
+    const layerQty = layers.reduce((sum, l) => sum + l.qty, 0);
+    const layerAverage = layerQty > 0 ? layers.reduce((sum, l) => sum + l.qty * l.rate, 0) / layerQty : 0;
+    const weightedAvgValue = round2(qtyOnHand * (ownRate > 0 ? ownRate : layerAverage));
 
     const selectedValue = method === 'fifo' ? fifoValue : weightedAvgValue;
     return {

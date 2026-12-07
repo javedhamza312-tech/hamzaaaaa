@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BarChart3, Boxes, ChevronLeft, Eye, MoreHorizontal, PackageMinus, PackagePlus, Plus, Printer, Search } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { financialYearLabel, matchesVoucher } from '../lib/accountActivity';
-import { formatCurrency, formatNumber, isService } from '../lib/accountingEngine';
+import { computeInventoryValuation, formatCurrency, formatNumber, isService } from '../lib/accountingEngine';
 import { exportInvoicePDF, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
@@ -343,7 +343,13 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
             <div className="text-lg font-bold font-mono-num text-slate-900">
               {service
                 ? entries.length
-                : formatCurrency(Math.max(0, product.currentStock) * product.purchaseRate, currency)}
+                : formatCurrency(
+                    computeInventoryValuation(
+                      [product],
+                      stockMovements.filter((m) => m.productId === product.id)
+                    ).totalSelectedValue,
+                    currency
+                  )}
             </div>
           </div>
         </div>
