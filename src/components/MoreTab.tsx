@@ -204,6 +204,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const [language, setLanguage] = useState<LanguageCode>('en');
   const [dateFormat, setDateFormat] = useState<'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY'>('DD-MM-YYYY');
   const [numberFormatLocale, setNumberFormatLocale] = useState('en-US');
+  const [amountDecimals, setAmountDecimals] = useState<0 | 1 | 2>(2);
+  const [currencySymbol, setCurrencySymbol] = useState('');
+  const [stockMethod, setStockMethod] = useState<'weighted_avg' | 'fifo'>('weighted_avg');
   const [exchangeRates, setExchangeRates] = useState<ExchangeRateEntry[]>([]);
   const [newFxCurrency, setNewFxCurrency] = useState('USD');
   const [newFxRate, setNewFxRate] = useState('278');
@@ -273,6 +276,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     setLanguage(business.language || 'en');
     setDateFormat(business.dateFormat || 'DD-MM-YYYY');
     setNumberFormatLocale(business.numberFormatLocale || 'en-US');
+    setAmountDecimals(business.amountDecimals === 0 || business.amountDecimals === 1 ? business.amountDecimals : 2);
+    setCurrencySymbol(business.currencySymbol || '');
+    setStockMethod(business.inventoryValuationMethod === 'fifo' ? 'fifo' : 'weighted_avg');
     setExchangeRates(business.exchangeRates || []);
     setFyStart(business.financialYearStart || '');
     setFyEnd(business.financialYearEnd || '');
@@ -319,6 +325,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
         language,
         dateFormat,
         numberFormatLocale,
+        amountDecimals,
+        currencySymbol: currencySymbol.trim(),
+        inventoryValuationMethod: stockMethod,
         exchangeRates,
         financialYearStart: fyStart,
         financialYearEnd: fyEnd,
@@ -840,6 +849,56 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* How amounts read, and how the stock is valued */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label htmlFor="amount-decimals" className="block text-xs font-semibold text-slate-700 mb-1">
+                Decimal Places (Amount)
+              </label>
+              <select
+                id="amount-decimals"
+                value={amountDecimals}
+                onChange={(e) => setAmountDecimals(Number(e.target.value) as 0 | 1 | 2)}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              >
+                <option value={2}>2 (1,234.50)</option>
+                <option value={1}>1 (1,234.5)</option>
+                <option value={0}>0 (1,235)</option>
+              </select>
+              <p className="text-[11px] text-slate-500 mt-1">Only changes how amounts read. Your books keep 2 decimals.</p>
+            </div>
+            <div>
+              <label htmlFor="currency-symbol" className="block text-xs font-semibold text-slate-700 mb-1">
+                Currency Symbol
+              </label>
+              <input
+                id="currency-symbol"
+                type="text"
+                value={currencySymbol}
+                maxLength={6}
+                onChange={(e) => setCurrencySymbol(e.target.value)}
+                placeholder={currency}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">Shown instead of the currency code, for example Rs. Empty = the code.</p>
+            </div>
+            <div>
+              <label htmlFor="stock-method" className="block text-xs font-semibold text-slate-700 mb-1">
+                Inventory Valuation Method
+              </label>
+              <select
+                id="stock-method"
+                value={stockMethod}
+                onChange={(e) => setStockMethod(e.target.value as 'weighted_avg' | 'fifo')}
+                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+              >
+                <option value="weighted_avg">AVCO (Average Cost)</option>
+                <option value="fifo">FIFO (First-In First-Out)</option>
+              </select>
+              <p className="text-[11px] text-slate-500 mt-1">Values the stock on the Balance Sheet, Dashboard and stock reports.</p>
             </div>
           </div>
 

@@ -51,6 +51,8 @@ export function buildBalanceSheet(params: {
   taxRates: TaxRate[];
   stockMovements: StockMovement[];
   asOf?: string;
+  /** How the stock is valued (the business setting). Weighted average when omitted. */
+  valuationMethod?: 'weighted_avg' | 'fifo';
 }): BalanceSheet {
   const { accounts, journalEntries, vouchers, taxRates, asOf } = params;
 
@@ -62,6 +64,7 @@ export function buildBalanceSheet(params: {
     taxRates,
     stockMovements: params.stockMovements,
     dateTo: asOf,
+    valuationMethod: params.valuationMethod,
   });
   const balances = computeAccountBalances(accounts, journalEntries, undefined, asOf);
 

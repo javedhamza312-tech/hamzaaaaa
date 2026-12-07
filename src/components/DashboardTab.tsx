@@ -87,6 +87,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     openVoucherModal,
     can,
     t,
+    inventoryValuationMethod,
   } = useBook();
 
   const [fabOpen, setFabOpen] = useState(false);
@@ -192,6 +193,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       stockMovements,
       dateFrom: dateFilter.from || undefined,
       dateTo: dateFilter.to || undefined,
+      valuationMethod: inventoryValuationMethod,
     });
 
     // Income and expenses of the chosen period, like the profit beside them.
@@ -213,7 +215,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     // The same stock value the Balance Sheet and the Inventory report use.
     const inventoryValue = computeInventoryValuation(
       products.filter((p) => !isService(p)),
-      stockMovements
+      stockMovements,
+      inventoryValuationMethod
     ).totalSelectedValue;
     const lowStockCount = products.filter((p) => !isService(p) && p.currentStock <= p.minStock).length;
 
@@ -245,6 +248,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     products,
     taxRates,
     stockMovements,
+    inventoryValuationMethod,
     dateFilter,
     today,
   ]);

@@ -81,6 +81,7 @@ import {
   todayISO,
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { markBackupDone } from '../lib/backupReminder';
 
 export type SecurityPanelSection =
   | 'businesses'
@@ -542,6 +543,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      markBackupDone(user.uid, activeBusinessId);
       showOk(`Backup downloaded: ${fileName}`);
       await handleAnalyzeMigration();
     } catch (err) {

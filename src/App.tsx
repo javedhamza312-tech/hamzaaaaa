@@ -23,6 +23,8 @@ import { DashboardTab } from './components/DashboardTab';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
+import { backupDue, getLastBackupAt, getReminderEvery, isBackupReminderSnoozed, markBackupDone, snoozeBackupReminder } from './lib/backupReminder';
+import { downloadBackupFile } from './lib/backupDownload';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
@@ -149,6 +151,8 @@ const BookWorkspace: React.FC = () => {
   // Only a paid (not trial, not PIN) account is limited to the number of devices it paid for.
   const deviceCheck = useDeviceLimit(user?.uid || '', Boolean(user) && access.reason === 'paid', access.devices);
   const autoBackupRef = useRef('');
+  const [, setReminderTick] = useState(0);
+  const [reminderBusy, setReminderBusy] = useState(false);
   const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
   useEffect(() => {
     if (!mayBackup || !user || !DROPBOX_APP_KEY || !navigator.onLine) return;
@@ -162,6 +166,7 @@ const BookWorkspace: React.FC = () => {
         const { exportFullBusinessBackupJson } = await import('./services/migrationService');
         const { jsonString, fileName } = await exportFullBusinessBackupJson(user, activeBusinessId, 'Automatic Dropbox backup');
         await uploadBackupToDropbox(user.uid, activeBusinessId, fileName, jsonString);
+        markBackupDone(user.uid, activeBusinessId);
       })().catch((err) => console.warn('[Backup] automatic Dropbox backup failed', err));
     }, 8000);
     return () => window.clearTimeout(timer);
@@ -256,6 +261,45 @@ const BookWorkspace: React.FC = () => {
           <button onClick={() => window.location.reload()} className="font-bold underline cursor-pointer">Refresh</button>
         </div>
       )}
+      {mayBackup && user && !isBackupReminderSnoozed(user.uid, activeBusinessId) && (() => {
+        const due = backupDue(getReminderEvery(user.uid, activeBusinessId), getLastBackupAt(user.uid, activeBusinessId));
+        if (!due.due) return null;
+        return (
+          <div className="bg-sky-50 text-sky-900 text-xs text-center py-1.5 px-2 no-print flex items-center justify-center gap-3 flex-wrap" role="status">
+            <span>
+              {due.daysAgo === null
+                ? 'Backup reminder: no backup has been saved from this device yet.'
+                : `Backup reminder: your last backup was ${due.daysAgo} day${due.daysAgo === 1 ? '' : 's'} ago.`}
+            </span>
+            <button
+              type="button"
+              disabled={reminderBusy}
+              onClick={() => {
+                setReminderBusy(true);
+                downloadBackupFile(user, activeBusinessId, 'Reminder backup')
+                  .catch((err) => console.warn('[Backup] reminder backup failed', err))
+                  .finally(() => {
+                    setReminderBusy(false);
+                    setReminderTick((n) => n + 1);
+                  });
+              }}
+              className="font-bold underline cursor-pointer disabled:opacity-50"
+            >
+              {reminderBusy ? 'Saving...' : 'Back up now'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                snoozeBackupReminder(user.uid, activeBusinessId);
+                setReminderTick((n) => n + 1);
+              }}
+              className="underline cursor-pointer"
+            >
+              Later
+            </button>
+          </div>
+        );
+      })()}
       {access.reason === 'trial' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
           {`Free trial: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left`}

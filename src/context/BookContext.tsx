@@ -51,6 +51,7 @@ import {
   todayISO,
 } from '../types/accounting';
 import { computeAccountBalances, formatDateDisplay } from '../lib/accountingEngine';
+import { setDisplayFormat } from '../lib/displayFormat';
 import {
   ChartOfAccountsReport,
   ensureChartOfAccounts,
@@ -112,6 +113,8 @@ interface BookContextValue {
   pendingInvites: BusinessInvitation[];
   sentInvites: BusinessInvitation[];
   business: BusinessProfile | null;
+  /** The one method that values the stock for the whole business (Balance Sheet and every stock report). */
+  inventoryValuationMethod: 'weighted_avg' | 'fifo';
   accounts: Account[];
   accountsWithBalances: AccountWithBalance[];
   customers: CustomerRecord[];
@@ -918,6 +921,10 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return formatDocSequenceNumber(business, type);
   };
 
+  // Set before the screens below draw, so every amount is written the way the owner chose.
+  setDisplayFormat({ decimals: business?.amountDecimals, symbol: business?.currencySymbol, currency: business?.currency });
+  const inventoryValuationMethod: 'weighted_avg' | 'fifo' = business?.inventoryValuationMethod === 'fifo' ? 'fifo' : 'weighted_avg';
+
   return (
     <BookContext.Provider
       value={{
@@ -942,6 +949,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pendingInvites,
         sentInvites,
         business,
+        inventoryValuationMethod,
         accounts,
         accountsWithBalances,
         customers,

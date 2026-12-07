@@ -54,6 +54,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
     can,
     openVoucherModal,
     t,
+    inventoryValuationMethod,
   } = useBook();
   const currency = business?.currency || 'PKR';
   const service = isService(product);
@@ -346,7 +347,8 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
                 : formatCurrency(
                     computeInventoryValuation(
                       [product],
-                      stockMovements.filter((m) => m.productId === product.id)
+                      stockMovements.filter((m) => m.productId === product.id),
+                      inventoryValuationMethod
                     ).totalSelectedValue,
                     currency
                   )}
