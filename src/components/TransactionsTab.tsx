@@ -28,7 +28,7 @@ import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
-import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
+import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { ManufacturingJournal } from './ManufacturingJournal';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
@@ -215,7 +215,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     const overdueAmt = openSales
       .filter((v) => v.dueDate && v.dueDate < today)
       .reduce((s, v) => s + v.remainingAmount, 0);
-    const cancelledCount = vouchers.filter((v) => v.status === 'cancelled').length;
+    const cancelledCount = vouchers.filter((v) => v.status === 'cancelled' && !isEditedOut(v)).length;
 
     return {
       toReceive,
@@ -235,6 +235,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const filteredVouchers = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return vouchers.filter((v) => {
+      if (isEditedOut(v)) return false;
       if (typeFilter === 'manufacturing' ? !isManufacturing(v) : typeFilter !== 'all' && v.voucherType !== typeFilter) {
         return false;
       }

@@ -27,6 +27,7 @@ import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, p
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeInvoiceTotals } from '../lib/invoiceTotals';
 import { exportInvoicePDF } from '../lib/exportUtils';
+import { EDIT_REASON } from '../lib/correctVoucher';
 import { cancelVoucherWithReversal, postVoucher, saveProduct } from '../services/firestoreService';
 import {
   Account,
@@ -165,7 +166,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   // Invoice Meta
   const [voucherNumber, setVoucherNumber] = useState(
-    editDraft ? editDraft.voucherNumber : savedDraft?.voucherNumber || defaultNumber
+    editDraft ? editDraft.voucherNumber : replaces ? replaces.voucherNumber : savedDraft?.voucherNumber || defaultNumber
   );
   const [date, setDate] = useState(
     editDraft ? editDraft.date : keepDate && duplicateFrom ? duplicateFrom.date : savedDraft?.date || todayISO()
@@ -866,6 +867,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     const dupLocal = vouchers.some(
       (v) =>
         (!editDraft || v.id !== editDraft.id) &&
+        (!replaces || v.id !== replaces.id) &&
         v.status !== 'cancelled' &&
         v.voucherType === 'sales' &&
         (v.voucherNumber || '').trim().toLowerCase() === trimmedNo.toLowerCase()
@@ -994,7 +996,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           : '';
 
       if (replaces && !saveAsDraft) {
-        await cancelVoucherWithReversal(uid, replaces, 'Edited: replaced by a corrected entry');
+        await cancelVoucherWithReversal(uid, replaces, EDIT_REASON);
       }
       const saved = await postVoucher(uid, {
         voucherType: 'sales',
@@ -1038,7 +1040,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         accounts,
         products,
         business,
-        knownVouchers: vouchers,
+        knownVouchers: replaces ? vouchers.filter((x) => x.id !== replaces.id) : vouchers,
         isDraft: saveAsDraft,
         existingDraftId: editDraft?.id,
         warehouseName: warehouseName || defaultWarehouseName(warehouses),
