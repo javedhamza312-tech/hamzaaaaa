@@ -1,4 +1,5 @@
 import { AccountLink } from './AccountLink';
+import { DateField } from './DateField';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -655,17 +656,17 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
         {dateFilter.preset === 'custom' && (
           <div className="flex items-center gap-2 text-xs">
-            <input
-              type="date"
+            <DateField
               value={dateFilter.from}
-              onChange={(e) => setDateFilter({ ...dateFilter, from: e.target.value })}
+              onChange={(iso) => setDateFilter({ ...dateFilter, from: iso })}
+              aria-label="From date"
               className="border border-slate-300 rounded px-2 py-1 text-[#17251D]"
             />
             <span className="text-slate-400">to</span>
-            <input
-              type="date"
+            <DateField
               value={dateFilter.to}
-              onChange={(e) => setDateFilter({ ...dateFilter, to: e.target.value })}
+              onChange={(iso) => setDateFilter({ ...dateFilter, to: iso })}
+              aria-label="To date"
               className="border border-slate-300 rounded px-2 py-1 text-[#17251D]"
             />
           </div>

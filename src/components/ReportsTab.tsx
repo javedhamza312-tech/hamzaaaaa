@@ -1,4 +1,5 @@
 import { BalanceSheetView } from './BalanceSheetView';
+import { DateField } from './DateField';
 import { buildBalanceSheet } from '../lib/balanceSheet';
 import React, { useMemo, useState } from 'react';
 import {
@@ -804,7 +805,7 @@ export const ReportsTab: React.FC = () => {
         ? dateTo
           ? `As on ${showDate(dateTo)}`
           : 'All entries to date'
-        : `${dateFrom || 'Start'} to ${dateTo || 'Present'}`
+        : `${dateFrom ? showDate(dateFrom) : 'Start'} to ${dateTo ? showDate(dateTo) : 'Present'}`
     } | Currency: ${currency}`;
     return (
       <div className="space-y-3">
@@ -861,12 +862,7 @@ export const ReportsTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2 text-xs">
             <label className="font-semibold text-slate-600 flex items-center gap-2">
               As on
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="border border-slate-300 rounded px-2 py-1.5"
-              />
+              <DateField value={dateTo} onChange={setDateTo} aria-label="As on date" className="border border-slate-300 rounded px-2 py-1.5" />
             </label>
             {(
               [
@@ -931,21 +927,11 @@ export const ReportsTab: React.FC = () => {
           <div className="w-full sm:w-auto grid grid-cols-2 sm:flex gap-2">
             <label className="flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
               From:
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900"
-              />
+              <DateField value={dateFrom} onChange={setDateFrom} aria-label="From date" className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900" />
             </label>
             <label className="flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
               To:
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900"
-              />
+              <DateField value={dateTo} onChange={setDateTo} aria-label="To date" className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900" />
             </label>
           </div>
           {activeReport === 'account_ledger' && (

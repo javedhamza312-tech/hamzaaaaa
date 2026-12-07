@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { DateField } from './DateField';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
@@ -1281,12 +1282,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                     placeholder="Amount"
                     className="border border-slate-300 rounded px-2.5 py-2 font-mono-num"
                   />
-                  <input
-                    type="date"
-                    value={expDate}
-                    onChange={(e) => setExpDate(e.target.value)}
-                    className="border border-slate-300 rounded px-2 py-2"
-                  />
+                  <DateField value={expDate} onChange={setExpDate} className="border border-slate-300 rounded px-2 py-2" />
                   <select
                     value={expStatus}
                     onChange={(e) => setExpStatus(e.target.value as 'paid' | 'pending')}

@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { DateField } from './DateField';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   AlertTriangle,
@@ -1264,7 +1265,7 @@ export const InventoryTab: React.FC = () => {
               <input type="text" aria-label="Batch / Lot #" value={pBatchNumber} onChange={(e) => setPBatchNumber(e.target.value)} placeholder="B-2026-01" className={ENTRY_INPUT} />
             </EntryRow>
             <EntryRow label="Expiry Date">
-              <input type="date" aria-label="Expiry Date" value={pExpiryDate} onChange={(e) => setPExpiryDate(e.target.value)} className={ENTRY_INPUT} />
+              <DateField aria-label="Expiry Date" value={pExpiryDate} onChange={setPExpiryDate} allowEmpty className={ENTRY_INPUT} />
             </EntryRow>
             <EntryRow label="Serial Numbers">
               <input type="text" aria-label="Serial Numbers" value={pSerialsText} onChange={(e) => setPSerialsText(e.target.value)} placeholder="SN-1001, SN-1002" className={ENTRY_INPUT} />
@@ -1362,7 +1363,7 @@ export const InventoryTab: React.FC = () => {
                 </select>
               </EntryRow>
               <EntryRow label="Date">
-                <input type="date" aria-label="Date" value={moveDate} onChange={(e) => setMoveDate(e.target.value)} className={ENTRY_INPUT} />
+                <DateField aria-label="Date" value={moveDate} onChange={setMoveDate} className={ENTRY_INPUT} />
               </EntryRow>
             </EntrySection>
 
@@ -1438,7 +1439,7 @@ export const InventoryTab: React.FC = () => {
                 <input type="text" aria-label="Batch number" value={moveBatch} onChange={(e) => setMoveBatch(e.target.value)} className={ENTRY_INPUT} />
               </EntryRow>
               <EntryRow label="Expiry">
-                <input type="date" aria-label="Expiry" value={moveExpiry} onChange={(e) => setMoveExpiry(e.target.value)} className={ENTRY_INPUT} />
+                <DateField aria-label="Expiry" value={moveExpiry} onChange={setMoveExpiry} allowEmpty className={ENTRY_INPUT} />
               </EntryRow>
               <EntryRow label="Serial #">
                 <input type="text" aria-label="Serial number" value={moveSerial} onChange={(e) => setMoveSerial(e.target.value)} className={ENTRY_INPUT} />

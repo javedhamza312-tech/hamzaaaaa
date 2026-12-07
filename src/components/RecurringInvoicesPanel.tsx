@@ -1,4 +1,5 @@
 import { AccountLink } from './AccountLink';
+import { DateField } from './DateField';
 import React, { useMemo, useRef, useState } from 'react';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete } from '../lib/confirmDelete';
@@ -616,13 +617,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 <EntryDate label="Start Date" value={startDate} onChange={setStartDate} />
               </EntryRow>
               <EntryRow label="End Date (Opt.)">
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  aria-label="End Date"
-                  className={ENTRY_INPUT}
-                />
+                <DateField value={endDate} onChange={setEndDate} allowEmpty aria-label="End Date" className={ENTRY_INPUT} />
               </EntryRow>
             </EntrySection>
 
