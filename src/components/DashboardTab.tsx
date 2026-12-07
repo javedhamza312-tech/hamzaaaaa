@@ -682,7 +682,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </h3>
               <button
                 onClick={() => setActiveTab('inventory')}
-                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer pointer-coarse:min-h-[40px] pointer-coarse:px-2"
               >
                 {isUrdu ? 'انوینٹری کھولیں' : 'Open Inventory'}
               </button>
@@ -746,7 +746,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </h3>
               <button
                 onClick={() => setActiveTab('reports')}
-                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer pointer-coarse:min-h-[40px] pointer-coarse:px-2"
               >
                 {isUrdu ? 'مالی رپورٹس' : 'Financial Reports'}
               </button>
@@ -837,7 +837,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="flex items-center bg-slate-200/70 p-0.5 rounded text-[11px] font-semibold">
               <button
                 onClick={() => setChartWindow('weekly')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
+                className={`px-2 py-0.5 rounded cursor-pointer pointer-coarse:min-h-[36px] pointer-coarse:px-3 ${
                   chartWindow === 'weekly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -845,7 +845,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </button>
               <button
                 onClick={() => setChartWindow('monthly')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
+                className={`px-2 py-0.5 rounded cursor-pointer pointer-coarse:min-h-[36px] pointer-coarse:px-3 ${
                   chartWindow === 'monthly' ? 'bg-white text-[#087C46] shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -900,7 +900,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </h3>
           <button
             onClick={() => navigateTransactions({})}
-            className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer"
+            className="text-xs font-semibold text-[#087C46] hover:underline cursor-pointer pointer-coarse:min-h-[40px] pointer-coarse:px-2"
           >
             {t.dashboard.viewAllTransactions}
           </button>

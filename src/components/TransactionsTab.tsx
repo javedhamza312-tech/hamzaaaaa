@@ -789,7 +789,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 key={st.key}
                 type="button"
                 onClick={() => setStatusFilter(st.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 pointer-coarse:min-h-[40px] rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   statusFilter === st.key
                     ? 'bg-[#087C46] text-white'
                     : 'bg-white border border-slate-200 text-slate-700'
