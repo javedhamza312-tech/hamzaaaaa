@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Firestore security-rules tests against the local emulator. Kept separate so the app's dependencies are unaffected. Requires Java. Run: npm install && npm test",
   "scripts": {
-    "test": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-hisabpro \"node accounts.rules.test.mjs && node vouchers.rules.test.mjs && node posting.rules.test.mjs && node coa-repair.rules.test.mjs && node legacy.rules.test.mjs && node roles.rules.test.mjs && node stock.rules.test.mjs && node advance.rules.test.mjs && node expense.rules.test.mjs && node closed-period.rules.test.mjs && node business-profile.rules.test.mjs && node preferences.rules.test.mjs && node commercial-docs.rules.test.mjs && node subscriptions.rules.test.mjs && node devices.rules.test.mjs\"",
+    "test": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-hisabpro \"node accounts.rules.test.mjs && node vouchers.rules.test.mjs && node posting.rules.test.mjs && node coa-repair.rules.test.mjs && node legacy.rules.test.mjs && node roles.rules.test.mjs && node stock.rules.test.mjs && node advance.rules.test.mjs && node expense.rules.test.mjs && node closed-period.rules.test.mjs && node business-profile.rules.test.mjs && node preferences.rules.test.mjs && node commercial-docs.rules.test.mjs && node subscriptions.rules.test.mjs && node devices.rules.test.mjs && node clientErrors.rules.test.mjs\"",
     "test:auth": "npx -y firebase-tools@14 emulators:exec --only auth,firestore --project demo-hisabauth \"cd ../.. && npx tsx tests/authProviders.emulator.test.ts\""
   },
   "devDependencies": {
