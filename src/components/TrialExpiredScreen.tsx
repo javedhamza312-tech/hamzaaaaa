@@ -5,7 +5,6 @@ import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
 import { PLAN_PRICES, TRIAL_DAYS, formatPlanPrice, isAccessPinValid, rememberUnlock } from '../lib/subscription';
-import { pinExistsOnServer } from '../lib/accessPin';
 
 interface Props {
   uid: string;
@@ -33,16 +32,13 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
     setChecking(true);
     setPinError('');
     try {
-      const ok = await isAccessPinValid(pin, pinExistsOnServer);
+      const ok = await isAccessPinValid(pin, import.meta.env.VITE_FREE_ACCESS_PIN_HASH as string | undefined);
       if (!ok) {
         setPinError('Wrong PIN. Please check it and try again.');
         return;
       }
       rememberUnlock(uid);
       onUnlocked();
-    } catch {
-      // Offline, or the database did not answer: that is not the same as a wrong PIN.
-      setPinError('Could not check the PIN right now. Check your internet and try again.');
     } finally {
       setChecking(false);
     }
