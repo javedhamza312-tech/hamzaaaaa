@@ -1,5 +1,6 @@
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
+import type { Employee, SalarySlip } from '../lib/payroll';
 import {
   DEFAULT_MESSAGE_SETTINGS,
   documentTemplateKey,
@@ -94,6 +95,11 @@ export interface VoucherModalPrefill {
   replaces?: Voucher;
   convertedFromDoc?: CommercialDocument;
   mode?: 'expense' | 'supplier_payment' | 'customer_receipt';
+  /** Amount and note to start a receipt or payment with. */
+  amount?: number;
+  narration?: string;
+  /** Called once with the saved voucher (not for drafts). */
+  onSaved?: (voucher: Voucher) => void;
 }
 
 interface BookContextValue {
@@ -141,6 +147,9 @@ interface BookContextValue {
   allCommercialDocs: CommercialDocument[];
   recurringRules: RecurringInvoiceRule[];
   installmentPlans: InstallmentPlan[];
+  /** Staff and salary slips; empty for people who may not manage expenses. */
+  employees: Employee[];
+  salarySlips: SalarySlip[];
   invoiceTemplates: InvoiceTemplateConfig[];
   payments: PaymentRecord[];
   journalEntries: JournalEntry[];
@@ -247,6 +256,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [purchaseOrders, setPurchaseOrders] = useState<CommercialDocument[]>([]);
   const [recurringRules, setRecurringRules] = useState<RecurringInvoiceRule[]>([]);
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [salarySlips, setSalarySlips] = useState<SalarySlip[]>([]);
   const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplateConfig[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
@@ -299,6 +310,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPurchaseOrders([]);
     setRecurringRules([]);
     setInstallmentPlans([]);
+    setEmployees([]);
+    setSalarySlips([]);
     setInvoiceTemplates([]);
     setPayments([]);
     setJournalEntries([]);
@@ -576,6 +589,11 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return hasMemberPermission(currentMember, perm, isLegacyOrDirectOwner);
   };
 
+  const canManagePayroll = useMemo(
+    () => hasMemberPermission(currentMember, 'manageExpenses', isLegacyOrDirectOwner),
+    [currentMember, isLegacyOrDirectOwner]
+  );
+
   const canViewAuditLogs = useMemo(
     () => hasMemberPermission(currentMember, 'viewAuditLogs', isLegacyOrDirectOwner),
     [currentMember, isLegacyOrDirectOwner]
@@ -721,6 +739,14 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
     );
 
+    if (canManagePayroll) {
+      bindCollection<Employee>('employees', setEmployees, (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      bindCollection<SalarySlip>('salarySlips', setSalarySlips, (a, b) => b.month.localeCompare(a.month) || a.employeeName.localeCompare(b.employeeName));
+    } else {
+      setEmployees([]);
+      setSalarySlips([]);
+    }
+
     if (canViewAuditLogs) {
       bindCollection<AuditLog>('auditLogs', setAuditLogs, (a, b) => b.id.localeCompare(a.id));
     } else {
@@ -730,7 +756,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, readyForListeners, activeBusinessId, canViewAuditLogs]);
+  }, [user, readyForListeners, activeBusinessId, canViewAuditLogs, canManagePayroll]);
 
   // Idempotent due recurring invoice check when active workspace loads
   useEffect(() => {
@@ -995,6 +1021,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         allCommercialDocs,
         recurringRules,
         installmentPlans,
+        employees,
+        salarySlips,
         invoiceTemplates,
         payments,
         journalEntries,
