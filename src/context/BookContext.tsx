@@ -1,3 +1,4 @@
+import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import {
   DEFAULT_MESSAGE_SETTINGS,
   documentTemplateKey,
@@ -146,6 +147,8 @@ interface BookContextValue {
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
   messageSettings: MessageSettings;
+  /** Monthly spending limits per expense account. */
+  budgetSettings: BudgetSettings;
   pendingMessage: PendingMessage | null;
   /** After a save: asks to send the message, if the business has that switched on. */
   offerMessage: (saved: PendingMessage) => void;
@@ -250,6 +253,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [activeAccountId, setActiveAccountId] = useState('');
   const [messageSettings, setMessageSettings] = useState<MessageSettings>(DEFAULT_MESSAGE_SETTINGS);
+  const [budgetSettings, setBudgetSettings] = useState<BudgetSettings>(DEFAULT_BUDGET_SETTINGS);
   const [pendingMessage, setPendingMessage] = useState<PendingMessage | null>(null);
   const [accountRequest, setAccountRequest] = useState<{ id: string; action: AccountAction } | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>({
@@ -299,6 +303,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveAccountId('');
     setAccountRequest(null);
     setMessageSettings(DEFAULT_MESSAGE_SETTINGS);
+    setBudgetSettings(DEFAULT_BUDGET_SETTINGS);
     setPendingMessage(null);
   };
 
@@ -690,6 +695,17 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         () => setMessageSettings(DEFAULT_MESSAGE_SETTINGS)
       )
     );
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'businesses', bizId, 'preferences', 'budgets'),
+        (snap) => {
+          const limits = (snap.data() as Partial<BudgetSettings> | undefined)?.limits;
+          setBudgetSettings({ limits: limits && typeof limits === 'object' ? limits : {} });
+        },
+        // No access or rules not deployed yet: no limits, so no alerts.
+        () => setBudgetSettings(DEFAULT_BUDGET_SETTINGS)
+      )
+    );
     bindCollection<PaymentRecord>('payments', setPayments, (a, b) =>
       b.date !== a.date ? b.date.localeCompare(a.date) : b.id.localeCompare(a.id)
     );
@@ -981,6 +997,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeTab,
         setActiveTab,
         messageSettings,
+        budgetSettings,
         pendingMessage,
         offerMessage,
         closeMessage,

@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
+import { computeBudgetLines } from '../lib/budgets';
+import { requestMoreSection } from '../lib/moreSectionRequest';
 import {
   computeAccountBalances,
   computeInventoryValuation,
@@ -88,6 +90,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     can,
     t,
     inventoryValuationMethod,
+    budgetSettings,
   } = useBook();
 
   const [fabOpen, setFabOpen] = useState(false);
@@ -110,6 +113,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   }, [fabOpen]);
   const weekStart = useMemo(() => addDaysISO(today, -6), [today]);
   const monthPrefix = today.slice(0, 7);
+  // Expense accounts that reached 80% of their monthly limit, or passed it.
+  const budgetAlerts = useMemo(
+    () =>
+      computeBudgetLines({ accounts, journalEntries, limits: budgetSettings.limits, month: monthPrefix }).filter((l) => l.level !== 'ok'),
+    [accounts, journalEntries, budgetSettings.limits, monthPrefix]
+  );
 
   const setPreset = (preset: 'all' | 'today' | 'week' | 'month' | 'fy' | 'custom') => {
     if (preset === 'all') {
@@ -468,6 +477,31 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-16">
+      {budgetAlerts.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            requestMoreSection('budgets');
+            setActiveTab('more');
+          }}
+          data-testid="budget-alert"
+          className="w-full text-start bg-amber-50 border border-amber-300 rounded-md px-3.5 py-3 flex items-start gap-3 cursor-pointer hover:bg-amber-100"
+        >
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <span className="min-w-0 text-sm text-slate-800">
+            <span className="block font-semibold">{isUrdu ? 'خرچ کی حد کا انتباہ' : 'Spending limit warning'}</span>
+            {budgetAlerts.slice(0, 3).map((l) => (
+              <span key={l.accountId} className={`block truncate ${l.level === 'over' ? 'text-red-700 font-medium' : ''}`}>
+                {l.name}: {formatCurrency(l.spent, currency)} / {formatCurrency(l.limit, currency)} ({Math.round(l.ratio * 100)}%)
+                {l.level === 'over' ? (isUrdu ? ' — حد پار' : ' — over the limit') : ''}
+              </span>
+            ))}
+            {budgetAlerts.length > 3 && (
+              <span className="block text-slate-600">{isUrdu ? `اور ${budgetAlerts.length - 3} مزید` : `and ${budgetAlerts.length - 3} more`}</span>
+            )}
+          </span>
+        </button>
+      )}
       {/* BALANCES: one full-width row each on phones and tablets, four boxes on laptops */}
       <section className="grid grid-cols-1 lg:grid-cols-4 gap-2">
         {[

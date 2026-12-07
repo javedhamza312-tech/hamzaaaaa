@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Stamp,
   Trash2,
+  Wallet,
 } from 'lucide-react';
 import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
@@ -66,6 +67,8 @@ import {
   round2,
   todayISO,
 } from '../types/accounting';
+import { BudgetsPanel } from './BudgetsPanel';
+import { takeMoreSectionRequest } from '../lib/moreSectionRequest';
 import { BusinessSecurityPanel } from './BusinessSecurityPanel';
 import { NumericInput } from './NumericInput';
 
@@ -81,6 +84,7 @@ export type MoreSection =
   | 'taxes'
   | 'desktop'
   | 'misc'
+  | 'budgets'
   | 'subscription'
   | 'help';
 
@@ -99,6 +103,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   backup: 'settings',
   signin: 'settings',
   misc: 'settings',
+  budgets: 'settings',
 };
 
 type MoreRow = { label: string; icon: React.ReactNode; color: string; badge?: number; onClick: () => void };
@@ -190,7 +195,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
   const moreAccess = useAccess(user);
   const [section, setSection] = useState<MoreSection>(
-    initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu')
+    () => (takeMoreSectionRequest() as MoreSection | null) || initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu')
   );
 
   // Business form state
@@ -451,6 +456,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     taxes: ur ? 'ٹیکس' : 'Taxes',
     desktop: ur ? 'ڈیسک ٹاپ ورژن' : 'Desktop Version',
     misc: ur ? 'متفرق (پیغامات)' : 'Miscellaneous (Messages)',
+    budgets: ur ? 'خرچ کی حدیں (بجٹ)' : 'Spending Limits (Budget)',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
     subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
   };
@@ -483,6 +489,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const settingsRows: MoreRow[] = [
     row('business', <Building2 className="w-5 h-5" />, 'bg-[#087C46]'),
     row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]'),
+    row('budgets', <Wallet className="w-5 h-5" />, 'bg-[#FF3B30]'),
     row('numbering', <Hash className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('workspace', <ShieldCheck className="w-5 h-5" />, 'bg-[#5856D6]', pendingInvites.length),
     row('backup', <DatabaseBackup className="w-5 h-5" />, 'bg-[#007AFF]'),
@@ -529,6 +536,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
+      {section === 'budgets' && <BudgetsPanel />}
       {section === 'business' && (
         <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]')]} />
       )}

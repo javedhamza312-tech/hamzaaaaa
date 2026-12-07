@@ -28,8 +28,30 @@ export const EntryScreen: React.FC<{
     if (error) errorRef.current?.scrollIntoView({ block: 'nearest' });
   }, [error]);
 
+  // Escape closes a form nobody has typed in yet. Once something is typed it stays open, so a slip never loses work.
+  const touched = React.useRef(false);
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const hasOverlay = Boolean(overlay);
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || hasOverlay || touched.current) return;
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasOverlay]);
+
   return (
-    <div className={`fixed inset-0 ${zClass} bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden`}>
+    <div
+      onInputCapture={() => {
+        touched.current = true;
+      }}
+      onChangeCapture={() => {
+        touched.current = true;
+      }}
+      className={`fixed inset-0 ${zClass} bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden`}
+    >
       <div
         role="dialog"
         aria-label={title}

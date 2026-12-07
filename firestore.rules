@@ -1714,7 +1714,7 @@ service cloud.firestore {
 
       // Message templates and "send after saving", one document per business.
       match /preferences/{preferenceId} {
-        allow get: if preferenceId == 'messaging' && isValidId(businessId) && isReadMemberOrOwner(businessId);
+        allow get: if (preferenceId == 'messaging' || preferenceId == 'budgets') && isValidId(businessId) && isReadMemberOrOwner(businessId);
         allow create, update: if preferenceId == 'messaging' && isValidId(businessId) && isVerified()
           && parentBusinessExists(businessId)
           && hasPerm(businessId, 'manageBusiness')
@@ -1731,6 +1731,16 @@ service cloud.firestore {
           && incoming().templates.get('receipt', '').size() <= 1000
           && incoming().templates.get('payment', '').size() <= 1000
           && incoming().templates.get('outstanding', '').size() <= 1000
+          && incoming().updatedAt == request.time;
+
+        // Monthly spending limits per expense account (account id -> limit). The app checks each value.
+        allow create, update: if preferenceId == 'budgets' && isValidId(businessId) && isVerified()
+          && parentBusinessExists(businessId)
+          && hasPerm(businessId, 'manageBusiness')
+          && incoming().keys().hasOnly(['businessId', 'limits', 'updatedAt'])
+          && incoming().businessId == businessId
+          && incoming().limits is map
+          && incoming().limits.size() <= 100
           && incoming().updatedAt == request.time;
       }
 
