@@ -6,7 +6,8 @@ import { defaultWarehouseName, formatNumber, isService } from '../lib/accounting
 import { confirmDelete } from '../lib/confirmDelete';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeManufacturing, findRecipe, isManufacturing, nextManufacturingNumber } from '../lib/manufacturing';
-import { postManufacturingJournal } from '../services/firestoreService';
+import { EDIT_REASON } from '../lib/correctVoucher';
+import { cancelVoucherWithReversal, postManufacturingJournal } from '../services/firestoreService';
 import { generateSafeId, round2, todayISO, type Voucher } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 
@@ -30,10 +31,13 @@ const field = 'w-full min-w-0 min-h-[40px] border border-slate-200 rounded-md px
 const blankRow = (): ItemRow => ({ key: generateSafeId('row'), productId: '', location: '', quantity: '', rate: '' });
 
 /** Raw materials in, finished goods out. `copyFrom` starts from an earlier journal (like a bill of materials). */
-export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose: (savedNumber?: string) => void }> = ({
-  copyFrom,
-  onClose,
-}) => {
+export const ManufacturingJournal: React.FC<{
+  copyFrom?: Voucher | null;
+  /** An entry being corrected: it is replaced (same number and date) only when the corrected one is saved. */
+  replaces?: Voucher | null;
+  onClose: (savedNumber?: string) => void;
+}> = ({ copyFrom, replaces, onClose }) => {
+  const startFrom = replaces || copyFrom;
   const { activeBusinessId, accounts, products, warehouses, vouchers } = useBook();
   const home = defaultWarehouseName(warehouses);
   const locations = [...new Set([home, ...warehouses.map((w) => w.name)])];
@@ -57,19 +61,20 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       .filter((l) => l.narration === 'Manufacturing expense')
       .map((l) => ({ key: generateSafeId('row'), accountId: l.accountId, amount: String(round2(l.credit * factor)) }));
 
-  const [date, setDate] = useState(todayISO());
-  const [number, setNumber] = useState(() => nextManufacturingNumber(vouchers));
-  const [consumed, setConsumed] = useState<ItemRow[]>(() => rowsFrom(copyFrom, 'consumed'));
-  const [produced, setProduced] = useState<ItemRow[]>(() => rowsFrom(copyFrom, 'produced'));
-  const [expenses, setExpenses] = useState<ExpenseRow[]>(() => expensesFrom(copyFrom));
+  const [date, setDate] = useState(replaces?.date || todayISO());
+  const [number, setNumber] = useState(() => replaces?.voucherNumber || nextManufacturingNumber(vouchers));
+  const [consumed, setConsumed] = useState<ItemRow[]>(() => rowsFrom(startFrom, 'consumed'));
+  const [produced, setProduced] = useState<ItemRow[]>(() => rowsFrom(startFrom, 'produced'));
+  const [expenses, setExpenses] = useState<ExpenseRow[]>(() => expensesFrom(startFrom));
   const [recipeItem, setRecipeItem] = useState('');
   const [recipeQty, setRecipeQty] = useState('');
-  const [narration, setNarration] = useState(copyFrom?.narration || '');
+  const [narration, setNarration] = useState(startFrom?.narration || '');
   const [multiplier, setMultiplier] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const voucherId = useRef(generateSafeId('vch'));
   const dirty = useRef(false);
+  const oldCancelled = useRef(false);
 
   const expenseAccounts = useMemo(
     () =>
@@ -179,7 +184,11 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       .map((id) => {
         const product = products.find((p) => p.id === id);
         const needed = data.consumed.filter((c) => c.productId === id).reduce((s, c) => s + c.quantity, 0);
-        return product && needed > product.currentStock ? `${product.name} (stock ${product.currentStock}, using ${round2(needed)})` : '';
+        // The entry being corrected gives its own materials back first.
+        const back = (replaces?.items || []).filter((i) => i.role === 'consumed' && i.productId === id).reduce((s, i) => s + i.quantity, 0);
+        const gone = (replaces?.items || []).filter((i) => i.role === 'produced' && i.productId === id).reduce((s, i) => s + i.quantity, 0);
+        const have = (product?.currentStock ?? 0) + back - gone;
+        return product && needed > have ? `${product.name} (stock ${round2(have)}, using ${round2(needed)})` : '';
       })
       .filter(Boolean);
     if (short.length && !(await confirmDelete(`Not enough stock of ${short.join(', ')}. Save anyway?`))) return;
@@ -188,6 +197,11 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
     setBusy(true);
     setError('');
     try {
+      // Only now is the old entry replaced; closing the form instead changes nothing.
+      if (replaces && !oldCancelled.current) {
+        await cancelVoucherWithReversal(activeBusinessId, replaces, EDIT_REASON);
+        oldCancelled.current = true;
+      }
       await postManufacturingJournal(activeBusinessId, {
         voucherId: voucherId.current,
         voucherNumber: number,
@@ -199,7 +213,8 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
       onClose(number.trim());
     } catch (err) {
       const plain = err instanceof Error && !('code' in err) && !err.message.startsWith('{') ? err.message : '';
-      setError(plain || getFriendlyErrorMessage(err, 'Could not save the manufacturing journal.'));
+      const base = plain || getFriendlyErrorMessage(err, 'Could not save the manufacturing journal.');
+      setError(oldCancelled.current ? `${base} The old entry is already replaced, so press Save again to record the corrected one.` : base);
       setBusy(false);
     }
   };
@@ -320,7 +335,7 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
           >
             <X className="w-6 h-6" strokeWidth={2.5} />
           </button>
-          <h2 className="flex-1 min-w-0 text-start text-base sm:text-lg font-bold tracking-tight truncate">Manufacturing Journal</h2>
+          <h2 className="flex-1 min-w-0 text-start text-base sm:text-lg font-bold tracking-tight truncate">{replaces ? `Edit Manufacturing Journal #${replaces.voucherNumber}` : 'Manufacturing Journal'}</h2>
           <button
             type="button"
             disabled={busy}
@@ -332,6 +347,11 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
         </div>
 
         <div className="flex-1 overflow-y-auto pb-8">
+          {replaces && (
+            <p role="status" className="m-3 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed">
+              Nothing changes until you press Save, and then this entry is replaced by the corrected one. Closing this screen leaves the old entry as it is.
+            </p>
+          )}
           {error && (
             <div role="alert" className="m-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
               {error}

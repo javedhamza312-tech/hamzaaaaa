@@ -157,7 +157,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const currency = business?.currency || 'PKR';
   const today = todayISO();
 
-  const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher } | null>(null);
+  const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher; replaces?: Voucher } | null>(null);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const mayCorrect = can('createInvoices') || can('postJournals');
   const editPosted = (v: Voucher) =>
@@ -1046,10 +1046,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               >
                                 <FileDown className="w-3.5 h-3.5" />
                               </button>
-                              {mayCorrect && canCorrectVoucher(v) && (
+                              {((mayCorrect && canCorrectVoucher(v)) || (isManufacturing(v) && canManufacture && v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft)) && (
                                 <button
                                   type="button"
-                                  onClick={() => editPosted(v)}
+                                  onClick={() => (isManufacturing(v) ? setManufacturing({ replaces: v }) : editPosted(v))}
                                   title="Edit"
                                   aria-label="Edit entry"
                                   className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
@@ -1507,6 +1507,18 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 )}
                 {isManufacturing(selectedVoucher) ? (
                   <>
+                    {canManufacture && selectedVoucher.status !== 'cancelled' && selectedVoucher.status !== 'draft' && !selectedVoucher.isDraft && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManufacturing({ replaces: selectedVoucher });
+                          setSelectedVoucher(null);
+                        }}
+                        className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" /> Edit
+                      </button>
+                    )}
                     {canManufacture && (
                       <button
                         type="button"
@@ -1684,9 +1696,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {manufacturing && (
         <ManufacturingJournal
           copyFrom={manufacturing.copyFrom}
+          replaces={manufacturing.replaces}
           onClose={(saved) => {
             setManufacturing(null);
-            if (saved) setFeedback({ type: 'ok', msg: `Saved manufacturing journal #${saved}. Stock and cost updated.` });
+            if (saved) setFeedback({ type: 'ok', msg: manufacturing.replaces ? `Manufacturing journal #${saved} corrected. Stock and cost updated.` : `Saved manufacturing journal #${saved}. Stock and cost updated.` });
           }}
         />
       )}
