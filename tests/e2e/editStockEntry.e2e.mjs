@@ -104,14 +104,14 @@ await step('save the corrected quantity 25', async () => {
   await wait(3500);
 });
 
-await step('stock is 125 and the old entry shows Cancelled', async () => {
+await step('stock is 125 and the edited entry leaves no Cancelled copy', async () => {
   if (!/Bardana/.test((await bodyText()).slice(0, 2000))) {
     await page.getByText('Bardana', { exact: true }).filter({ visible: true }).first().click().catch(() => {});
     await wait(1500);
   }
   const t = await bodyText();
   if (!/125/.test(t)) throw new Error('stock is not 125: ' + t.slice(0, 500));
-  if (!/Cancelled/i.test(t)) throw new Error('no Cancelled mark in the statement');
+  if (/Cancelled/i.test(t)) throw new Error('the replaced entry still shows as Cancelled');
 });
 
 await step('no page errors', async () => {
