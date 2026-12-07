@@ -608,7 +608,9 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const bindCollection = <T,>(
       subName: string,
       setter: React.Dispatch<React.SetStateAction<T[]>>,
-      sortFn?: (a: T, b: T) => number
+      sortFn?: (a: T, b: T) => number,
+      /** Add-on features (instalments, payroll): if the database does not allow reading yet, the list is just empty and no error banner is shown. */
+      optional = false
     ) => {
       const path = `businesses/${bizId}/${subName}`;
       const colRef = collection(db, 'businesses', bizId, subName);
@@ -644,6 +646,11 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
             (err) => {
               if (idx > 0) {
                 // Legacy supplement is best-effort; never block the primary data on it.
+                partials[idx] = new Map();
+                emit();
+                return;
+              }
+              if (optional) {
                 partials[idx] = new Map();
                 emit();
                 return;
@@ -706,7 +713,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bindCollection<RecurringInvoiceRule>('recurringInvoices', setRecurringRules, (a, b) =>
       a.nextRunDate.localeCompare(b.nextRunDate)
     );
-    bindCollection<InstallmentPlan>('installmentPlans', setInstallmentPlans, (a, b) => a.partyName.localeCompare(b.partyName) || a.id.localeCompare(b.id));
+    bindCollection<InstallmentPlan>('installmentPlans', setInstallmentPlans, (a, b) => a.partyName.localeCompare(b.partyName) || a.id.localeCompare(b.id), true);
     bindCollection<InvoiceTemplateConfig>('invoiceTemplates', setInvoiceTemplates, (a, b) =>
       Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)
     );
@@ -740,8 +747,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     if (canManagePayroll) {
-      bindCollection<Employee>('employees', setEmployees, (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-      bindCollection<SalarySlip>('salarySlips', setSalarySlips, (a, b) => b.month.localeCompare(a.month) || a.employeeName.localeCompare(b.employeeName));
+      bindCollection<Employee>('employees', setEmployees, (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id), true);
+      bindCollection<SalarySlip>('salarySlips', setSalarySlips, (a, b) => b.month.localeCompare(a.month) || a.employeeName.localeCompare(b.employeeName), true);
     } else {
       setEmployees([]);
       setSalarySlips([]);
