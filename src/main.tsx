@@ -1,5 +1,5 @@
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
+import Root from './Root.tsx';
 import './index.css';
 import {registerAppShell} from './lib/pwa';
 import {repairAndReload} from './lib/chunkRecovery';
@@ -28,6 +28,6 @@ if (window.location.pathname.startsWith('/portal/')) {
   // A customer's statement link: a small public page, no sign-in, none of the app is loaded.
   void import('./components/PortalView.tsx').then(({PortalView}) => root.render(<PortalView />));
 } else {
-  root.render(<App />);
+  root.render(<Root />);
   registerAppShell();
 }

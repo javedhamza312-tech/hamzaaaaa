@@ -10,7 +10,7 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from '../lib/authCore';
-import { auth } from '../lib/firebase';
+import { auth } from '../lib/firebaseAuth';
 
 // 16px text on phones keeps iPhones from zooming into the field when it is tapped.
 const inputClass =

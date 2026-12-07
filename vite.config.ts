@@ -54,7 +54,9 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               { name: 'vendor-react', test: /node_modules[\/](react|react-dom|scheduler)[\/]/ },
-              { name: 'vendor-firebase', test: /node_modules[\/](@firebase|firebase)[\/](app|app-check|auth|firestore|functions|util|logger|component|webchannel-wrapper|idb)[\/]|node_modules[\/](@grpc|idb)[\/]/ },
+              // Sign-in (small) and the database (large) are separate files: the sign-in page needs only the first.
+              { name: 'vendor-firebase-auth', test: /node_modules[\/](@firebase|firebase)[\/](app|app-check|auth|util|logger|component)[\/]|node_modules[\/]idb[\/]/ },
+              { name: 'vendor-firestore', test: /node_modules[\/](@firebase|firebase)[\/](firestore|functions|webchannel-wrapper)[\/]|node_modules[\/]@grpc[\/]/ },
             ],
           },
         },

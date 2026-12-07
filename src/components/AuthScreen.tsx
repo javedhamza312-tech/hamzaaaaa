@@ -1,6 +1,5 @@
 import React from 'react';
 import { BookOpen, CheckCircle2, Globe2, ShieldCheck, Smartphone } from 'lucide-react';
-import { useBook } from '../context/BookContext';
 import { AUTH_FEATURES, IS_EMBEDDED_ANDROID_BROWSER } from '../lib/authConfig';
 import { EmailPhoneSignIn } from './EmailPhoneSignIn';
 import { InstallAppButton } from './InstallAppButton';
@@ -24,8 +23,15 @@ const Brand: React.FC = () => (
   </div>
 );
 
-export const AuthScreen: React.FC = () => {
-  const { signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError } = useBook();
+export interface AuthScreenProps {
+  signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
+  signingIn: boolean;
+  errorMsg: string | null;
+  clearError: () => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError }) => {
 
   return (
     <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col lg:flex-row">

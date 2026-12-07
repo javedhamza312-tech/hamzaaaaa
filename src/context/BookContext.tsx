@@ -12,6 +12,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { applyPendingLink, savePendingLink } from '../lib/pendingLink';
 import { AUTH_FEATURES, USE_REDIRECT_SIGN_IN } from '../lib/authConfig';
 import {
   authErrorMessage,
@@ -195,28 +196,6 @@ interface BookContextValue {
 }
 
 const BookContext = createContext<BookContextValue | null>(null);
-
-const PENDING_LINK_KEY = 'hisabpro_pending_provider_link';
-function savePendingLink(error: unknown): void {
-  const pending = pendingLinkFromError(error);
-  if (!pending) return;
-  try {
-    sessionStorage.setItem(PENDING_LINK_KEY, JSON.stringify(pending));
-  } catch {
-    // storage unavailable: the user can add the method later under More
-  }
-}
-/** Finishes linking a second provider after the user signed in the way they did before. */
-async function applyPendingLink(user: User): Promise<void> {
-  let pending: PendingLink | null = null;
-  try {
-    pending = JSON.parse(sessionStorage.getItem(PENDING_LINK_KEY) || 'null');
-  } catch {
-    return;
-  }
-  if (!pending) return;
-  if (await completePendingLink(user, pending)) sessionStorage.removeItem(PENDING_LINK_KEY);
-}
 
 function activeBizStorageKey(uid: string): string {
   return `hisabpro_active_biz_${uid}`;
@@ -983,6 +962,12 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    try {
+      // Signed out on purpose: the next visit should open the quick sign-in page, not wait for the whole app.
+      localStorage.removeItem('hp-returning');
+    } catch {
+      // Private browsing.
+    }
     await signOut(auth);
   };
 
