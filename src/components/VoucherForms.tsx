@@ -78,6 +78,7 @@ export const VoucherFormModal: React.FC = () => {
         prefillProductId={voucherPrefill?.productId}
         editDraft={voucherPrefill?.editDraft}
         duplicateFrom={voucherPrefill?.duplicateFrom}
+        keepDate={voucherPrefill?.keepDate}
         convertedFromDoc={voucherPrefill?.convertedFromDoc}
         defaultNumber={nextVoucherNumber('sales')}
         onClose={() => openVoucherModal(null)}
@@ -186,9 +187,10 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const [voucherNumber, setVoucherNumber] = useState(
     prefill?.editDraft ? prefill.editDraft.voucherNumber : defaultNumber
   );
-  const [date, setDate] = useState(prefill?.editDraft ? prefill.editDraft.date : todayISO());
+  const keptDate = prefill?.keepDate ? prefill.duplicateFrom : undefined;
+  const [date, setDate] = useState(prefill?.editDraft ? prefill.editDraft.date : keptDate ? keptDate.date : todayISO());
   const [dueDate, setDueDate] = useState(
-    prefill?.editDraft ? prefill.editDraft.dueDate || prefill.editDraft.date : todayISO()
+    prefill?.editDraft ? prefill.editDraft.dueDate || prefill.editDraft.date : keptDate ? keptDate.dueDate || keptDate.date : todayISO()
   );
   const [poNumber, setPoNumber] = useState(seedVoucher?.poNumber || '');
   const [partyAccountId, setPartyAccountId] = useState<string>(

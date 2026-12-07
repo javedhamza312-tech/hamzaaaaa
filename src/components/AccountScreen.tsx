@@ -4,6 +4,7 @@ import {
   BarChart3,
   ChevronLeft,
   Eye,
+  Pencil,
   MessageSquare,
   MoreHorizontal,
   Phone,
@@ -28,6 +29,7 @@ import { exportInvoicePDF, exportReportExcel, exportReportPDF } from '../lib/exp
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { cancelVoucherWithReversal, deleteVoucherAndReverse } from '../services/firestoreService';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
 import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
@@ -276,7 +278,10 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const show = (voucher: Voucher, print = false) =>
     isManufacturing(voucher) ? pdf(voucher) : setPreview({ voucher, print });
 
+  const mayCorrect = can('createInvoices') || can('postJournals');
+  const edit = (v: Voucher) => void correctVoucher(activeBusinessId, v, openVoucherModal).then((msg) => msg && window.alert(msg));
   const voucherMenu = (v: Voucher): MenuItem[] => [
+    ...(mayCorrect && canCorrectVoucher(v) ? [{ label: 'Edit', run: () => edit(v) }] : []),
     ...(unpaid.includes(v) ? [{ label: 'Record Payment', run: () => setPaying(v) }] : []),
     ...(isDraft(v) ? [{ label: 'Edit Draft', run: () => openVoucherModal(v.voucherType, { editDraft: v }) }] : []),
     ...(!isManufacturing(v)
@@ -588,6 +593,11 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
                         <button type="button" aria-label="View" title="View" onClick={() => show(v)} className={iconButton}>
                           <Eye className="w-5 h-5" />
                         </button>
+                        {mayCorrect && canCorrectVoucher(v) && (
+                          <button type="button" aria-label="Edit entry" title="Edit" onClick={() => edit(v)} className={iconButton}>
+                            <Pencil className="w-5 h-5" />
+                          </button>
+                        )}
                         <button type="button" aria-label="Share" title="Share" onClick={() => show(v)} className={iconButton}>
                           <Share2 className="w-5 h-5" />
                         </button>

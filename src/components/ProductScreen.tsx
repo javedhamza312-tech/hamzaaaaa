@@ -5,6 +5,7 @@ import { financialYearLabel, matchesVoucher } from '../lib/accountActivity';
 import { computeInventoryValuation, formatCurrency, formatNumber, isService } from '../lib/accountingEngine';
 import { exportInvoicePDF, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { ProductEntry, productEntries, productLedger } from '../lib/productActivity';
 import { useBackToClose } from '../lib/useBackToClose';
@@ -172,6 +173,13 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
   const show = (voucher: Voucher, print = false) =>
     isManufacturing(voucher) ? pdf(voucher) : setPreview({ voucher, print });
 
+  const editInvoice = async (v: Voucher) => {
+    if (!activeBusinessId || editing) return;
+    setEditing(true);
+    const msg = await correctVoucher(activeBusinessId, v, openVoucherModal);
+    setEditing(false);
+    setEditError(msg);
+  };
   const nameOf = (id?: string) => (id ? accounts.find((a) => a.id === id)?.name : '') || '';
   const round = 'w-12 h-12 rounded-full flex items-center justify-center bg-white text-[#087C46] cursor-pointer';
   const action = (label: string, child: React.ReactNode) => (
@@ -263,6 +271,18 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
                 <button type="button" aria-label="View" title="View" onClick={() => show(v)} className={iconButton}>
                   <Eye className="w-5 h-5" />
                 </button>
+                {(can('createInvoices') || can('postJournals')) && canCorrectVoucher(v) && (
+                  <button
+                    type="button"
+                    aria-label="Edit entry"
+                    title="Edit"
+                    disabled={editing}
+                    onClick={() => void editInvoice(v)}
+                    className={`${iconButton} disabled:opacity-50`}
+                  >
+                    <Pencil className="w-5 h-5" />
+                  </button>
+                )}
                 <button type="button" aria-label="Print" title="Print" onClick={() => show(v, true)} className={iconButton}>
                   <Printer className="w-5 h-5" />
                 </button>
