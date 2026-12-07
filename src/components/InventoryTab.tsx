@@ -556,7 +556,7 @@ export const InventoryTab: React.FC = () => {
           <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
             {(
               [
-                ['Stock value', formatCurrency(stockProducts.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchaseRate, 0), currency), 'text-slate-900', 'all'],
+                ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements).totalSelectedValue, currency), 'text-slate-900', 'all'],
                 ['Low stock', String(stockAlerts.lowStock.length), stockAlerts.lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900', 'low'],
                 ['Out of stock', String(stockAlerts.outOfStock.length), stockAlerts.outOfStock.length > 0 ? 'text-red-600' : 'text-slate-900', 'out'],
               ] as const

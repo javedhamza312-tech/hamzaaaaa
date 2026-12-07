@@ -27,6 +27,7 @@ import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
 import {
   computeAccountBalances,
+  computeInventoryValuation,
   formatCurrency,
   formatNumber,
   generateFinancialReports,
@@ -209,9 +210,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const totalIncome = periodTotal('Income Accounts');
     const totalExpenses = periodTotal('Expense Accounts');
 
-    const inventoryValue = round2(
-      products.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchaseRate, 0)
-    );
+    // The same stock value the Balance Sheet and the Inventory report use.
+    const inventoryValue = computeInventoryValuation(
+      products.filter((p) => !isService(p)),
+      stockMovements
+    ).totalSelectedValue;
     const lowStockCount = products.filter((p) => !isService(p) && p.currentStock <= p.minStock).length;
 
     return {
