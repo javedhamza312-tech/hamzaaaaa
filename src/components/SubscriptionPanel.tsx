@@ -36,6 +36,25 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
         : access.reason === 'trial'
         ? `Free trial: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left.`
         : 'Your free trial is over.';
+  const dayText = (d: number) => (ur ? `${d} دن` : `${d} day${d > 1 ? 's' : ''}`);
+  const endDate = access.endsAt
+    ? new Date(access.endsAt).toLocaleDateString(ur ? 'ur-PK' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '';
+  // When the time is nearly up the card turns amber, and red once it has run out.
+  const tone =
+    access.reason === 'expired'
+      ? 'bg-red-50 border-red-200 text-red-800'
+      : access.reason !== 'unlocked' && access.daysLeft <= 7
+        ? 'bg-amber-50 border-amber-200 text-amber-900'
+        : 'bg-emerald-50 border-emerald-200 text-emerald-900';
+  const heading =
+    access.reason === 'paid'
+      ? ur ? 'آپ کی سبسکرپشن فعال ہے' : 'Your subscription is active'
+      : access.reason === 'trial'
+        ? ur ? 'مفت آزمائش جاری ہے' : 'Your free trial is running'
+        : access.reason === 'unlocked'
+          ? ur ? 'آپ کے اکاؤنٹ کو مکمل رسائی حاصل ہے' : 'Your account has full access'
+          : ur ? 'آپ کی مدت ختم ہو چکی ہے' : 'Your access has ended';
 
   return (
     <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
@@ -72,9 +91,21 @@ export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpe
         </ul>
       </div>
 
-      <p className="px-4 pt-3 text-xs text-slate-500" role="status">
-        {status}
-      </p>
+      <div className={`mx-4 mt-3 rounded-md border px-3 py-2.5 ${tone}`} role="status" data-testid="subscription-status">
+        <p className="text-sm font-bold">{heading}</p>
+        {access.reason !== 'unlocked' && endDate && (
+          <p className="text-sm mt-0.5">
+            {access.reason === 'expired'
+              ? ur ? `ختم ہوئی: ${endDate}` : `Ended on: ${endDate}`
+              : ur ? `ختم ہونے کی تاریخ: ${endDate}` : `Expires on: ${endDate}`}
+            {access.reason !== 'expired' && <span className="font-bold"> · {ur ? `${dayText(access.daysLeft)} باقی` : `${dayText(access.daysLeft)} left`}</span>}
+          </p>
+        )}
+        {access.reason === 'expired' && (
+          <p className="text-xs mt-1">{ur ? 'آپ کا ڈیٹا محفوظ ہے۔ دوبارہ کھولنے کے لیے سبسکرپشن خریدیں۔' : 'Your data is safe. Buy a subscription to open it again.'}</p>
+        )}
+        <p className="sr-only">{status}</p>
+      </div>
 
       {tab === 'about' ? (
         <div className="p-4 text-sm text-slate-700 space-y-2">

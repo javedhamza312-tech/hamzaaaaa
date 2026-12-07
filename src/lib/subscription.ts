@@ -38,6 +38,8 @@ export interface AccessStatus {
   daysLeft: number;
   /** The date paid up to, when the account has a valid paid record (also when it has run out). */
   paidUntil?: string;
+  /** The moment this access ends (or ended): the end of the paid day, or the end of the trial. Absent for a PIN unlock. */
+  endsAt?: number;
 }
 
 /** Moment a paidUntil date ends: the end of that day (UTC). NaN when it is not a real YYYY-MM-DD date. */
@@ -59,7 +61,7 @@ export function computeAccess(params: {
   const paidEnd = paidUntilEnd(params.paidUntil);
   const paid = Number.isFinite(paidEnd) ? { paidUntil: (params.paidUntil as string).trim() } : {};
   if (Number.isFinite(paidEnd) && now <= paidEnd) {
-    return { allowed: true, reason: 'paid', daysLeft: Math.max(1, Math.ceil((paidEnd - now) / DAY_MS)), ...paid };
+    return { allowed: true, reason: 'paid', daysLeft: Math.max(1, Math.ceil((paidEnd - now) / DAY_MS)), endsAt: paidEnd, ...paid };
   }
   const rollout = new Date(`${ROLLOUT_DATE}T00:00:00Z`).getTime();
   const created = params.accountCreatedAt ? new Date(params.accountCreatedAt).getTime() : NaN;
@@ -69,9 +71,11 @@ export function computeAccess(params: {
   const existingBefore = new Date(TRIAL_ENDED_FOR_ACCOUNTS_BEFORE).getTime();
   const trialEnded = Number.isFinite(created) && created < existingBefore;
   if (!trialEnded && now < endsAt) {
-    return { allowed: true, reason: 'trial', daysLeft: Math.max(1, Math.ceil((endsAt - now) / DAY_MS)), ...paid };
+    return { allowed: true, reason: 'trial', daysLeft: Math.max(1, Math.ceil((endsAt - now) / DAY_MS)), endsAt, ...paid };
   }
-  return { allowed: false, reason: 'expired', daysLeft: 0, ...paid };
+  // What ran out last: the paid period when there was one, otherwise the trial.
+  const ranOut = Number.isFinite(paidEnd) ? paidEnd : trialEnded ? undefined : endsAt;
+  return { allowed: false, reason: 'expired', daysLeft: 0, ...(ranOut ? { endsAt: ranOut } : {}), ...paid };
 }
 
 export async function sha256Hex(text: string): Promise<string> {

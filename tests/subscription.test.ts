@@ -9,7 +9,7 @@ const check = (name: string, fn: () => void | Promise<void>) =>
 
 await check('new account: full trial, then expires', () => {
   const created = rollout + 10 * day;
-  assert.deepEqual(computeAccess({ accountCreatedAt: created, now: created + 1000 }), { allowed: true, reason: 'trial', daysLeft: TRIAL_DAYS });
+  assert.deepEqual(computeAccess({ accountCreatedAt: created, now: created + 1000 }), { allowed: true, reason: 'trial', daysLeft: TRIAL_DAYS, endsAt: created + TRIAL_DAYS * day });
   assert.equal(computeAccess({ accountCreatedAt: created, now: created + (TRIAL_DAYS - 1) * day + 1000 }).daysLeft, 1);
   assert.equal(computeAccess({ accountCreatedAt: created, now: created + TRIAL_DAYS * day + 1 }).allowed, false);
 });
@@ -60,5 +60,23 @@ await check('PIN: matches only its own fingerprint', async () => {
 await check('plan prices read as whole rupees', () => {
   assert.equal(formatPlanPrice(12000), 'PKR 12,000');
   assert.equal(formatPlanPrice(60000), 'PKR 60,000');
+});
+await check('the end date is reported for paid, trial and expired access', () => {
+  const now = new Date('2026-12-10T10:00:00Z').getTime();
+  const paid = computeAccess({ accountCreatedAt: '2026-01-01T00:00:00Z', now, paidUntil: '2027-01-05' });
+  assert.equal(paid.endsAt, new Date('2027-01-05T23:59:59Z').getTime());
+  const trial = computeAccess({ accountCreatedAt: '2026-12-09T00:00:00Z', now });
+  assert.equal(trial.reason, 'trial');
+  assert.equal(trial.endsAt, new Date('2026-12-09T00:00:00Z').getTime() + 5 * 86_400_000);
+  const lapsed = computeAccess({ accountCreatedAt: '2026-01-01T00:00:00Z', now, paidUntil: '2026-12-01' });
+  assert.equal(lapsed.reason, 'expired');
+  assert.equal(lapsed.endsAt, new Date('2026-12-01T23:59:59Z').getTime());
+  const old = computeAccess({ accountCreatedAt: '2026-12-01T00:00:00Z', now });
+  assert.equal(old.reason, 'expired');
+  assert.equal(old.endsAt, undefined);
+  const fresh = computeAccess({ accountCreatedAt: '2026-12-07T00:00:00Z', now: new Date('2026-12-14T00:00:00Z').getTime() });
+  assert.equal(fresh.reason, 'expired');
+  assert.equal(fresh.endsAt, new Date('2026-12-07T00:00:00Z').getTime() + 5 * 86_400_000);
+  assert.equal(computeAccess({ now, unlocked: true }).endsAt, undefined);
 });
 console.log(`${n} passed`);
