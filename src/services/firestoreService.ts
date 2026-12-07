@@ -649,7 +649,8 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
     const businessRef = doc(db, 'businesses', uid);
     const membershipRef = doc(db, 'users', uid, 'businessMemberships', uid);
     // The three checks do not depend on each other, so they travel together (one wait, not three).
-    const [userSnap, snap, membershipSnap] = await Promise.all([getDoc(userRef), getDoc(businessRef), getDoc(membershipRef)]);
+    const memberRef = doc(db, 'businesses', uid, 'members', uid);
+    const [userSnap, snap, membershipSnap, memberSnap] = await Promise.all([getDoc(userRef), getDoc(businessRef), getDoc(membershipRef), getDoc(memberRef)]);
     if (!userSnap.exists()) {
       await setDoc(userRef, {
         uid,
@@ -710,8 +711,6 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
     }
 
     // 3. Ensure owner RBAC member doc & membership index exist for seamless switching
-    const memberRef = doc(db, 'businesses', uid, 'members', uid);
-    const memberSnap = await getDoc(memberRef);
     if (!memberSnap.exists()) {
       await setDoc(memberRef, {
         uid,
