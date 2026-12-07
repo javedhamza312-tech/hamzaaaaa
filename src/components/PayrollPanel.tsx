@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency } from '../lib/accountingEngine';
 import { isActiveAccount } from '../lib/chartOfAccounts';
@@ -21,7 +21,7 @@ import {
   slipState,
   suggestedWeekly,
 } from '../lib/payroll';
-import { createAccount, deleteEmployee, deleteSalaryPayment, deleteSalarySlip, recordSalaryPayment, saveEmployee, saveSalarySlip } from '../services/firestoreService';
+import { cancelVoucherWithReversal, createAccount, deleteEmployee, deleteSalaryPayment, deleteSalarySlip, recordSalaryPayment, saveEmployee, saveSalarySlip } from '../services/firestoreService';
 import { todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
@@ -205,6 +205,35 @@ export const PayrollPanel: React.FC = () => {
           .catch((err) => report(getFriendlyErrorMessage(err, 'The payment was saved as an expense, but it could not be added to payroll. Do not pay it again: reload and check.'), false));
       },
     });
+  };
+
+  /** Edit a payment: the normal payment form opens with its details; saving replaces the old expense and moves this payroll line to the corrected one. */
+  const editPayment = (paymentId: string) => {
+    const old = salaryPayments.find((p) => p.id === paymentId);
+    const voucher = old && vouchers.find((v) => v.id === old.voucherId);
+    if (!old || !voucher) { report(ur ? 'یہ ادائیگی نہیں مل سکی۔' : 'Could not find this payment to edit.', false); return; }
+    const employee: Pick<Employee, 'id' | 'name'> = { id: old.employeeId, name: old.employeeName };
+    openVoucherModal('payment', {
+      duplicateFrom: voucher,
+      keepDate: true,
+      replaces: voucher,
+      onSaved: (saved) => {
+        void recordSalaryPayment(activeBusinessId, { employee, month: old.month, date: saved.date, amount: saved.grandTotal, kind: old.kind, note: old.note, voucherId: saved.id })
+          .then(() => deleteSalaryPayment(activeBusinessId, old.id))
+          .catch((err) => report(getFriendlyErrorMessage(err, 'The expense was corrected, but payroll could not be updated. Reload and check this staff member before paying again.'), false));
+      },
+    });
+  };
+
+  /** Delete a payment: its expense is cancelled with a reversal (the books stay clear) and the payroll line goes. */
+  const deletePayment = (paymentId: string) => {
+    const old = salaryPayments.find((p) => p.id === paymentId);
+    const voucher = old && vouchers.find((v) => v.id === old.voucherId);
+    if (!old) return;
+    void confirmAndDelete(async () => {
+      if (voucher) await cancelVoucherWithReversal(activeBusinessId, voucher, 'Payroll payment deleted');
+      await deleteSalaryPayment(activeBusinessId, old.id);
+    }, ur ? `${formatCurrency(old.amount, currency)} کی یہ ادائیگی حذف کریں؟ اس کا خرچ بھی منسوخ ہو جائے گا۔` : `Delete this payment of ${formatCurrency(old.amount, currency)}? Its expense will be cancelled too.`);
   };
 
   const prepareOne = async (employee: Employee) => {
@@ -404,6 +433,7 @@ export const PayrollPanel: React.FC = () => {
                       : ur ? `پچھلے مہینوں کی ${formatCurrency(em.carry, currency)} تنخواہ باقی ہے۔` : `${formatCurrency(em.carry, currency)} of earlier salary is still unpaid.`}
                   </p>
                 )}
+                <p className="text-xs text-slate-500">{ur ? 'ہر ہفتے "ہفتے کی تنخواہ" دبائیں۔ پہلے پیسے دینے ہوں تو "ایڈوانس" دبائیں۔' : 'Tap "Weekly pay" each week. Tap "Advance" if you give money early.'}</p>
                 <div className="grid grid-cols-5 gap-1.5 text-center" data-testid="week-blocks">
                   {em.weeks.map((w) => (
                     <div key={w.week} className="bg-slate-50 rounded p-1.5">
@@ -416,29 +446,41 @@ export const PayrollPanel: React.FC = () => {
                 <div className="space-y-1" data-testid="payment-lines">
                   {em.lines.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this month.'}</p>}
                   {em.lines.map((l) => (
-                    <div key={l.id} className={`flex items-center justify-between gap-2 text-xs ${l.live ? '' : 'text-slate-400 line-through'}`}>
+                    <div key={l.id} className={`flex flex-wrap items-center justify-between gap-2 text-sm border-b border-slate-100 pb-1.5 ${l.live ? '' : 'text-slate-400 line-through'}`}>
                       <span className="min-w-0 truncate">
                         {formatDate(l.date)} · {l.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : l.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتہ وار' : 'Weekly'}
                         {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         <span className="font-mono-num">{formatCurrency(l.amount, currency)}</span>
+                        {l.live && !l.legacy && (
+                          <button type="button" aria-label="Edit payment" onClick={() => editPayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md px-2 py-1.5 cursor-pointer">
+                            <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
+                          </button>
+                        )}
+                        {l.live && !l.legacy && can('deleteInvoices') && (
+                          <button type="button" aria-label="Delete payment" onClick={() => deletePayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">
+                            <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
+                          </button>
+                        )}
                         {!l.live && !l.legacy && can('deleteInvoices') && (
-                          <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deleteSalaryPayment(activeBusinessId, l.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-red-700 cursor-pointer">×</button>
+                          <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deleteSalaryPayment(activeBusinessId, l.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
                         )}
                       </span>
                     </div>
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => startGiving(employee, 'weekly', em.balance)} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'}</button>
-                  <button type="button" onClick={() => startGiving(employee, 'advance', em.balance)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'ایڈوانس' : 'Advance'}</button>
+                  <button type="button" onClick={() => startGiving(employee, 'weekly', em.balance)} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'}</button>
+                  <button type="button" onClick={() => startGiving(employee, 'advance', em.balance)} className="px-4 py-2.5 rounded-md border border-slate-300 text-sm font-semibold cursor-pointer">{ur ? 'ایڈوانس' : 'Advance'}</button>
                   {em.balance > 0 && <button type="button" onClick={() => startGiving(employee, 'final', em.balance)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'باقی ادا کریں' : 'Pay remaining'}</button>}
+                  {employees.some((e) => e.id === employee.id) && <button type="button" onClick={() => openStaff(employee)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'عملے کی تفصیل بدلیں' : 'Edit staff'}</button>}
                   {!slip && <button type="button" disabled={busy} onClick={() => void prepareOne(employee)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'اس ماہ کی تنخواہ تیار کریں' : 'Prepare this month'}</button>}
                 </div>
                 {giving && giving.employee.id === employee.id && (
                   <div className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="give-box">
                     <div className="text-xs font-semibold text-slate-700">{giving.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : giving.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'} — {employee.name}</div>
+                    <div className="text-xs text-slate-500">{em.balance >= 0 ? (ur ? `باقی دینا ہے: ${formatCurrency(em.balance, currency)}` : `Left to give: ${formatCurrency(em.balance, currency)}`) : ur ? `پہلے سے ایڈوانس: ${formatCurrency(-em.balance, currency)}` : `Already in advance: ${formatCurrency(-em.balance, currency)}`}</div>
                     <NumericInput value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Amount to give" className="w-full border border-slate-300 rounded px-2 py-1.5 text-end font-mono-num" />
                     <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded px-2 py-1.5" />
                     <div className="flex gap-2">
