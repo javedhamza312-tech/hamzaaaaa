@@ -155,4 +155,28 @@ check('payment validation', () => {
   assert.ok(validatePayment({ amount: 5, kind: 'weekly', month: '2026-13', date: '2026-12-07' }).length);
   assert.ok(validatePayment({ amount: 5, kind: 'weekly', month: '2026-12', date: 'today' }).length);
 });
+check('a salary that was never prepared still counts the monthly salary (this month, nothing given)', () => {
+  const emp = { monthlySalary: 30000, status: 'active' as const, joinDate: '' };
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: [], vouchers: [], employee: emp });
+  assert.equal(m.net, 30000);
+  assert.equal(m.balance, 30000);
+});
+check('without a slip: an advance still leaves salary - advance, and carries on consistently into next month', () => {
+  const emp = { monthlySalary: 30000, status: 'active' as const, joinDate: '' };
+  const pays = [pay('1', 'a', '2026-12', '2026-12-07', 10000, 'advance')];
+  const dec = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: pays, vouchers: [live('v1')], employee: emp });
+  assert.equal(dec.balance, 20000);
+  const jan = employeeMonth({ employeeId: 'a', month: '2027-01', slips: [], payments: pays, vouchers: [live('v1')], employee: emp });
+  assert.equal(jan.carry, 20000);
+  assert.equal(jan.balance, 50000);
+});
+check('no fallback for staff who left, who have not joined yet, or when no employee is given', () => {
+  assert.equal(employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: [], vouchers: [], employee: { monthlySalary: 30000, status: 'left', joinDate: '' } }).net, 0);
+  assert.equal(employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: [], vouchers: [], employee: { monthlySalary: 30000, status: 'active', joinDate: '2027-02-01' } }).net, 0);
+  assert.equal(employeeMonth({ employeeId: 'a', month: '2026-12', slips: [], payments: [], vouchers: [] }).net, 0);
+});
+check('a real slip always wins over the fallback', () => {
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 28000)], payments: [], vouchers: [], employee: { monthlySalary: 30000, status: 'active', joinDate: '' } });
+  assert.equal(m.net, 28000);
+});
 console.log(n + ' checks passed (incl. weekly pay and advances)');

@@ -236,18 +236,33 @@ export function employeeMonth(params: {
   slips: SalarySlip[];
   payments: SalaryPayment[];
   vouchers: Voucher[];
+  /** When given, a month without a slip counts the monthly salary (from the first month this person has any record), so a salary that was never "prepared" still shows. */
+  employee?: Pick<Employee, 'monthlySalary' | 'status' | 'joinDate'>;
 }): EmployeeMonth {
-  const { employeeId, month, slips, payments, vouchers } = params;
-  const months = new Set<string>();
-  for (const s of slips) if (s.employeeId === employeeId && s.month < month) months.add(s.month);
-  for (const p of payments) if (p.employeeId === employeeId && p.month < month) months.add(p.month);
+  const { employeeId, month, slips, payments, vouchers, employee } = params;
+  const mine = new Set<string>();
+  for (const s of slips) if (s.employeeId === employeeId) mine.add(s.month);
+  for (const p of payments) if (p.employeeId === employeeId) mine.add(p.month);
+  const start = [...mine, month].sort()[0];
+  const netOf = (m: string): number => {
+    const slip = slips.find((s) => s.employeeId === employeeId && s.month === m);
+    if (slip) return slip.net;
+    if (employee && employee.status === 'active' && m >= start && (!employee.joinDate || employee.joinDate.slice(0, 7) <= m)) return employee.monthlySalary;
+    return 0;
+  };
+  const months: string[] = [];
+  if (employee) {
+    for (let m = start, guard = 0; m < month && guard < 60; m = nextMonth(m), guard++) months.push(m);
+  } else {
+    for (const m of [...mine].filter((x) => x < month).sort()) months.push(m);
+  }
   let carry = 0;
   for (const m of months) {
-    const net = slips.find((s) => s.employeeId === employeeId && s.month === m)?.net || 0;
+    const net = netOf(m);
     const given = monthPayments(employeeId, m, slips, payments, vouchers).filter((l) => l.live).reduce((s, l) => s + toMinor(l.amount), 0);
     carry += toMinor(net) - given;
   }
-  const net = slips.find((s) => s.employeeId === employeeId && s.month === month)?.net || 0;
+  const net = netOf(month);
   const lines = monthPayments(employeeId, month, slips, payments, vouchers);
   const given = lines.filter((l) => l.live).reduce((s, l) => s + toMinor(l.amount), 0);
   return {
@@ -271,13 +286,13 @@ export interface PayrollTotals {
   advances: number;
 }
 
-export function payrollTotals(employeeIds: string[], month: string, slips: SalarySlip[], payments: SalaryPayment[], vouchers: Voucher[]): PayrollTotals {
+export function payrollTotals(employeeIds: string[], month: string, slips: SalarySlip[], payments: SalaryPayment[], vouchers: Voucher[], employees: Employee[] = []): PayrollTotals {
   let net = 0;
   let given = 0;
   let toGive = 0;
   let advances = 0;
   for (const id of employeeIds) {
-    const m = employeeMonth({ employeeId: id, month, slips, payments, vouchers });
+    const m = employeeMonth({ employeeId: id, month, slips, payments, vouchers, employee: employees.find((e) => e.id === id) });
     net += toMinor(m.net);
     given += toMinor(m.given);
     if (m.balance > 0) toGive += toMinor(m.balance);
