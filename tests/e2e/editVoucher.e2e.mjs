@@ -95,10 +95,12 @@ await step('save the corrected sale', async () => {
   await button('Save').click(); await wait(5000);
 });
 
-await step('the old sale shows Cancelled and a new live sale exists', async () => {
+await step('the sale was edited in place: same number INV-0001, one entry, nothing shown as Cancelled', async () => {
   await button('Transactions').click(); await wait(2000);
   const t = await bodyText();
-  if (!/Cancelled/i.test(t)) throw new Error('no Cancelled sale in the list');
+  if ((t.match(/INV-0001/g) || []).length !== 1) throw new Error('INV-0001 is listed ' + (t.match(/INV-0001/g) || []).length + ' times, expected once');
+  if (!/INV-0001/.test(t)) throw new Error('the edited sale lost its number INV-0001');
+  if (/INV-0002/.test(t)) throw new Error('the edit created a new number');
   const n = await page.getByRole('button', { name: 'Edit entry' }).count();
   if (n !== 1) throw new Error('expected exactly 1 editable (live) sale, got ' + n);
 });
@@ -110,7 +112,7 @@ await step('Customer page (Accounts) also has the Edit button', async () => {
   if (n !== 1) throw new Error('expected 1 Edit entry button on the customer page, got ' + n);
 });
 
-await step('a receipt can be edited too: the form keeps its amount and saving replaces it', async () => {
+await step('a receipt can be edited too: the form keeps its amount and the same entry is updated', async () => {
   await page.getByRole('button', { name: 'Transaction', exact: true }).filter({ visible: true }).last().click(); await wait(500);
   await page.getByText('Receipt', { exact: true }).filter({ visible: true }).last().click(); await wait(1500);
   const amount = page.getByText('Total', { exact: false }).filter({ visible: true }).first().locator('xpath=..').locator('input').first();
@@ -124,7 +126,8 @@ await step('a receipt can be edited too: the form keeps its amount and saving re
   if (!kept.length) throw new Error('the edit form did not keep the 1500 amount');
   await button('Save').click(); await wait(4000);
   const t = await bodyText();
-  if (!/Cancelled/i.test(t)) throw new Error('old receipt not shown as Cancelled');
+  if (/CANCELLED/.test(t)) throw new Error('a Cancelled entry is still listed after the receipt edit');
+  if (!/REC-0001/.test(t)) throw new Error('the edited receipt lost its number REC-0001');
 });
 
 await step('no page errors', async () => {

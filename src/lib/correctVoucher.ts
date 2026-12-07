@@ -25,3 +25,7 @@ export async function correctVoucher(_businessId: string, v: Voucher, openForm: 
   openForm(v.voucherType, { duplicateFrom: v, keepDate: true, replaces: v });
   return '';
 }
+
+/** Written on the old entry when its edited copy is saved. The old record stays in the books (and its reversal), but screens do not list it again. */
+export const EDIT_REASON = 'Edited: replaced by a corrected entry';
+export const isEditedOut = (v: Voucher): boolean => v.status === 'cancelled' && v.cancelledReason === EDIT_REASON;

@@ -29,7 +29,7 @@ import { exportInvoicePDF, exportReportExcel, exportReportPDF } from '../lib/exp
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { cancelVoucherWithReversal, deleteVoucherAndReverse } from '../services/firestoreService';
-import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
+import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
 import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
@@ -133,7 +133,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   useBackToClose(() => openAccount(null));
 
   const related = useMemo(
-    () => accountVouchers(accountId, vouchers, journalEntries),
+    () => accountVouchers(accountId, vouchers, journalEntries).filter((v) => !isEditedOut(v)),
     [accountId, vouchers, journalEntries]
   );
   const ledger = useMemo(

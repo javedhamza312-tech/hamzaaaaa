@@ -2,6 +2,7 @@
 import type { StockMovement, Voucher } from '../types/accounting';
 import { round2 } from '../types/accounting';
 import { savedAt } from './entryOrder';
+import { isEditedOut } from './correctVoucher';
 
 /** How a movement changes total stock. A transfer only moves it between warehouses. */
 export function movementDelta(m: Pick<StockMovement, 'movementType' | 'quantity'>): number {
@@ -33,7 +34,9 @@ export function productEntries(
   movements: StockMovement[]
 ): ProductEntry[] {
   const own = movements.filter((m) => m.productId === productId);
-  const listed = vouchers.filter((v) => (v.items || []).some((i) => i.productId === productId));
+  // An entry that was edited shows only as its corrected copy.
+  const editedOut = new Set(vouchers.filter(isEditedOut).map((v) => v.id));
+  const listed = vouchers.filter((v) => !editedOut.has(v.id) && (v.items || []).some((i) => i.productId === productId));
   const listedIds = new Set(listed.map((v) => v.id));
   const cancelledIds = new Set(vouchers.filter((v) => v.status === 'cancelled').map((v) => v.id));
 
@@ -54,7 +57,7 @@ export function productEntries(
   });
   for (const movement of own) {
     // A cancelled voucher's movements and their reversals are covered by its one card.
-    if (movement.voucherId && listedIds.has(movement.voucherId)) continue;
+    if (movement.voucherId && (listedIds.has(movement.voucherId) || editedOut.has(movement.voucherId))) continue;
     entries.push({
       key: movement.id,
       date: movement.date,

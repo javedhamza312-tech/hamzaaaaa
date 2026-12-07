@@ -5,6 +5,7 @@ import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
+import { EDIT_REASON } from '../lib/correctVoucher';
 import { cancelVoucherWithReversal, createAccount, postVoucher } from '../services/firestoreService';
 import {
   Account,
@@ -186,7 +187,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const isCustomerReceiptMode = type === 'receipt' && prefillMode === 'customer_receipt';
 
   const [voucherNumber, setVoucherNumber] = useState(
-    prefill?.editDraft ? prefill.editDraft.voucherNumber : defaultNumber
+    prefill?.editDraft ? prefill.editDraft.voucherNumber : prefill?.replaces ? prefill.replaces.voucherNumber : defaultNumber
   );
   const keptDate = prefill?.keepDate ? prefill.duplicateFrom : undefined;
   const [date, setDate] = useState(prefill?.editDraft ? prefill.editDraft.date : keptDate ? keptDate.date : todayISO());
@@ -643,7 +644,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
       // Editing a posted entry: the old one is cancelled and reversed first, then the corrected one is posted.
       if (prefill?.replaces && !saveAsDraft) {
-        await cancelVoucherWithReversal(uid, prefill.replaces, 'Edited: replaced by a corrected entry');
+        await cancelVoucherWithReversal(uid, prefill.replaces, EDIT_REASON);
       }
       const saved = await postVoucher(uid, {
         voucherType: type,
@@ -672,7 +673,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         accounts,
         products,
         business,
-        knownVouchers: vouchers,
+        knownVouchers: prefill?.replaces ? vouchers.filter((x) => x.id !== prefill.replaces!.id) : vouchers,
         isDraft: saveAsDraft,
         existingDraftId: prefill?.editDraft?.id,
         warehouseName: isInvoiceForm ? warehouseName || defaultWarehouseName(warehouses) : undefined,
