@@ -1,6 +1,6 @@
 # Sign-in setup (Google, Apple, Email, Phone)
 
-Firebase project `quantum-sublime-hflln`. Website `https://hamzaaaaa.vercel.app`.
+Firebase project `quantum-sublime-hflln`. Website `https://hisabpro-global.vercel.app` (the old `hamzaaaaa.vercel.app` still works).
 All four options are shown on the login page. A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
 
 ## Order of work

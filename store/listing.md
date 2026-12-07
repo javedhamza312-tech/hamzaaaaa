@@ -6,8 +6,8 @@ Everything below describes features the app really has. Check it again before ea
 - **App name (max 30):** HISABPRO GLOBAL – Accounting
 - **Category:** Business (alternative: Finance)
 - **Languages to add:** English, Urdu (اردو)
-- **Privacy Policy URL:** https://hamzaaaaa.vercel.app/privacy
-- **Account deletion URL (Data safety form):** https://hamzaaaaa.vercel.app/delete-account
+- **Privacy Policy URL:** https://hisabpro-global.vercel.app/privacy
+- **Account deletion URL (Data safety form):** https://hisabpro-global.vercel.app/delete-account
 - **Contact email / website:** add your own in Play Console (also add it at the bottom of `public/privacy.html`)
 - **Price:** free to install; 5-day free trial, then a yearly subscription (see "Payments" below)
 
@@ -86,5 +86,5 @@ Google's rules say digital subscriptions sold inside an app must use Google Play
 
 ## Before the first upload
 1. Add contact details in `public/privacy.html`.
-2. Make the Android wrapper (PWABuilder or Bubblewrap) from https://hamzaaaaa.vercel.app and publish `/.well-known/assetlinks.json` with the SHA-256 fingerprint of the signing key Google gives you.
+2. Make the Android wrapper (PWABuilder or Bubblewrap) from https://hisabpro-global.vercel.app and publish `/.well-known/assetlinks.json` with the SHA-256 fingerprint of the signing key Google gives you.
 3. Upload to the Internal testing track first and test on a real phone, including opening it with no internet.
