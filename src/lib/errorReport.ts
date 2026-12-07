@@ -1,5 +1,4 @@
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { auth } from './firebaseAuth';
 import { mainScriptOf } from './newVersion';
 
 /**
@@ -34,15 +33,19 @@ export function reportClientError(error: unknown, where = ''): void {
     sent++;
     const id = `e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const script = mainScriptOf(Array.from(document.scripts).map((s) => s.src).join(' '));
-    void setDoc(doc(db, 'clientErrors', id), {
+    const report = {
       uid: user.uid,
       message,
       stack: clip(err?.stack, 1800),
       path: clip(`${where ? `${where} ` : ''}${location.pathname}`, 200),
       agent: clip(navigator.userAgent, 200),
       version: clip(script || 'dev', 40),
-      at: serverTimestamp(),
-    }).catch(() => undefined);
+    };
+    // The database code is only fetched when there is something to send (a signed-in user hit a real error),
+    // so the sign-in page never has to download it just to be able to report.
+    void Promise.all([import('firebase/firestore'), import('./firebase')])
+      .then(([{ doc, serverTimestamp, setDoc }, { db }]) => setDoc(doc(db, 'clientErrors', id), { ...report, at: serverTimestamp() }))
+      .catch(() => undefined);
   } catch {
     // Reporting must never cause a problem of its own.
   }

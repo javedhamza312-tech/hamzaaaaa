@@ -1,4 +1,5 @@
-import { auth, FirestoreErrorInfo } from './firebase';
+import { auth } from './firebaseAuth';
+import type { FirestoreErrorInfo } from './firebase';
 
 function extractInnerMessage(raw: string): string {
   const trimmed = raw.trim();
