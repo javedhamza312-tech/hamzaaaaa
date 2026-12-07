@@ -18,11 +18,18 @@ async function precache() {
   const cache = await caches.open(CACHE);
   await cache.add('/').catch(() => undefined);
   const wanted = await assetList();
-  await Promise.allSettled(
-    wanted.map(async (url) => {
-      if (!(await cache.match(url))) await cache.add(url);
-    })
-  );
+  // Three files at a time, so the page the visitor is using keeps most of the connection.
+  const queue = [...wanted];
+  const worker = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      try {
+        if (!(await cache.match(url))) await cache.add(url);
+      } catch {
+        // A file that fails is simply fetched from the network when needed.
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
 }
 
 // Files of older releases are dropped once the new release's list is known.

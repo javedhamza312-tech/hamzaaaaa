@@ -2,6 +2,8 @@ import type { Account, BusinessProfile, JournalEntry, Voucher } from '../types/a
 import { fromMinor, toMinor } from '../types/accounting';
 import type { InstallmentPlan } from './installments';
 import { computeProgress, planReceipts } from './installments';
+import { newPortalToken } from './portalToken';
+export { newPortalToken };
 
 /** What a customer may see through their link. Nothing else from the business is ever copied into it. */
 export interface PortalRow {
@@ -135,16 +137,4 @@ export function portalIsConsistent(snapshot: PortalSnapshot): boolean {
   return toMinor(last) === toMinor(snapshot.closingBalance);
 }
 
-const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-/** An unguessable link token: 32 random characters of base 62 (about 190 bits). */
-export function newPortalToken(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  let out = '';
-  // Reject bytes ≥ 248 so every character is equally likely.
-  while (out.length < 32) {
-    for (const b of random(48)) {
-      if (b < 248 && out.length < 32) out += BASE62[b % 62];
-    }
-  }
-  return out;
-}
 export const isPortalToken = (s: string): boolean => /^[0-9A-Za-z]{32}$/.test(s);

@@ -22,7 +22,18 @@
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <!-- The fonts are only a finishing touch (text shows in the phone's own font first), so they are fetched after the
+         page has loaded and never compete with the scripts that make the sign-in page work. -->
+    <script>
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          var l = document.createElement('link');
+          l.rel = 'stylesheet';
+          l.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+          document.head.appendChild(l);
+        }, 300);
+      });
+    </script>
     <script>
       try {
         if (localStorage.getItem('hp-theme') === 'dark') document.documentElement.classList.add('dark');

@@ -16,6 +16,13 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 startErrorReporting();
+// Someone who signed in on this device before is about to see the dashboard: start fetching it now, alongside the
+// sign-in check, instead of after it. (A first-time visitor never downloads it until they sign in.)
+try {
+  if (localStorage.getItem('hp-returning') === '1' && !window.location.pathname.startsWith('/portal/')) void import('./components/DashboardTab');
+} catch {
+  // Private browsing: no hint, no early download.
+}
 const root = createRoot(document.getElementById('root')!);
 if (window.location.pathname.startsWith('/portal/')) {
   // A customer's statement link: a small public page, no sign-in, none of the app is loaded.
