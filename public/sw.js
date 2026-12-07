@@ -3,14 +3,48 @@
 // Firestore's own offline cache and is never stored here.
 const CACHE = 'hisabpro-shell-v1';
 
+// The build writes /asset-list.json (every script and style file of this release). Keeping them all on the
+// device means the app opens even with no internet, the first time or the hundredth.
+async function assetList() {
+  try {
+    const response = await fetch('/asset-list.json', { cache: 'no-store' });
+    return response.ok ? await response.json() : [];
+  } catch {
+    return [];
+  }
+}
+
+async function precache() {
+  const cache = await caches.open(CACHE);
+  await cache.add('/').catch(() => undefined);
+  const wanted = await assetList();
+  await Promise.allSettled(
+    wanted.map(async (url) => {
+      if (!(await cache.match(url))) await cache.add(url);
+    })
+  );
+}
+
+// Files of older releases are dropped once the new release's list is known.
+async function pruneOld() {
+  const wanted = new Set(await assetList());
+  if (wanted.size === 0) return;
+  const cache = await caches.open(CACHE);
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/assets/') && /\.(js|css)$/.test(path) && !wanted.has(path)) await cache.delete(request);
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add('/')).then(() => self.skipWaiting()));
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('hisabpro-shell-')).map((k) => caches.delete(k))))
+      .then(pruneOld)
       .then(() => self.clients.claim())
   );
 });
@@ -40,7 +74,7 @@ self.addEventListener('fetch', (event) => {
   // Hashed build files and icons never change under the same name.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
-      caches.match(request).then(
+      caches.match(request, { ignoreVary: true }).then(
         (hit) =>
           hit ||
           fetch(request).then((response) => {
