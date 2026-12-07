@@ -88,17 +88,28 @@ await step('the Stock In entry has an Edit button', async () => {
   if (n < 1) throw new Error('no Edit entry button');
 });
 
-await step('Edit entry -> Yes cancels the old entry and opens the form filled in', async () => {
+await step('Edit entry opens the form filled in and changes nothing yet', async () => {
   await page.getByRole('button', { name: 'Edit entry' }).first().click();
-  await page.locator('dialog button', { hasText: 'Yes' }).click();
   await page.getByText(/Editing #/).waitFor({ timeout: 15000 });
   const q = await page.getByLabel('Quantity').inputValue();
   const r = await page.getByLabel('Rate').inputValue();
   if (q !== '40') throw new Error('quantity not prefilled: ' + q);
   if (r !== '60') throw new Error('rate not prefilled: ' + r);
+  if (await page.locator('dialog').count()) throw new Error('a confirm box appeared before saving');
 });
 
-await step('save the corrected quantity 25', async () => {
+await step('closing the form without saving leaves the old entry exactly as it was', async () => {
+  await page.getByRole('button', { name: 'Close' }).filter({ visible: true }).first().click();
+  await wait(1500);
+  const t = await bodyText();
+  if (!/140/.test(t)) throw new Error('stock changed without saving: ' + t.slice(0, 300));
+  if (/Cancelled/i.test(t)) throw new Error('the entry shows as Cancelled although nothing was saved');
+  if ((await page.getByRole('button', { name: 'Edit entry' }).count()) < 1) throw new Error('the entry lost its Edit button');
+});
+
+await step('Edit again and save the corrected quantity 25', async () => {
+  await page.getByRole('button', { name: 'Edit entry' }).first().click();
+  await page.getByText(/Editing #/).waitFor({ timeout: 15000 });
   await page.getByLabel('Quantity').fill('25');
   await button('Save').click();
   await wait(3500);

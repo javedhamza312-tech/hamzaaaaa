@@ -9,9 +9,6 @@ import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { ProductEntry, productEntries, productLedger } from '../lib/productActivity';
 import { useBackToClose } from '../lib/useBackToClose';
-import { confirmDelete } from '../lib/confirmDelete';
-import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { cancelVoucherWithReversal } from '../services/firestoreService';
 import { Product, round2, StockMovement, Voucher } from '../types/accounting';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
@@ -42,15 +39,17 @@ interface Props {
   onEdit: () => void;
   onDelete: () => void;
   onStockOperation: (operation: StockOperation) => void;
-  /** The old entry has been cancelled: open the form again with its details, to save the corrected entry. */
-  onEditEntry: (movement: StockMovement) => void;
+  /** Open the form with the entry's details. The old entry is only replaced when the corrected one is saved. */
+  onEditEntry: (movement: StockMovement, ledgerVoucher: Voucher) => void;
+  /** Open the manufacturing journal on this entry, to correct it in place. */
+  onEditManufacturing: (voucher: Voucher) => void;
 }
 
 /** Manual stock entries that can be corrected: the ones with a ledger entry that can be cancelled. */
 const EDITABLE_MOVEMENTS = new Set<StockMovement['movementType']>(['in', 'out', 'damaged', 'adjustment']);
 
 /** Book Keeper style item screen: what is left, and every entry the item appears in. */
-export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdit, onDelete, onStockOperation, onEditEntry }) => {
+export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdit, onDelete, onStockOperation, onEditEntry, onEditManufacturing }) => {
   const formatDate = useFormatDate();
   const {
     activeBusinessId,
@@ -74,22 +73,11 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
   const [editing, setEditing] = useState(false);
 
   /** The entry is cancelled first (stock and ledger go back), then the form opens with its details. */
-  const correctEntry = async (movement: StockMovement, ledgerVoucher: Voucher) => {
+  /** Nothing changes yet: the old entry is replaced only when the corrected one is saved (closing the form leaves it as it is). */
+  const correctEntry = (movement: StockMovement, ledgerVoucher: Voucher) => {
     if (!activeBusinessId || editing) return;
     setEditError('');
-    const ok = await confirmDelete(
-      `Edit this entry? It will be cancelled first (the stock and the ledger are put back), then the form opens with its details so you can save the corrected entry.`
-    );
-    if (!ok) return;
-    setEditing(true);
-    try {
-      await cancelVoucherWithReversal(activeBusinessId, ledgerVoucher, 'Edited: replaced by a corrected entry');
-      onEditEntry(movement);
-    } catch (error) {
-      setEditError(getFriendlyErrorMessage(error, 'Could not cancel this entry, so nothing was changed.'));
-    } finally {
-      setEditing(false);
-    }
+    onEditEntry(movement, ledgerVoucher);
   };
 
   const [search, setSearch] = useState('');
@@ -227,6 +215,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
       !(m!.notes || '').startsWith('Cancelled #') &&
       Boolean(ledgerVoucher) &&
       ledgerVoucher!.status !== 'cancelled';
+    const manufacturingEdit = Boolean(v) && isManufacturing(v!) && v!.status !== 'cancelled' && !v!.isDraft && v!.status !== 'draft' && mayCorrect;
     const signed = entry.movedStock && !service && m?.movementType !== 'transfer';
     const bar = status
       ? 'border-l-slate-300'
@@ -271,13 +260,13 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
                 <button type="button" aria-label="View" title="View" onClick={() => show(v)} className={iconButton}>
                   <Eye className="w-5 h-5" />
                 </button>
-                {(can('createInvoices') || can('postJournals')) && canCorrectVoucher(v) && (
+                {(manufacturingEdit || ((can('createInvoices') || can('postJournals')) && canCorrectVoucher(v))) && (
                   <button
                     type="button"
                     aria-label="Edit entry"
                     title="Edit"
                     disabled={editing}
-                    onClick={() => void editInvoice(v)}
+                    onClick={() => (manufacturingEdit ? onEditManufacturing(v) : void editInvoice(v))}
                     className={`${iconButton} disabled:opacity-50`}
                   >
                     <Pencil className="w-5 h-5" />
@@ -302,7 +291,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
                       aria-label="Edit entry"
                       title="Edit"
                       disabled={editing}
-                      onClick={() => void correctEntry(m!, ledgerVoucher!)}
+                      onClick={() => correctEntry(m!, ledgerVoucher!)}
                       className={`${iconButton} disabled:opacity-50`}
                     >
                       <Pencil className="w-5 h-5" />

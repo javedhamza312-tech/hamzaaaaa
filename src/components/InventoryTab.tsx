@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { DateField } from './DateField';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
@@ -23,20 +23,23 @@ import {
 import { WarehouseStockPanel } from './WarehouseStockPanel';
 import { BarcodeLabelsPanel } from './BarcodeLabelsPanel';
 import { ProductScreen } from './ProductScreen';
+const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
 import { computeWarehouseStock, defaultWarehouseName, isService, SERVICE_CATEGORY } from '../lib/accountingEngine';
 import { productLedger } from '../lib/productActivity';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
+import { EDIT_REASON } from '../lib/correctVoucher';
 import {
+  cancelVoucherWithReversal,
   createProductCategory,
   deleteProduct,
   deleteProductCategory,
   recordStockMovement,
   saveProduct,
 } from '../services/firestoreService';
-import { Product, round2, StockMovement, todayISO } from '../types/accounting';
+import { Product, round2, StockMovement, todayISO, Voucher } from '../types/accounting';
 import { stripCostNote } from '../lib/costing';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
@@ -87,6 +90,9 @@ export const InventoryTab: React.FC = () => {
   const [moveError, setMoveError] = useState('');
   /** Reference of the entry being corrected (already cancelled), shown at the top of the form. */
   const [moveAgain, setMoveAgain] = useState<string | null>(null);
+  /** The saved entry being corrected: it is replaced only when the corrected one is saved. */
+  const [moveReplacing, setMoveReplacing] = useState<{ movement: StockMovement; voucher: Voucher } | null>(null);
+  const [editingManufacturing, setEditingManufacturing] = useState<Voucher | null>(null);
   const [subTab, setSubTab] = useState<InvSubTab>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
@@ -396,6 +402,7 @@ export const InventoryTab: React.FC = () => {
     setMoveSerial('');
     setMoveNotes('');
     setMoveAgain(null);
+    setMoveReplacing(null);
     if (again) {
       setMoveQty(String(again.quantity));
       setMoveRate(String(again.rate));
@@ -421,6 +428,16 @@ export const InventoryTab: React.FC = () => {
     if (!activeBusinessId || !moveModalType || !can('manageInventory')) return;
     const prod = products.find((p) => p.id === moveProductId);
     if (!prod) return;
+    // When an entry is being corrected, its own effect goes away first, so the stock to compare with is what is left without it.
+    const old = moveReplacing?.movement;
+    const withoutOld = !old
+      ? 0
+      : old.movementType === 'in'
+        ? -Math.abs(old.quantity)
+        : old.movementType === 'out' || old.movementType === 'damaged'
+          ? Math.abs(old.quantity)
+          : -(Number(old.quantity) || 0);
+    const stockNow = prod.currentStock + withoutOld;
     // Taking out more than is there is nearly always a typing slip, so it is asked first.
     const takenOut =
       moveModalType === 'out' || moveModalType === 'damaged'
@@ -430,9 +447,9 @@ export const InventoryTab: React.FC = () => {
           : 0;
     if (
       takenOut > 0 &&
-      takenOut > prod.currentStock + 0.0001 &&
+      takenOut > stockNow + 0.0001 &&
       !(await confirmDelete(
-        `Only ${prod.currentStock} ${prod.unit} of "${prod.name}" is in stock. Take out ${takenOut} anyway? Stock will become negative.`
+        `Only ${round2(stockNow)} ${prod.unit} of "${prod.name}" is in stock. Take out ${takenOut} anyway? Stock will become negative.`
       ))
     ) {
       return;
@@ -440,6 +457,11 @@ export const InventoryTab: React.FC = () => {
     setSavingMove(true);
     setMoveError('');
     try {
+      // Only now is the old entry replaced (if the form was closed instead, nothing was changed).
+      if (moveReplacing && moveReplacing.voucher.status !== 'cancelled') {
+        await cancelVoucherWithReversal(activeBusinessId, moveReplacing.voucher, EDIT_REASON);
+        setMoveReplacing({ ...moveReplacing, voucher: { ...moveReplacing.voucher, status: 'cancelled' } });
+      }
       const res = await recordStockMovement(activeBusinessId, {
         product: prod,
         movementType: moveModalType,
@@ -1327,7 +1349,7 @@ export const InventoryTab: React.FC = () => {
             <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
             {moveAgain && (
               <p role="status" className="mb-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed">
-                {`Editing #${moveAgain}: the old entry has been cancelled and its stock and ledger put back. Save to record the corrected entry.`}
+                {`Editing #${moveAgain}: nothing changes until you press Save, and then this entry is replaced by the corrected one. Closing this form leaves the old entry as it is.`}
               </p>
             )}
             <EntrySection first>
@@ -1462,17 +1484,31 @@ export const InventoryTab: React.FC = () => {
             setBannerNotice(null);
           }}
           onEdit={() => openEditProduct(products.find((p) => p.id === openId)!)}
-          onEditEntry={(entry) => {
+          onEditEntry={(entry, voucher) => {
             const target = products.find((p) => p.id === openId);
             if (target && (entry.movementType === 'in' || entry.movementType === 'out' || entry.movementType === 'damaged' || entry.movementType === 'adjustment')) {
               openStockMove(entry.movementType, target, entry);
+              setMoveReplacing({ movement: entry, voucher });
             }
           }}
+          onEditManufacturing={(voucher) => setEditingManufacturing(voucher)}
           onDelete={() =>
             activeBusinessId && void confirmAndDelete(() => deleteProduct(activeBusinessId, openId))
           }
           onStockOperation={(operation) => openStockMove(operation, products.find((p) => p.id === openId))}
         />
+      )}
+
+      {editingManufacturing && (
+        <Suspense fallback={null}>
+          <ManufacturingJournal
+            replaces={editingManufacturing}
+            onClose={(saved) => {
+              setEditingManufacturing(null);
+              if (saved) setBannerNotice(`Manufacturing journal #${saved} corrected. Stock and cost updated.`);
+            }}
+          />
+        </Suspense>
       )}
 
       {scannerMode && (
