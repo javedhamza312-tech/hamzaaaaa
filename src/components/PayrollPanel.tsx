@@ -9,15 +9,19 @@ import { messageUrl } from '../lib/messageTemplates';
 import {
   absenceDeduction,
   Employee,
+  EmployeeMonth,
+  employeeMonth,
   missingSlips,
-  monthTotals,
   netSalary,
   nextMonth,
+  PaymentKind,
+  payrollTotals,
   previousMonth,
   SalarySlip,
   slipState,
+  suggestedWeekly,
 } from '../lib/payroll';
-import { createAccount, deleteEmployee, deleteSalarySlip, saveEmployee, saveSalarySlip } from '../services/firestoreService';
+import { createAccount, deleteEmployee, deleteSalaryPayment, deleteSalarySlip, recordSalaryPayment, saveEmployee, saveSalarySlip } from '../services/firestoreService';
 import { todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
@@ -31,8 +35,8 @@ const monthLabel = (month: string, ur: boolean): string => {
 };
 
 /** One salary slip: change the parts, see the net, pay it as an ordinary expense. */
-const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; onChanged: (text: string, ok: boolean) => void }> = ({ slip, month, paid, onChanged }) => {
-  const { activeBusinessId, business, accounts, vouchers, employees, openVoucherModal, can } = useBook();
+const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em: EmployeeMonth; onChanged: (text: string, ok: boolean) => void }> = ({ slip, month, paid, em, onChanged }) => {
+  const { activeBusinessId, business, vouchers, employees, can } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
   const formatDate = useFormatDate();
@@ -49,7 +53,6 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; onC
     input.basic !== slip.basic || input.additions !== slip.additions || input.absentDays !== slip.absentDays || input.otherDeductions !== slip.otherDeductions || notes !== (slip.notes || '');
   const employee: Pick<Employee, 'id' | 'name'> = employees.find((e) => e.id === slip.employeeId) || { id: slip.employeeId, name: slip.employeeName };
   const paidVoucher = slip.paidVoucherId ? vouchers.find((v) => v.id === slip.paidVoucherId) : undefined;
-  const salaryAccount = accounts.find((a) => isActiveAccount(a) && a.category === 'Expense Accounts' && SALARY_ACCOUNT.test(a.name));
 
   const save = async () => {
     setBusy(true);
@@ -63,31 +66,9 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; onC
     }
   };
 
-  const pay = () => {
-    openVoucherModal('payment', {
-      mode: 'expense',
-      partyId: salaryAccount?.id,
-      amount: slip.net,
-      narration: `Salary ${month} - ${slip.employeeName}`,
-      onSaved: (voucher) => {
-        void saveSalarySlip(activeBusinessId, {
-          employee,
-          month,
-          basic: slip.basic,
-          additions: slip.additions,
-          absentDays: slip.absentDays,
-          otherDeductions: slip.otherDeductions,
-          notes: slip.notes,
-          paidVoucherId: voucher.id,
-          paidDate: voucher.date,
-        }).catch((err) => onChanged(getFriendlyErrorMessage(err, 'The payment was saved, but this slip could not be marked paid. Do not pay it again: check your expense payments, then reload.'), false));
-      },
-    });
-  };
-
   const slipText = ur
-    ? `${slip.employeeName}، ${monthLabel(month, true)} کی تنخواہ: ${formatCurrency(net, currency)}۔ — ${business?.businessName || ''}`
-    : `${slip.employeeName}, salary for ${monthLabel(month, false)}: ${formatCurrency(net, currency)} (basic ${formatCurrency(input.basic, currency)}${input.additions ? ` + ${formatCurrency(input.additions, currency)}` : ''}${lost ? ` − absence ${formatCurrency(lost, currency)}` : ''}${input.otherDeductions ? ` − ${formatCurrency(input.otherDeductions, currency)}` : ''}). — ${business?.businessName || ''}`;
+    ? `${slip.employeeName}، ${monthLabel(month, true)} کی تنخواہ: ${formatCurrency(net, currency)}۔ اب تک دیے: ${formatCurrency(em.given, currency)}۔ ${em.balance >= 0 ? `باقی: ${formatCurrency(em.balance, currency)}` : `ایڈوانس: ${formatCurrency(-em.balance, currency)}`}۔ — ${business?.businessName || ''}`
+    : `${slip.employeeName}, salary for ${monthLabel(month, false)}: ${formatCurrency(net, currency)} (basic ${formatCurrency(input.basic, currency)}${input.additions ? ` + ${formatCurrency(input.additions, currency)}` : ''}${lost ? ` − absence ${formatCurrency(lost, currency)}` : ''}${input.otherDeductions ? ` − ${formatCurrency(input.otherDeductions, currency)}` : ''}). Given so far: ${formatCurrency(em.given, currency)}. ${em.balance >= 0 ? `Left to give: ${formatCurrency(em.balance, currency)}` : `Advance with you: ${formatCurrency(-em.balance, currency)}`}. — ${business?.businessName || ''}`;
 
   const field = (label: string, value: string, set: (v: string) => void, decimals = true) => (
     <label className="block text-xs font-semibold text-slate-600">
@@ -126,23 +107,11 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; onC
         {input.otherDeductions > 0 && <div className="flex justify-between text-red-700"><span>{ur ? 'دیگر کٹوتی' : 'Other deductions'}</span><span>− {formatCurrency(input.otherDeductions, currency)}</span></div>}
         <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-1"><span>{ur ? 'خالص تنخواہ' : 'Net salary'}</span><span data-testid="slip-net">{formatCurrency(net, currency)}</span></div>
       </div>
-      {paid && (
-        <p className="text-xs text-emerald-700">
-          {ur ? 'ادا کی گئی' : 'Paid on'} {formatDate(slip.paidDate)} · {paidVoucher?.voucherNumber}
-        </p>
-      )}
-      {!paid && slip.paidVoucherId && (
-        <p className="text-xs text-amber-700">{ur ? 'پچھلی ادائیگی منسوخ ہو گئی تھی، اس لیے پرچی دوبارہ غیر ادا ہے۔' : 'The earlier payment was cancelled, so this slip is unpaid again.'}</p>
-      )}
+      {paid && <p className="text-xs text-slate-500">{ur ? `یہ پرچی پرانے طریقے سے ایک ساتھ ادا ہوئی تھی (${formatDate(slip.paidDate)}, ${paidVoucher?.voucherNumber || ''})۔` : `This slip was paid in one go the old way (${formatDate(slip.paidDate)}, ${paidVoucher?.voucherNumber || ''}).`}</p>}
       <div className="flex flex-wrap gap-2">
         {!paid && (
           <button type="button" disabled={busy || !dirty} onClick={() => void save()} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">
             {ur ? 'تبدیلی محفوظ کریں' : 'Save changes'}
-          </button>
-        )}
-        {!paid && can('manageExpenses') && (
-          <button type="button" disabled={busy || dirty || slip.net <= 0} onClick={pay} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
-            {ur ? 'تنخواہ ادا کریں' : 'Pay salary'}
           </button>
         )}
         <a
@@ -163,17 +132,20 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; onC
           </button>
         )}
       </div>
-      {!paid && dirty && <p className="text-xs text-slate-500">{ur ? 'ادا کرنے سے پہلے تبدیلی محفوظ کریں۔' : 'Save your changes before paying.'}</p>}
     </div>
   );
 };
 
 /** Staff list, monthly salary slips and paying them. Payments are normal expense vouchers, so the reports include them. */
 export const PayrollPanel: React.FC = () => {
-  const { activeBusinessId, business, accounts, vouchers, employees, salarySlips, can } = useBook();
+  const { activeBusinessId, business, accounts, vouchers, employees, salarySlips, salaryPayments, can, openVoucherModal } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
   const mayEdit = can('manageExpenses');
+  const formatDate = useFormatDate();
+  const [giving, setGiving] = useState<{ employee: Employee; kind: PaymentKind } | null>(null);
+  const [giveAmount, setGiveAmount] = useState('');
+  const [giveNote, setGiveNote] = useState('');
   const [month, setMonth] = useState(todayISO().slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,8 +162,61 @@ export const PayrollPanel: React.FC = () => {
   const [status, setStatus] = useState<Employee['status']>('active');
   const [staffError, setStaffError] = useState('');
 
-  const monthSlips = useMemo(() => salarySlips.filter((s) => s.month === month), [salarySlips, month]);
-  const totals = useMemo(() => monthTotals(salarySlips, vouchers, month), [salarySlips, vouchers, month]);
+  // Everyone still working, plus anyone who has a slip or a payment this month (so people who left are not lost).
+  const rows = useMemo(() => {
+    const ids = new Set<string>();
+    for (const e of employees) if (e.status === 'active') ids.add(e.id);
+    for (const s of salarySlips) if (s.month === month) ids.add(s.employeeId);
+    for (const p of salaryPayments) if (p.month === month) ids.add(p.employeeId);
+    return [...ids].map((id) => {
+      const emp = employees.find((e) => e.id === id);
+      const slip = salarySlips.find((s) => s.employeeId === id && s.month === month);
+      const pay = salaryPayments.find((p) => p.employeeId === id);
+      const name = emp?.name || slip?.employeeName || pay?.employeeName || id;
+      const employee: Employee = emp || { id, userId: '', name, monthlySalary: slip?.basic || 0, status: 'left' } as Employee;
+      return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers }) };
+    }).sort((a, b) => a.employee.name.localeCompare(b.employee.name));
+  }, [employees, salarySlips, salaryPayments, vouchers, month]);
+  const totals = useMemo(() => payrollTotals(rows.map((r) => r.employee.id), month, salarySlips, salaryPayments, vouchers), [rows, month, salarySlips, salaryPayments, vouchers]);
+  const salaryAccount = accounts.find((a) => isActiveAccount(a) && a.category === 'Expense Accounts' && SALARY_ACCOUNT.test(a.name));
+
+  const startGiving = (employee: Employee, kind: PaymentKind, balance: number) => {
+    setGiving({ employee, kind });
+    setGiveNote('');
+    const suggestion = kind === 'weekly' ? suggestedWeekly(employee.monthlySalary, balance) : kind === 'final' ? Math.max(0, balance) : 0;
+    setGiveAmount(suggestion > 0 ? String(suggestion) : '');
+  };
+
+  const continueGiving = () => {
+    if (!giving) return;
+    const amount = Number(giveAmount) || 0;
+    if (!(amount > 0)) { report(ur ? 'رقم صفر سے زیادہ لکھیں۔' : 'Enter an amount above zero.', false); return; }
+    const { employee, kind } = giving;
+    const label = kind === 'advance' ? 'Advance' : kind === 'final' ? 'Salary (rest)' : 'Weekly salary';
+    const note = giveNote;
+    setGiving(null);
+    openVoucherModal('payment', {
+      mode: 'expense',
+      partyId: salaryAccount?.id,
+      amount,
+      narration: `${label} ${month} - ${employee.name}${note ? ` (${note})` : ''}`,
+      onSaved: (voucher) => {
+        void recordSalaryPayment(activeBusinessId, { employee, month, date: voucher.date, amount, kind, note, voucherId: voucher.id })
+          .catch((err) => report(getFriendlyErrorMessage(err, 'The payment was saved as an expense, but it could not be added to payroll. Do not pay it again: reload and check.'), false));
+      },
+    });
+  };
+
+  const prepareOne = async (employee: Employee) => {
+    setBusy(true);
+    try {
+      await saveSalarySlip(activeBusinessId, { employee, month, basic: employee.monthlySalary, additions: 0, absentDays: 0, otherDeductions: 0, isNew: true });
+    } catch (err) {
+      report(getFriendlyErrorMessage(err, 'Could not prepare the salary.'), false);
+    } finally {
+      setBusy(false);
+    }
+  };
   const missing = useMemo(() => missingSlips(employees, salarySlips, month), [employees, salarySlips, month]);
   const hasSalaryAccount = accounts.some((a) => isActiveAccount(a) && a.category === 'Expense Accounts' && SALARY_ACCOUNT.test(a.name));
 
@@ -271,9 +296,9 @@ export const PayrollPanel: React.FC = () => {
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
           {[
-            [ur ? 'کل تنخواہ' : 'Total', totals.net, 'text-slate-900'],
-            [ur ? 'ادا' : 'Paid', totals.paid, 'text-emerald-700'],
-            [ur ? 'باقی' : 'Unpaid', totals.unpaid, totals.unpaid > 0 ? 'text-red-700' : 'text-slate-900'],
+            [ur ? 'کل تنخواہ' : 'Salary', totals.net, 'text-slate-900'],
+            [ur ? 'دیے' : 'Given', totals.given, 'text-emerald-700'],
+            [ur ? 'باقی دینے ہیں' : 'Left to give', totals.toGive, totals.toGive > 0 ? 'text-red-700' : 'text-slate-900'],
           ].map(([label, value, tone]) => (
             <div key={label as string} className="bg-slate-50 rounded-md py-2">
               <div className="text-xs text-slate-500">{label}</div>
@@ -281,6 +306,11 @@ export const PayrollPanel: React.FC = () => {
             </div>
           ))}
         </div>
+        {totals.advances > 0 && (
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" data-testid="advances-total">
+            {ur ? `عملے کے پاس کل ایڈوانس: ${formatCurrency(totals.advances, currency)} (اگلی تنخواہ سے خود کٹے گا)` : `Advances staff hold: ${formatCurrency(totals.advances, currency)} (taken off the next salary automatically)`}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {missing.length > 0 && (
             <button type="button" disabled={busy} onClick={() => void prepare()} className="px-3.5 py-2 rounded-md bg-[#087C46] text-white font-semibold cursor-pointer disabled:opacity-50">
@@ -305,8 +335,8 @@ export const PayrollPanel: React.FC = () => {
         )}
         <p className="text-xs text-slate-500">
           {ur
-            ? 'تنخواہ ادا کرنے پر عام اخراجات کی ادائیگی بنتی ہے، اس لیے رپورٹس میں خود آ جاتی ہے۔ اگر پہلے ایڈوانس کو خرچ کے طور پر لکھ چکے ہیں تو اسے "دیگر کٹوتی" میں ڈالیں تاکہ خرچ دوبارہ نہ گنا جائے۔'
-            : 'Paying a salary records a normal expense payment, so the reports include it. If you already booked an advance as an expense, put it under "Other deductions" so it is not counted twice.'}
+            ? 'ہر ہفتے کی ادائیگی یا ایڈوانس "ہفتے کی تنخواہ / ایڈوانس" سے لکھیں۔ یہ عام اخراجات کی ادائیگی بنتی ہے، اس لیے رپورٹس میں خود آ جاتی ہے، اور ایڈوانس اگلے مہینے کی تنخواہ سے خود منہا ہوتا ہے۔'
+            : 'Record each weekly payment or advance with "Weekly pay / Advance". Each one is a normal expense payment, so the reports include it, and an advance is taken off the next salary automatically.'}
         </p>
         {message && <p className={message.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}>{message.text}</p>}
       </div>
@@ -338,29 +368,88 @@ export const PayrollPanel: React.FC = () => {
         </div>
       )}
 
-      {monthSlips.length === 0 && (
+      {rows.length === 0 && (
         <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">
-          {employees.length === 0
-            ? ur ? 'پہلے عملہ شامل کریں، پھر ہر مہینے "تنخواہیں تیار کریں" دبائیں۔' : 'Add your staff first, then press "Prepare salaries" each month.'
-            : ur ? 'اس مہینے کی کوئی پرچی نہیں۔' : 'No salary slips for this month.'}
+          {ur ? 'پہلے عملہ شامل کریں، پھر ہر مہینے "تنخواہیں تیار کریں" دبائیں۔' : 'Add your staff first, then press "Prepare salaries" each month.'}
         </div>
       )}
 
-      {monthSlips.map((slip) => {
-        const state = slipState(slip, vouchers);
-        const open = openId === slip.id;
+      {rows.map(({ employee, slip, em }) => {
+        const open = openId === employee.id;
+        const state = slip ? slipState(slip, vouchers) : 'unpaid';
+        const pct = em.net > 0 ? Math.min(100, Math.round((em.given / em.net) * 100)) : 0;
+        const advance = em.balance < 0;
         return (
-          <div key={slip.id} className="bg-white border border-slate-200 rounded-md overflow-hidden" data-testid="salary-slip">
-            <button type="button" onClick={() => setOpenId(open ? null : slip.id)} className="w-full text-start px-3.5 py-3 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-50">
-              <span className="font-semibold text-slate-900 truncate">{slip.employeeName}</span>
-              <span className="flex items-center gap-2 shrink-0">
-                <span className="font-mono-num text-sm">{formatCurrency(slip.net, currency)}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${state === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                  {state === 'paid' ? (ur ? 'ادا' : 'Paid') : ur ? 'باقی' : 'Unpaid'}
+          <div key={employee.id} className="bg-white border border-slate-200 rounded-md overflow-hidden" data-testid="payroll-row">
+            <button type="button" onClick={() => setOpenId(open ? null : employee.id)} className="w-full text-start px-3.5 py-3 space-y-2 cursor-pointer hover:bg-slate-50">
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900 truncate">{employee.name}{employee.status === 'left' ? ` (${ur ? 'چھوڑ چکے' : 'left'})` : ''}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${advance ? 'bg-amber-100 text-amber-800' : em.balance === 0 && em.net > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`} data-testid="row-status">
+                  {advance ? (ur ? 'ایڈوانس' : 'Advance') : em.balance === 0 && em.net > 0 ? (ur ? 'پوری ادا' : 'Settled') : ur ? 'باقی' : 'Left'}
                 </span>
               </span>
+              <span className="grid grid-cols-3 gap-2 text-xs font-mono-num">
+                <span><span className="block text-slate-500 font-sans">{ur ? 'تنخواہ' : 'Salary'}</span><span data-testid="row-net">{formatCurrency(em.net, currency)}</span></span>
+                <span><span className="block text-slate-500 font-sans">{ur ? 'دیے' : 'Given'}</span><span className="text-emerald-700" data-testid="row-given">{formatCurrency(em.given, currency)}</span></span>
+                <span><span className="block text-slate-500 font-sans">{advance ? (ur ? 'ایڈوانس' : 'Advance') : ur ? 'باقی' : 'Left'}</span><span className={advance ? 'text-amber-700' : em.balance > 0 ? 'text-red-700' : ''} data-testid="row-left">{formatCurrency(Math.abs(em.balance), currency)}</span></span>
+              </span>
+              <span className="block h-1.5 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full bg-emerald-500" style={{ width: `${pct}%` }} /></span>
             </button>
-            {open && <SlipEditor key={slip.id + slip.net + (slip.paidVoucherId || '')} slip={slip} month={month} paid={state === 'paid'} onChanged={report} />}
+            {open && (
+              <div className="border-t border-slate-100 px-3.5 py-3 space-y-3 text-sm">
+                {em.carry !== 0 && (
+                  <p className="text-xs text-slate-600" data-testid="row-carry">
+                    {em.carry < 0
+                      ? ur ? `پچھلے مہینوں کا ایڈوانس ${formatCurrency(-em.carry, currency)} اس مہینے کی تنخواہ سے کٹ رہا ہے۔` : `Advance of ${formatCurrency(-em.carry, currency)} from earlier months is being taken off this month.`
+                      : ur ? `پچھلے مہینوں کی ${formatCurrency(em.carry, currency)} تنخواہ باقی ہے۔` : `${formatCurrency(em.carry, currency)} of earlier salary is still unpaid.`}
+                  </p>
+                )}
+                <div className="grid grid-cols-5 gap-1.5 text-center" data-testid="week-blocks">
+                  {em.weeks.map((w) => (
+                    <div key={w.week} className="bg-slate-50 rounded p-1.5">
+                      <div className="text-[10px] text-slate-500">{ur ? 'ہفتہ' : 'Week'} {w.week}</div>
+                      <div className="text-[10px] text-slate-400">{w.fromDay}–{w.toDay}</div>
+                      <div className="text-xs font-mono-num font-semibold">{w.amount ? formatCurrency(w.amount, currency) : '–'}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1" data-testid="payment-lines">
+                  {em.lines.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this month.'}</p>}
+                  {em.lines.map((l) => (
+                    <div key={l.id} className={`flex items-center justify-between gap-2 text-xs ${l.live ? '' : 'text-slate-400 line-through'}`}>
+                      <span className="min-w-0 truncate">
+                        {formatDate(l.date)} · {l.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : l.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتہ وار' : 'Weekly'}
+                        {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono-num">{formatCurrency(l.amount, currency)}</span>
+                        {!l.live && !l.legacy && can('deleteInvoices') && (
+                          <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deleteSalaryPayment(activeBusinessId, l.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-red-700 cursor-pointer">×</button>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => startGiving(employee, 'weekly', em.balance)} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'}</button>
+                  <button type="button" onClick={() => startGiving(employee, 'advance', em.balance)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'ایڈوانس' : 'Advance'}</button>
+                  {em.balance > 0 && <button type="button" onClick={() => startGiving(employee, 'final', em.balance)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'باقی ادا کریں' : 'Pay remaining'}</button>}
+                  {!slip && <button type="button" disabled={busy} onClick={() => void prepareOne(employee)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'اس ماہ کی تنخواہ تیار کریں' : 'Prepare this month'}</button>}
+                </div>
+                {giving && giving.employee.id === employee.id && (
+                  <div className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="give-box">
+                    <div className="text-xs font-semibold text-slate-700">{giving.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : giving.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'} — {employee.name}</div>
+                    <NumericInput value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Amount to give" className="w-full border border-slate-300 rounded px-2 py-1.5 text-end font-mono-num" />
+                    <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded px-2 py-1.5" />
+                    <div className="flex gap-2">
+                      <button type="button" onClick={continueGiving} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'آگے بڑھیں' : 'Continue'}</button>
+                      <button type="button" onClick={() => setGiving(null)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
+                    </div>
+                  </div>
+                )}
+                {slip && <SlipEditor key={slip.id + slip.net + (slip.paidVoucherId || '')} slip={slip} month={month} paid={state === 'paid'} em={em} onChanged={report} />}
+              </div>
+            )}
           </div>
         );
       })}

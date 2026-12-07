@@ -1,6 +1,6 @@
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
-import type { Employee, SalarySlip } from '../lib/payroll';
+import type { Employee, SalaryPayment, SalarySlip } from '../lib/payroll';
 import {
   DEFAULT_MESSAGE_SETTINGS,
   documentTemplateKey,
@@ -150,6 +150,7 @@ interface BookContextValue {
   /** Staff and salary slips; empty for people who may not manage expenses. */
   employees: Employee[];
   salarySlips: SalarySlip[];
+  salaryPayments: SalaryPayment[];
   invoiceTemplates: InvoiceTemplateConfig[];
   payments: PaymentRecord[];
   journalEntries: JournalEntry[];
@@ -258,6 +259,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [salarySlips, setSalarySlips] = useState<SalarySlip[]>([]);
+  const [salaryPayments, setSalaryPayments] = useState<SalaryPayment[]>([]);
   const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplateConfig[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
@@ -312,6 +314,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setInstallmentPlans([]);
     setEmployees([]);
     setSalarySlips([]);
+    setSalaryPayments([]);
     setInvoiceTemplates([]);
     setPayments([]);
     setJournalEntries([]);
@@ -749,9 +752,11 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (canManagePayroll) {
       bindCollection<Employee>('employees', setEmployees, (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id), true);
       bindCollection<SalarySlip>('salarySlips', setSalarySlips, (a, b) => b.month.localeCompare(a.month) || a.employeeName.localeCompare(b.employeeName), true);
+      bindCollection<SalaryPayment>('salaryPayments', setSalaryPayments, (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id), true);
     } else {
       setEmployees([]);
       setSalarySlips([]);
+      setSalaryPayments([]);
     }
 
     if (canViewAuditLogs) {
@@ -1030,6 +1035,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         installmentPlans,
         employees,
         salarySlips,
+        salaryPayments,
         invoiceTemplates,
         payments,
         journalEntries,

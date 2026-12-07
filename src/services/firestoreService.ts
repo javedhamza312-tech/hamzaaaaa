@@ -25,7 +25,7 @@ import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
 import { newPortalToken, type PortalSnapshot } from '../lib/portal';
-import { netSalary, slipId, validateSlip, type Employee, type SalarySlip } from '../lib/payroll';
+import { netSalary, slipId, validatePayment, validateSlip, type Employee, type PaymentKind, type SalarySlip } from '../lib/payroll';
 import {
   averageCost,
   computeManufacturing,
@@ -4520,6 +4520,45 @@ export async function saveSalarySlip(
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/salarySlips/${id}`);
+  }
+}
+
+/** Records one payment against a month's salary, right after its expense voucher was saved. */
+export async function recordSalaryPayment(
+  uid: string,
+  params: { employee: Pick<Employee, 'id' | 'name'>; month: string; date: string; amount: number; kind: PaymentKind; note?: string; voucherId: string }
+): Promise<string> {
+  const amount = round2(params.amount);
+  const problems = validatePayment({ amount, kind: params.kind, month: params.month, date: params.date });
+  if (problems.length) throw new Error(problems[0]);
+  const id = generateSafeId('spay');
+  try {
+    await setDoc(doc(db, 'businesses', uid, 'salaryPayments', id), {
+      id,
+      userId: getActorUid(uid),
+      businessId: uid,
+      employeeId: params.employee.id,
+      employeeName: sanitizeStr(params.employee.name, 120),
+      month: params.month,
+      date: params.date,
+      amount,
+      kind: params.kind,
+      note: sanitizeStr(params.note, 300),
+      voucherId: params.voucherId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/salaryPayments/${id}`);
+  }
+}
+
+export async function deleteSalaryPayment(uid: string, id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'salaryPayments', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/salaryPayments/${id}`);
   }
 }
 
