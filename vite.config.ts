@@ -9,6 +9,25 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Lists the build's own script and style files so the service worker can keep the whole app on the
+      // device after the first visit (opening it with no internet then works). Heavy export-only libraries are left out.
+      {
+        name: 'asset-list',
+        apply: 'build',
+        generateBundle(_options: unknown, bundle: Record<string, {fileName: string}>): void {
+          const heavy = /(xlsx|jspdf|html2canvas|purify|index\.es)-/;
+          const files = Object.values(bundle)
+            .map((item) => item.fileName)
+            .filter((name) => /\.(js|css)$/.test(name) && !heavy.test(name))
+            .map((name) => '/' + name)
+            .sort();
+          (this as unknown as {emitFile(file: {type: string; fileName: string; source: string}): void}).emitFile({
+            type: 'asset',
+            fileName: 'asset-list.json',
+            source: JSON.stringify(files),
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
