@@ -3091,6 +3091,11 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
                 delta = Math.abs(mv.quantity);
               } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return' || (mfg && mv.movementType === 'in')) {
                 delta = -Math.abs(mv.quantity);
+              } else if (!mfg && voucher.voucherType === 'journal') {
+                // A manual Stock In / Out / Damaged / Adjustment / Count: put its change back.
+                if (mv.movementType === 'in') delta = -Math.abs(mv.quantity);
+                else if (mv.movementType === 'out' || mv.movementType === 'damaged') delta = Math.abs(mv.quantity);
+                else if (mv.movementType === 'adjustment' || mv.movementType === 'count') delta = -(Number(mv.quantity) || 0);
               }
               return { mv, delta };
             })

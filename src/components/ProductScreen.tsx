@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, Boxes, ChevronLeft, Eye, MoreHorizontal, PackageMinus, PackagePlus, Plus, Printer, Search } from 'lucide-react';
+import { BarChart3, Boxes, ChevronLeft, Eye, MoreHorizontal, PackageMinus, PackagePlus, Pencil, Plus, Printer, Search } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { financialYearLabel, matchesVoucher } from '../lib/accountActivity';
 import { computeInventoryValuation, formatCurrency, formatNumber, isService } from '../lib/accountingEngine';
@@ -8,6 +8,9 @@ import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { ProductEntry, productEntries, productLedger } from '../lib/productActivity';
 import { useBackToClose } from '../lib/useBackToClose';
+import { confirmDelete } from '../lib/confirmDelete';
+import { getFriendlyErrorMessage } from '../lib/errorUtils';
+import { cancelVoucherWithReversal } from '../services/firestoreService';
 import { Product, round2, StockMovement, Voucher } from '../types/accounting';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
@@ -38,10 +41,15 @@ interface Props {
   onEdit: () => void;
   onDelete: () => void;
   onStockOperation: (operation: StockOperation) => void;
+  /** The old entry has been cancelled: open the form again with its details, to save the corrected entry. */
+  onEditEntry: (movement: StockMovement) => void;
 }
 
+/** Manual stock entries that can be corrected: the ones with a ledger entry that can be cancelled. */
+const EDITABLE_MOVEMENTS = new Set<StockMovement['movementType']>(['in', 'out', 'damaged', 'adjustment']);
+
 /** Book Keeper style item screen: what is left, and every entry the item appears in. */
-export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdit, onDelete, onStockOperation }) => {
+export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdit, onDelete, onStockOperation, onEditEntry }) => {
   const formatDate = useFormatDate();
   const {
     activeBusinessId,
@@ -59,6 +67,29 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
   const currency = business?.currency || 'PKR';
   const service = isService(product);
   const mayEdit = can('manageInventory');
+  // Correcting an entry cancels its ledger entry, so it needs the same right as posting one.
+  const mayCorrect = mayEdit && (can('postJournals') || can('createInvoices'));
+  const [editError, setEditError] = useState('');
+  const [editing, setEditing] = useState(false);
+
+  /** The entry is cancelled first (stock and ledger go back), then the form opens with its details. */
+  const correctEntry = async (movement: StockMovement, ledgerVoucher: Voucher) => {
+    if (!activeBusinessId || editing) return;
+    setEditError('');
+    const ok = await confirmDelete(
+      `Edit this entry? It will be cancelled first (the stock and the ledger are put back), then the form opens with its details so you can save the corrected entry.`
+    );
+    if (!ok) return;
+    setEditing(true);
+    try {
+      await cancelVoucherWithReversal(activeBusinessId, ledgerVoucher, 'Edited: replaced by a corrected entry');
+      onEditEntry(movement);
+    } catch (error) {
+      setEditError(getFriendlyErrorMessage(error, 'Could not cancel this entry, so nothing was changed.'));
+    } finally {
+      setEditing(false);
+    }
+  };
 
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'entries' | 'ledger'>('entries');
@@ -168,7 +199,26 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
       : m!.movementType === 'transfer'
         ? `${m!.fromLocation} → ${m!.toLocation}`
         : m!.fromLocation || m!.toLocation || '';
-    const status = !v ? '' : v.status === 'cancelled' ? 'Cancelled' : v.isDraft || v.status === 'draft' ? 'Draft' : '';
+    const status = !v
+      ? entry.cancelled
+        ? 'Cancelled'
+        : ''
+      : v.status === 'cancelled'
+        ? 'Cancelled'
+        : v.isDraft || v.status === 'draft'
+          ? 'Draft'
+          : '';
+    const ledgerVoucher = m?.voucherId ? vouchers.find((x) => x.id === m.voucherId) : undefined;
+    const canCorrect =
+      Boolean(m) &&
+      !service &&
+      mayCorrect &&
+      !entry.cancelled &&
+      EDITABLE_MOVEMENTS.has(m!.movementType) &&
+      m!.voucherNumber !== 'OPENING' &&
+      !(m!.notes || '').startsWith('Cancelled #') &&
+      Boolean(ledgerVoucher) &&
+      ledgerVoucher!.status !== 'cancelled';
     const signed = entry.movedStock && !service && m?.movementType !== 'transfer';
     const bar = status
       ? 'border-l-slate-300'
@@ -220,7 +270,28 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
             </div>
           </>
         ) : (
-          <div className="px-2.5 py-1.5 text-sm">{body}</div>
+          <>
+            <div className="px-2.5 py-1.5 text-sm">{body}</div>
+            {(canCorrect || status) && (
+              <div className="flex items-center justify-between bg-slate-100">
+                <span className="px-2.5 text-xs font-bold uppercase text-slate-500">{status}</span>
+                {canCorrect && (
+                  <div className="flex border-s border-slate-300">
+                    <button
+                      type="button"
+                      aria-label="Edit entry"
+                      title="Edit"
+                      disabled={editing}
+                      onClick={() => void correctEntry(m!, ledgerVoucher!)}
+                      className={`${iconButton} disabled:opacity-50`}
+                    >
+                      <Pencil className="w-5 h-5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     );
@@ -287,6 +358,11 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
         {notice && (
           <p role="status" className="m-2 rounded bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
             {notice}
+          </p>
+        )}
+        {editError && (
+          <p role="alert" className="m-2 rounded bg-red-50 border border-red-200 p-2 text-xs text-red-700">
+            {editError}
           </p>
         )}
 

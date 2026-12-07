@@ -24,6 +24,7 @@ import {
 } from './chartOfAccounts';
 import { noteUnitCost } from './costing';
 import { currencyLabel, getDisplayFormat } from './displayFormat';
+import { savedAt } from './entryOrder';
 import { productsAsOf } from './stockAsOf';
 
 /**
@@ -855,19 +856,6 @@ function openingRate(product: Product, movements: StockMovement[]): number {
   const revalued = own.some((m) => (m.notes || '').startsWith('Manufactured ') || noteUnitCost(m.notes) !== null);
   const opening = revalued ? own.find((m) => m.voucherNumber === 'OPENING') : undefined;
   return Number(opening ? opening.rate : product.purchaseRate) || 0;
-}
-
-/** Entry not yet confirmed by the server: it was just saved on this device, so it is the newest. */
-const UNKNOWN_TIME = Number.MAX_SAFE_INTEGER;
-
-/** When an entry was saved, in milliseconds. */
-function savedAt(createdAt: unknown): number {
-  const t = createdAt as { toMillis?: () => number; seconds?: number } | null | undefined;
-  if (t && typeof t.toMillis === 'function') {
-    const ms = t.toMillis();
-    return Number.isFinite(ms) ? ms : UNKNOWN_TIME;
-  }
-  return t && typeof t.seconds === 'number' ? t.seconds * 1000 : UNKNOWN_TIME;
 }
 
 export function computeInventoryValuation(

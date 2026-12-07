@@ -25,6 +25,13 @@ export function purchaseUnitCost(
 
 export const withCostNote = (note: string, unitCost: number) => `${note}${COST_MARK}${unitCost}`;
 
+/** The note the person typed, without the cost mark added behind it. */
+export function stripCostNote(notes: string | undefined): string {
+  const text = notes || '';
+  const at = text.lastIndexOf(COST_MARK);
+  return at < 0 ? text : text.slice(0, at);
+}
+
 export function noteUnitCost(notes: string | undefined): number | null {
   const at = (notes || '').lastIndexOf(COST_MARK);
   if (at < 0) return null;
