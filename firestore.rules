@@ -1000,14 +1000,6 @@ service cloud.firestore {
       }
     }
 
-    // Access PINs the owner trusts (unlockPins/<SHA-256 of the PIN, 64 hex characters>). A signed-in user may
-    // read ONE document by its exact name, so the PIN has to be typed correctly to find it; nobody can list
-    // them or see their names, and nobody writes them from the app (the owner adds them in the console).
-    match /unlockPins/{pinHash} {
-      allow get: if isSignedIn() && pinHash.matches('^[0-9a-f]{64}$');
-      allow list, write: if false;
-    }
-
     // Paid-until note for each account (subscriptions/<account id>: paidUntil 'YYYY-MM-DD').
     // The account may read only its own. Nobody writes it from the app: the owner sets it in the Firebase
     // console, which does not go through these rules.
