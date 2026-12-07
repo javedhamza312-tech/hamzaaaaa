@@ -25,7 +25,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          // Only the app itself is kept as the offline page, not the privacy or other static pages.
+          if (response.ok && url.pathname === '/') {
             const copy = response.clone();
             caches.open(CACHE).then((c) => c.put('/', copy));
           }

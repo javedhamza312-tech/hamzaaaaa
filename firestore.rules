@@ -1051,6 +1051,19 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // Account deletion requests: an account may ask once (and read its own request); the owner deletes the account
+    // and its records and removes the request in the Firebase console. Nobody can change or remove one from the app.
+    match /deletionRequests/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow create: if isValidId(uid) && isSignedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'status', 'requestedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.email is string && request.resource.data.email.size() <= 200
+        && request.resource.data.status == 'pending'
+        && request.resource.data.requestedAt == request.time;
+      allow list, update, delete: if false;
+    }
+
     // 5. Business Invitations (Email-Matched RBAC Onboarding)
     match /businessInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isSignedIn() && (

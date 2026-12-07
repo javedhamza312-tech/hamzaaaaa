@@ -68,7 +68,7 @@ const PRIVACY: [string, string][] = [
   ],
   [
     'Deleting data',
-    '“Reset all entries” deletes transactions, but keeps accounts, customers, suppliers, products and settings. There is no button in the app to delete your sign-in account.',
+    '“Reset all entries” deletes transactions, but keeps accounts, customers, suppliers, products and settings. To delete your sign-in account and all its records, use More, Settings, Backup & Data, “Delete my account”: it is deleted within 30 days.',
   ],
 ];
 
@@ -121,7 +121,7 @@ const PRIVACY_UR: [string, string][] = [
   ['Dropbox', 'صرف تب استعمال ہوتا ہے جب آپ اسے جوڑیں۔ بیک اپ آپ کے Dropbox میں ایپ کے اپنے فولڈر میں جاتے ہیں۔ آپ کبھی بھی رابطہ ختم کر سکتے ہیں۔'],
   [
     'ڈیٹا حذف کرنا',
-    '“Reset all entries” لین دین حذف کرتا ہے، مگر کھاتے، گاہک، سپلائر، اشیاء اور سیٹنگز باقی رہتی ہیں۔ ایپ میں سائن ان اکاؤنٹ حذف کرنے کا بٹن موجود نہیں۔',
+    '“Reset all entries” لین دین حذف کرتا ہے، مگر کھاتے، گاہک، سپلائر، اشیاء اور سیٹنگز باقی رہتی ہیں۔ اپنا سائن ان اکاؤنٹ اور سارا ریکارڈ حذف کرانے کے لیے مزید، سیٹنگز، بیک اپ اور ڈیٹا میں “Delete my account” استعمال کریں: یہ 30 دن کے اندر حذف ہو جاتا ہے۔',
   ],
 ];
 

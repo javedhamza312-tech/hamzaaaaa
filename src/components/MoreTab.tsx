@@ -33,6 +33,7 @@ import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
 import { ResetEntriesPanel } from './ResetEntriesPanel';
+import { DeleteAccountPanel } from './DeleteAccountPanel';
 import { StockInFixPanel } from './StockInFixPanel';
 import { useBook } from '../context/BookContext';
 import { TabHeader } from './TabHeader';
@@ -1338,6 +1339,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {section === 'backup' && <StockInFixPanel />}
       {section === 'backup' && <ResetEntriesPanel />}
+      {section === 'backup' && <DeleteAccountPanel />}
     </div>
   );
 };
