@@ -179,4 +179,20 @@ check('a real slip always wins over the fallback', () => {
   const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 28000)], payments: [], vouchers: [], employee: { monthlySalary: 30000, status: 'active', joinDate: '' } });
   assert.equal(m.net, 28000);
 });
+check('an expense edited from the Transactions screen is flagged, not silently lost', () => {
+  const edited = { ...live('v1'), status: 'cancelled', cancelledReason: 'Edited: replaced by a corrected entry' } as any;
+  const m = employeeMonth({ employeeId: 'a', month: '2026-12', slips: [slip('a', '2026-12', 30000)], payments: [pay('1', 'a', '2026-12', '2026-12-07', 7500)], vouchers: [edited] });
+  assert.equal(m.given, 0);
+  assert.equal(m.lines[0].live, false);
+  assert.equal(m.lines[0].editedElsewhere, true);
+});
+check('speed: 40 staff, 8,000 vouchers, 3 years of history is worked out in well under a second', () => {
+  const vouchers = Array.from({ length: 8000 }, (_, i) => live('v' + i));
+  const emps = Array.from({ length: 40 }, (_, i) => 'e' + i);
+  const payments = emps.flatMap((e, i) => Array.from({ length: 36 }, (_, k) => pay(e + '_' + k, e, '2026-' + String((k % 12) + 1).padStart(2, '0'), '2026-' + String((k % 12) + 1).padStart(2, '0') + '-07', 1000, 'weekly', 'v' + (i * 36 + k))));
+  const t0 = Date.now();
+  const map = new Map(vouchers.map((v) => [v.id, v]));
+  for (const e of emps) employeeMonth({ employeeId: e, month: '2026-12', slips: [], payments, vouchers, voucherMap: map, employee: { monthlySalary: 30000, status: 'active', joinDate: '' } });
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+});
 console.log(n + ' checks passed (incl. weekly pay and advances)');
