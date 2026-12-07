@@ -406,7 +406,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     icon: React.ReactNode;
     bgClass: string;
     allowed: boolean;
-    wideOnly?: boolean;
     onClick: () => void;
   }> = [
     {
@@ -465,14 +464,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       allowed: can('manageAccounts'),
       onClick: () => onOpenAddAccount(),
     },
-    // Laptops have room for the two voucher types phones reach from Transactions.
     {
       key: 'journal',
       label: t.vouchers.journal,
       icon: <FileText className="w-5 h-5" />,
       bgClass: 'bg-slate-600 hover:bg-slate-700 text-white',
       allowed: can('postJournals'),
-      wideOnly: true,
       onClick: () => openVoucherModal('journal'),
     },
     {
@@ -481,7 +478,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       icon: <Landmark className="w-5 h-5" />,
       bgClass: 'bg-cyan-700 hover:bg-cyan-800 text-white',
       allowed: can('recordPayments'),
-      wideOnly: true,
       onClick: () => openVoucherModal('contra'),
     },
   ].filter((item) => item.allowed);
@@ -1039,7 +1035,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <div
                   role="menu"
                   aria-label="Quick accounting actions"
-                  className={`flex flex-col gap-2.5 mb-1 ${isUrdu ? 'items-start' : 'items-end'}`}
+                  className={`flex flex-col gap-2.5 mb-1 p-1 overflow-y-auto overscroll-contain max-h-[calc(100dvh-13rem)] lg:max-h-[calc(100dvh-9rem)] [@media(max-height:700px)]:gap-1.5 ${isUrdu ? 'items-start' : 'items-end'}`}
                 >
                   {fabActions.map((action, idx) => (
                     <button
@@ -1051,7 +1047,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         setFabOpen(false);
                         action.onClick();
                       }}
-                      className={`fab-item group ${action.wideOnly ? 'hidden lg:flex' : 'flex'} items-center gap-3 cursor-pointer focus:outline-none ${
+                      className={`fab-item group flex items-center gap-3 cursor-pointer focus:outline-none ${
                         isUrdu ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
