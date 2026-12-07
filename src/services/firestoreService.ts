@@ -22,6 +22,7 @@ import { auth, db, functions, handleFirestoreError, OperationType } from '../lib
 import { paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
+import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
 import {
   averageCost,
   computeManufacturing,
@@ -4297,6 +4298,58 @@ export async function updateRecurringRuleStatus(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/recurringInvoices/${ruleId}`);
+  }
+}
+
+/** Creates an instalment plan, or updates one (the schedule, title, notes or open/closed). The ledger is not touched. */
+export async function saveInstallmentPlan(
+  uid: string,
+  params: {
+    id?: string;
+    partyAccount: Account;
+    title: string;
+    totalAmount: number;
+    startDate: string;
+    installments: InstallmentLine[];
+    notes?: string;
+    status?: InstallmentPlan['status'];
+  }
+): Promise<string> {
+  const installments = params.installments.map((l) => ({ dueDate: l.dueDate, amount: round2(l.amount) }));
+  const totalAmount = round2(params.totalAmount);
+  const problems = validatePlan({ partyAccountId: params.partyAccount.id, totalAmount, installments });
+  if (problems.length) throw new Error(problems[0]);
+  const planId = params.id || generateSafeId('qist');
+  const ref = doc(db, 'businesses', uid, 'installmentPlans', planId);
+  const fields = {
+    id: planId,
+    businessId: uid,
+    partyAccountId: params.partyAccount.id,
+    partyName: sanitizeStr(params.partyAccount.name, 120),
+    title: sanitizeStr(params.title, 120),
+    totalAmount,
+    startDate: params.startDate,
+    installments,
+    status: params.status || 'active',
+    notes: sanitizeStr(params.notes, 400),
+  };
+  try {
+    if (params.id) {
+      await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...fields, userId: getActorUid(uid), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+    return planId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/installmentPlans/${planId}`);
+  }
+}
+
+export async function deleteInstallmentPlan(uid: string, planId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'installmentPlans', planId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${uid}/installmentPlans/${planId}`);
   }
 }
 

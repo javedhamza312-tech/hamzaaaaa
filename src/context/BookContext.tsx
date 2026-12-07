@@ -1,4 +1,5 @@
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
+import type { InstallmentPlan } from '../lib/installments';
 import {
   DEFAULT_MESSAGE_SETTINGS,
   documentTemplateKey,
@@ -139,6 +140,7 @@ interface BookContextValue {
   purchaseOrders: CommercialDocument[];
   allCommercialDocs: CommercialDocument[];
   recurringRules: RecurringInvoiceRule[];
+  installmentPlans: InstallmentPlan[];
   invoiceTemplates: InvoiceTemplateConfig[];
   payments: PaymentRecord[];
   journalEntries: JournalEntry[];
@@ -244,6 +246,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [salesOrders, setSalesOrders] = useState<CommercialDocument[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<CommercialDocument[]>([]);
   const [recurringRules, setRecurringRules] = useState<RecurringInvoiceRule[]>([]);
+  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>([]);
   const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplateConfig[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
@@ -295,6 +298,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSalesOrders([]);
     setPurchaseOrders([]);
     setRecurringRules([]);
+    setInstallmentPlans([]);
     setInvoiceTemplates([]);
     setPayments([]);
     setJournalEntries([]);
@@ -684,6 +688,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bindCollection<RecurringInvoiceRule>('recurringInvoices', setRecurringRules, (a, b) =>
       a.nextRunDate.localeCompare(b.nextRunDate)
     );
+    bindCollection<InstallmentPlan>('installmentPlans', setInstallmentPlans, (a, b) => a.partyName.localeCompare(b.partyName) || a.id.localeCompare(b.id));
     bindCollection<InvoiceTemplateConfig>('invoiceTemplates', setInvoiceTemplates, (a, b) =>
       Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)
     );
@@ -989,6 +994,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         purchaseOrders,
         allCommercialDocs,
         recurringRules,
+        installmentPlans,
         invoiceTemplates,
         payments,
         journalEntries,

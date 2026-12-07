@@ -711,6 +711,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // A customer's balance split into instalments. The ledger is not touched; payments are ordinary receipts.
+    // Cheap checks only (the list's entries are validated by the app): this file is near the 1000-expression limit.
+    function isValidInstallmentPlan(data, businessId, planId) {
+      return data.keys().hasAll(['id', 'userId', 'partyAccountId', 'partyName', 'title', 'totalAmount', 'startDate', 'installments', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'businessId', 'partyAccountId', 'partyName', 'title', 'totalAmount', 'startDate', 'installments', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == planId
+        && isValidId(data.userId)
+        && data.get('businessId', businessId) == businessId
+        && data.partyAccountId is string && data.partyAccountId.size() >= 1 && data.partyAccountId.size() <= 128
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.title is string && data.title.size() <= 120
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 400
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount < 1000000000000
+        && data.startDate is string && data.startDate.size() == 10
+        && data.installments is list && data.installments.size() >= 1 && data.installments.size() <= 60
+        && data.status in ['active', 'closed'];
+    }
+
     function isValidRecurringInvoice(data, businessId, ruleId) {
       return data.keys().hasAll(['id', 'userId', 'ruleNumber', 'title', 'partyName', 'items', 'grandTotal', 'frequency', 'startDate', 'nextRunDate', 'generatedCount', 'status', 'autoMode', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -1687,6 +1705,28 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(businessId) && isValidId(ruleId)
+          && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
+      }
+
+      match /installmentPlans/{planId} {
+        allow get: if isValidId(businessId) && isValidId(planId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
+        allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
+        allow create: if isValidId(businessId) && isValidId(planId)
+          && hasPerm(businessId, 'createInvoices')
+          && parentBusinessExists(businessId)
+          && hasCreateTenantStamp(businessId)
+          && isValidInstallmentPlan(incoming(), businessId, planId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(planId)
+          && (hasPerm(businessId, 'createInvoices') || isDirectBusinessOwner(businessId))
+          && parentBusinessExists(businessId)
+          && isValidInstallmentPlan(incoming(), businessId, planId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(businessId) && isValidId(planId)
           && hasPerm(businessId, 'deleteInvoices') && parentBusinessExists(businessId);
       }
 

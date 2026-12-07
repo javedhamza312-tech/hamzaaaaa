@@ -27,6 +27,7 @@ import {
 import { useBook, useFormatDate } from '../context/BookContext';
 import { voucherLabel } from '../lib/manufacturing';
 import { computeBudgetLines } from '../lib/budgets';
+import { computeProgress, planReceipts } from '../lib/installments';
 import { requestMoreSection } from '../lib/moreSectionRequest';
 import {
   computeAccountBalances,
@@ -92,6 +93,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     t,
     inventoryValuationMethod,
     budgetSettings,
+    installmentPlans,
   } = useBook();
 
   const [fabOpen, setFabOpen] = useState(false);
@@ -114,6 +116,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   }, [fabOpen]);
   const weekStart = useMemo(() => addDaysISO(today, -6), [today]);
   const monthPrefix = today.slice(0, 7);
+  // Customers with instalments that are past their date and still unpaid.
+  const overdueInstallments = useMemo(() => {
+    const rows = installmentPlans
+      .filter((p) => p.status === 'active')
+      .map((p) => ({ plan: p, progress: computeProgress(p, planReceipts(p, vouchers).map((v) => v.grandTotal), today) }))
+      .filter((r) => r.progress.overdueCount > 0);
+    return { rows, amount: rows.reduce((sum, r) => sum + r.progress.overdueAmount, 0) };
+  }, [installmentPlans, vouchers, today]);
   // Expense accounts that reached 80% of their monthly limit, or passed it.
   const budgetAlerts = useMemo(
     () =>
@@ -478,6 +488,25 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-16">
+      {overdueInstallments.rows.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            requestMoreSection('installments');
+            setActiveTab('more');
+          }}
+          data-testid="installment-alert"
+          className="w-full text-start bg-red-50 border border-red-300 rounded-md px-3.5 py-3 flex items-start gap-3 cursor-pointer hover:bg-red-100"
+        >
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <span className="min-w-0 text-sm text-slate-800">
+            <span className="block font-semibold">{isUrdu ? 'قسطیں تاخیر سے ہیں' : 'Instalments overdue'}</span>
+            <span className="block truncate">
+              {overdueInstallments.rows.length} {isUrdu ? 'گاہک' : overdueInstallments.rows.length === 1 ? 'customer' : 'customers'} · {formatCurrency(overdueInstallments.amount, currency)}
+            </span>
+          </span>
+        </button>
+      )}
       {budgetAlerts.length > 0 && (
         <button
           type="button"
