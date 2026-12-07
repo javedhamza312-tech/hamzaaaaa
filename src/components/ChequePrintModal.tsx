@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateField } from './DateField';
 import { Printer, X } from 'lucide-react';
 import { PopupHeader } from './EntryScreen';
 import { buildChequePdf, chequeWords, loadChequeOffset, PAYEE_FONT, saveChequeOffset } from '../lib/chequePrint';
@@ -62,7 +63,7 @@ export const ChequePrintModal: React.FC<Props> = (props) => {
             </label>
             <label className="block font-semibold">
               Cheque date
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+              <DateField value={date} onChange={setDate} className={input} />
             </label>
           </div>
           <p className="bg-slate-50 border border-slate-200 rounded p-2">

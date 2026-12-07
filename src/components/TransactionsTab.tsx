@@ -1,4 +1,5 @@
 import { AccountLink } from './AccountLink';
+import { DateField } from './DateField';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
@@ -859,20 +860,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 </option>
               ))}
             </select>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              title="From Date"
-              className="border border-slate-300 rounded px-2 py-1.5 text-xs"
-            />
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              title="To Date"
-              className="border border-slate-300 rounded px-2 py-1.5 text-xs"
-            />
+            <DateField value={dateFrom} onChange={setDateFrom} title="From Date" aria-label="From Date" allowEmpty className="border border-slate-300 rounded px-2 py-1.5 text-xs" />
+            <DateField value={dateTo} onChange={setDateTo} title="To Date" aria-label="To Date" allowEmpty className="border border-slate-300 rounded px-2 py-1.5 text-xs" />
             {exportGroup('flex lg:hidden')}
             </div>
           </div>

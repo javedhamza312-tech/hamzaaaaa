@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { DateField } from './DateField';
 import { Minus, Plus, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { defaultWarehouseName, formatNumber, isService } from '../lib/accountingEngine';
@@ -339,12 +340,7 @@ export const ManufacturingJournal: React.FC<{ copyFrom?: Voucher | null; onClose
           <div className="bg-white divide-y divide-slate-200 mt-2">
             <label className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
               <span className="text-[#087C46] font-semibold">Voucher Date</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => change(setDate, e.target.value)}
-                className="font-bold bg-transparent text-right"
-              />
+              <DateField value={date} onChange={(iso) => change(setDate, iso)} aria-label="Voucher Date" className="font-bold bg-transparent justify-end" />
             </label>
             <label className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
               <span className="text-[#087C46] font-semibold">Manufacturing Journal No.</span>

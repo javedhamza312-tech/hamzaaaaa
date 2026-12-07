@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { DateField } from './DateField';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
   Building2,
@@ -684,23 +685,13 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year Start
               </label>
-              <input
-                type="date"
-                value={fyStart}
-                onChange={(e) => setFyStart(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
-              />
+              <DateField value={fyStart} onChange={setFyStart} aria-label="Financial Year Start" className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs" />
             </div>
             <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year End
               </label>
-              <input
-                type="date"
-                value={fyEnd}
-                onChange={(e) => setFyEnd(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs"
-              />
+              <DateField value={fyEnd} onChange={setFyEnd} aria-label="Financial Year End" className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs" />
             </div>
           </div>
 
@@ -1061,13 +1052,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Closing Date</label>
-              <input
-                type="date"
-                max={todayISO()}
-                value={closingDate}
-                onChange={(e) => setClosingDate(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5"
-              />
+              <DateField max={todayISO()} value={closingDate} onChange={setClosingDate} aria-label="Closing Date" className="w-full border border-slate-300 rounded px-2.5 py-1.5" />
             </div>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">

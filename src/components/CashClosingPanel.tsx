@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { DateField } from './DateField';
 import { useBook } from '../context/BookContext';
 import { computeCashClosing, formatCurrency } from '../lib/accountingEngine';
 import { isActiveAccount } from '../lib/chartOfAccounts';
@@ -101,12 +102,7 @@ export const CashClosingPanel: React.FC = () => {
         </label>
         <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Date</span>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="w-full border border-slate-300 rounded px-2.5 py-2 min-h-[40px]"
-          />
+          <DateField value={date} onChange={setDate} className="w-full border border-slate-300 rounded px-2.5 py-2 min-h-[40px]" />
         </label>
       </div>
 
