@@ -108,11 +108,30 @@ const BookWorkspace: React.FC = () => {
   const ready = Boolean(user) && !emailPending && !dataLoading;
   useEffect(() => {
     if (!ready) return;
+    // One file at a time, each when the phone is idle, so reading the files never freezes a tap or a scroll.
+    let cancelled = false;
+    const whenIdle = () =>
+      new Promise<void>((resolve) => {
+        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+        if (ric) ric(() => resolve(), { timeout: 4000 });
+        else window.setTimeout(resolve, 300);
+      });
     const timer = window.setTimeout(() => {
-      Object.values(screenFiles).forEach((load) => void load().catch(() => undefined));
-      preloadExportLibs();
-    }, 1500);
-    return () => window.clearTimeout(timer);
+      void (async () => {
+        for (const load of Object.values(screenFiles)) {
+          if (cancelled) return;
+          await whenIdle();
+          await load().catch(() => undefined);
+        }
+        if (cancelled) return;
+        await whenIdle();
+        preloadExportLibs();
+      })();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [ready]);
 
   // Coming back from Dropbox's permission page.

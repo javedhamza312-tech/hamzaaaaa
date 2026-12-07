@@ -723,7 +723,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                 setSelectedCategory(cat);
                 setGroupFilter('All');
               }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 pointer-coarse:min-h-[40px] text-xs font-semibold rounded-full whitespace-nowrap cursor-pointer ${
                 selectedCategory === cat ? 'bg-[#087C46] text-white' : 'bg-white border border-slate-200 text-slate-700'
               }`}
             >

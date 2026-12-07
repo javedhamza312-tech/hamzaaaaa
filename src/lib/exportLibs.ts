@@ -17,5 +17,11 @@ export const loadExcel = () => import('xlsx').catch(explain);
 
 /** Fetched in the background so exports are instant and also work offline. */
 export const preloadExportLibs = () => {
-  void Promise.all([import('jspdf'), import('jspdf-autotable'), import('xlsx')]).catch(() => undefined);
+  // One after the other (not together), so no single stretch of work is long enough to be felt.
+  void (async () => {
+    for (const load of [() => import('jspdf'), () => import('jspdf-autotable'), () => import('xlsx')]) {
+      await load().catch(() => undefined);
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+    }
+  })();
 };
