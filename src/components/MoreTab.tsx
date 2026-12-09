@@ -500,7 +500,8 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     pieceWork: ur ? 'پیس ورک' : 'Piece Work',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
     subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
-    language: ur ? 'زبان تبدیل کریں' : 'Change Language',
+    // Shown in a few scripts so a person who is stuck in another language can still find it.
+    language: ur ? 'زبان تبدیل کریں' : 'Change Language · زبان · 语言 · भाषा',
   };
   const row = (id: MoreSection, icon: React.ReactNode, color: string, badge = 0): MoreRow => ({
     label: sectionTitle[id],
