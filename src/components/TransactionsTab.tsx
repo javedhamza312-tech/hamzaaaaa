@@ -29,6 +29,7 @@ import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
+import { isStockEntryVoucher, requestStockEntryEdit } from '../lib/pendingStockEdit';
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { ManufacturingJournal } from './ManufacturingJournal';
 import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
@@ -111,6 +112,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const formatDate = useFormatDate();
   const {
     activeBusinessId,
+    setActiveTab,
     can,
     business,
     accounts,
@@ -160,6 +162,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const [detailDueOpen, setDetailDueOpen] = useState(false);
   const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher; replaces?: Voucher } | null>(null);
+  const canEditStock = can('manageInventory');
+  const editStockEntry = (v: Voucher) => {
+    requestStockEntryEdit(v);
+    setActiveTab('inventory');
+  };
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const mayCorrect = can('createInvoices') || can('postJournals');
   const editPosted = (v: Voucher) =>
@@ -1050,10 +1057,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                               >
                                 <FileDown className="w-3.5 h-3.5" />
                               </button>
-                              {((mayCorrect && canCorrectVoucher(v)) || (isManufacturing(v) && canManufacture && v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft)) && (
+                              {((mayCorrect && canCorrectVoucher(v)) || (isStockEntryVoucher(v) && canEditStock) || (isManufacturing(v) && canManufacture && v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft)) && (
                                 <button
                                   type="button"
-                                  onClick={() => (isManufacturing(v) ? setManufacturing({ replaces: v }) : editPosted(v))}
+                                  onClick={() => (isManufacturing(v) ? setManufacturing({ replaces: v }) : isStockEntryVoucher(v) ? editStockEntry(v) : editPosted(v))}
                                   title="Edit"
                                   aria-label="Edit entry"
                                   className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
@@ -1496,13 +1503,14 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     <Edit2 className="w-3.5 h-3.5" /> Edit Draft
                   </button>
                 )}
-                {mayCorrect && canCorrectVoucher(selectedVoucher) && (
+                {((mayCorrect && canCorrectVoucher(selectedVoucher)) || (isStockEntryVoucher(selectedVoucher) && canEditStock)) && (
                   <button
                     type="button"
                     onClick={() => {
                       const target = selectedVoucher;
                       setSelectedVoucher(null);
-                      editPosted(target);
+                      if (isStockEntryVoucher(target)) editStockEntry(target);
+                      else editPosted(target);
                     }}
                     className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >

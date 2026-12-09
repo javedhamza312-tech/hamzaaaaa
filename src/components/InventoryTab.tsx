@@ -1,4 +1,4 @@
-import React, { Suspense, useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { DateField } from './DateField';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
@@ -39,6 +39,7 @@ import {
   recordStockMovement,
   saveProduct,
 } from '../services/firestoreService';
+import { takeStockEntryEdit } from '../lib/pendingStockEdit';
 import { Product, round2, StockMovement, todayISO, Voucher } from '../types/accounting';
 import { stripCostNote } from '../lib/costing';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -78,6 +79,7 @@ export const InventoryTab: React.FC = () => {
     warehouses,
     taxRates,
     stockMovements,
+    vouchers,
     setActiveTab,
     t,
     inventoryValuationMethod,
@@ -371,6 +373,22 @@ export const InventoryTab: React.FC = () => {
     }
   };
 
+  // "Edit" pressed on a stock entry in Transactions: open that entry on its item, ready to change.
+  const [handedOver] = useState<Voucher | null>(() => takeStockEntryEdit());
+  const handedDone = useRef(false);
+  useEffect(() => {
+    if (!handedOver || handedDone.current) return;
+    const entry = stockMovements.find((m) => m.voucherId === handedOver.id);
+    const target = entry && stockProducts.find((p) => p.id === entry.productId);
+    if (!entry || !target) return;
+    handedDone.current = true;
+    setOpenId(target.id);
+    if (entry.movementType === 'in' || entry.movementType === 'out' || entry.movementType === 'damaged' || entry.movementType === 'adjustment') {
+      openStockMove(entry.movementType, target, entry);
+      setMoveReplacing({ movement: entry, voucher: vouchers.find((x) => x.id === handedOver.id) || handedOver });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedOver, stockMovements, stockProducts]);
   const openStockMove = (
     type: 'in' | 'out' | 'adjustment' | 'transfer' | 'damaged' | 'count',
     prod?: Product,
