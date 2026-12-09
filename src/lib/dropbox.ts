@@ -11,7 +11,8 @@ export const DROPBOX_APP_KEY = (env?.VITE_DROPBOX_APP_KEY || BUILT_IN_APP_KEY).t
 const PENDING_KEY = 'hp_dropbox_pending';
 const connectionKey = (uid: string) => `hp_dropbox_${uid}`;
 const lastBackupKey = (uid: string, businessId: string) => `hp_dropbox_last_${uid}_${businessId}`;
-const redirectUri = () => `${window.location.origin}/`;
+// No trailing slash: this is how the address is registered in the Dropbox app (it must match exactly).
+const redirectUri = () => window.location.origin;
 
 export interface DropboxConnection {
   refreshToken: string;
