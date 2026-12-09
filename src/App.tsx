@@ -24,7 +24,7 @@ import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
 import { backupDue, getLastBackupAt, getReminderEvery, isBackupReminderSnoozed, markBackupDone, snoozeBackupReminder } from './lib/backupReminder';
 import { downloadBackupFile } from './lib/backupDownload';
-import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox } from './lib/dropbox';
+import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox, dropboxBackupExistsToday } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
 
@@ -204,6 +204,11 @@ const BookWorkspace: React.FC = () => {
     const timer = window.setTimeout(() => {
       autoBackupRef.current = key;
       void (async () => {
+        // The other device (same Dropbox) may already have saved today's file.
+        if (await dropboxBackupExistsToday(user.uid, activeBusinessId).catch(() => false)) {
+          markBackupDone(user.uid, activeBusinessId);
+          return;
+        }
         const { exportFullBusinessBackupJson } = await import('./services/migrationService');
         const { jsonString, fileName } = await exportFullBusinessBackupJson(user, activeBusinessId, 'Automatic Dropbox backup');
         await uploadBackupToDropbox(user.uid, activeBusinessId, fileName, jsonString);
