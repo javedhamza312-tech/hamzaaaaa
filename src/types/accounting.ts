@@ -123,7 +123,7 @@ export type CommercialDocStatus =
 
 export type LanguageCode = 'en' | 'ur';
 /** The language the person chose. Only English and Urdu have their own text packs; the rest are translated on screen. */
-export type AppLanguage = LanguageCode | 'ar' | 'hi' | 'bn' | 'fa' | 'ps' | 'sd' | 'pa' | 'tr' | 'id' | 'fr' | 'es';
+export type AppLanguage = LanguageCode | 'ar' | 'hi' | 'bn' | 'fa' | 'ps' | 'sd' | 'pa' | 'tr' | 'id' | 'fr' | 'es' | 'zh';
 
 export type BusinessRole =
   | 'Owner'
