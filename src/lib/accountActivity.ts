@@ -47,12 +47,13 @@ export function matchesVoucher(v: Voucher, search: string): boolean {
   ].some((text) => String(text || '').toLowerCase().includes(q));
 }
 
-/** A sale or purchase that still has money due. */
+/** A sale or purchase that still has money due. One the person marked as paid (status only) no longer counts. */
 export const isUnpaid = (v: Voucher): boolean =>
   (v.voucherType === 'sales' || v.voucherType === 'purchase') &&
   !v.isDraft &&
   v.status !== 'draft' &&
   v.status !== 'cancelled' &&
+  v.status !== 'paid' &&
   v.remainingAmount > 0.001;
 
 export function reminderText(

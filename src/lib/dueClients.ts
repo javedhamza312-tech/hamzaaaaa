@@ -10,6 +10,8 @@ export interface DueClient {
   amount: number;
   /** The earliest due date among them ('' when none has one). */
   oldestDue: string;
+  /** The open invoices behind this row. */
+  vouchers: Voucher[];
 }
 
 const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -45,9 +47,11 @@ export function dueClients(vouchers: Voucher[], mode: 'overdue' | 'unpaid', toda
       count: 0,
       amount: 0,
       oldestDue: '',
+      vouchers: [] as Voucher[],
       cents: 0,
     };
     row.count += 1;
+    row.vouchers.push(v);
     row.cents += Math.round(rem * 100);
     if (v.dueDate && (!row.oldestDue || v.dueDate < row.oldestDue)) row.oldestDue = v.dueDate;
     byClient.set(key, row);

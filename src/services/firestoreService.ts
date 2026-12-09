@@ -3044,6 +3044,24 @@ export async function setVoucherDueDate(uid: string, voucherId: string, dueDate:
 }
 
 /**
+ * Marks an invoice or bill as paid (or takes that mark away) by changing ONLY its status. The amounts stay as they are and
+ * no ledger entry or payment is made, so no account balance changes. To record money really received, use Record Payment.
+ */
+export async function setVoucherPaidMark(uid: string, voucher: Voucher, paid: boolean): Promise<void> {
+  const partial = (Number(voucher.paidAmount) || 0) > 0.001;
+  const status: Voucher['status'] = paid ? 'paid' : partial ? 'partial' : 'unpaid';
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'vouchers', voucher.id), {
+      status,
+      workflowStatus: paid ? 'paid' : partial ? 'partial' : 'issued',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/vouchers/${voucher.id}`);
+  }
+}
+
+/**
  * Cancels a posted invoice/voucher by writing exact reversing double-entry journal lines and reversing stock movements.
  * Maintains audit immutability — does not silently destroy posted history.
  */

@@ -35,7 +35,7 @@ import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { MenuItem, ScreenMenu } from './ScreenMenu';
-import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
+import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import { PortalLinkModal } from './PortalLinkModal';
 
 type Choice = { label: string; type: VoucherType; mode?: 'expense' | 'supplier_payment' | 'customer_receipt' };
@@ -95,7 +95,7 @@ const badge = (v: Voucher): [string, string] | null => {
   if (v.status === 'cancelled') return ['Cancelled', 'text-slate-500'];
   if (isDraft(v)) return ['Draft', 'text-amber-700'];
   if (!isInvoice(v)) return null;
-  if (v.remainingAmount <= 0.001) return ['Paid', 'text-lime-600'];
+  if (v.remainingAmount <= 0.001 || v.status === 'paid') return ['Paid', 'text-lime-600'];
   if (isPastDue(v)) return ['Overdue', 'text-red-600'];
   return v.paidAmount > 0.001 ? ['Partial', 'text-blue-700'] : ['Unpaid', 'text-orange-600'];
 };
@@ -291,7 +291,9 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const edit = (v: Voucher) => void correctVoucher(activeBusinessId, v, openVoucherModal).then((msg) => msg && window.alert(msg));
   const voucherMenu = (v: Voucher): MenuItem[] => [
     ...(mayCorrect && canCorrectVoucher(v) ? [{ label: 'Edit', run: () => edit(v) }] : []),
-    ...(unpaid.includes(v) && can('recordPayments') ? [{ label: 'Mark as Paid', run: () => setPaying(v) }] : []),
+    ...((unpaid.includes(v) || isMarkedPaid(v)) && can('recordPayments')
+      ? [{ label: isMarkedPaid(v) ? 'Mark Unpaid' : 'Mark as Paid', run: () => void confirmPaidMark(activeBusinessId, v, !isMarkedPaid(v)) }]
+      : []),
     ...(unpaid.includes(v) ? [{ label: 'Record Payment', run: () => setPaying(v) }] : []),
     ...(canChangeDueDate(v, can) ? [{ label: isPastDue(v) ? 'Overdue - change date' : 'Mark Overdue', run: () => setDueFor(v) }] : []),
     ...(isDraft(v) ? [{ label: 'Edit Draft', run: () => openVoucherModal(v.voucherType, { editDraft: v }) }] : []),

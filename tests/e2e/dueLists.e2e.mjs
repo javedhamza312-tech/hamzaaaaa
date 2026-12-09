@@ -1,7 +1,7 @@
 /**
  * Browser test (EMULATORS only): the Dashboard's Invoices card lists the customers behind Overdue and Unpaid,
  * an invoice can be marked overdue from its preview, the customer then shows under Overdue, and Mark as Paid
- * records the full payment so both numbers go to zero.
+ * only marks it paid (no payment, no amounts change) so both numbers go to zero.
  * Run (same set-up as editVoucher.e2e.mjs): node tests/e2e/dueLists.e2e.mjs
  */
 import fs from 'node:fs';
@@ -112,6 +112,35 @@ await step('open the invoice and Mark Overdue now', async () => {
   await page.getByTestId('due-panel').waitFor({ timeout: 5000 });
   await button('Mark overdue now').click();
   await wait(2500);
+});
+
+await step('Dashboard: Overdue now shows 1 and lists Ali Traders; tapping the customer opens the statement', async () => {
+  await button('Dashboard').click(); await wait(1500);
+  const o = await card('overdue').innerText();
+  if (!/1 Overdue/i.test(o)) throw new Error('overdue card: ' + o);
+  await card('overdue').click();
+  const dlg = page.getByRole('dialog', { name: /Overdue customers/ });
+  await dlg.waitFor({ timeout: 10000 });
+  const t = await dlg.innerText();
+  if (!/Ali Traders/.test(t) || !/900[.]00/.test(t)) throw new Error('list: ' + t.slice(0, 300));
+  await dlg.getByText('Ali Traders').click();
+  await page.getByText('INV-0001').filter({ visible: true }).first().waitFor({ timeout: 15000 });
+});
+
+await step('the statement shows the invoice as OVERDUE', async () => {
+  const t = await bodyText();
+  if (!/OVERDUE/i.test(t)) throw new Error('the statement card does not say Overdue: ' + t.slice(0, 400));
+});
+
+await step('Mark as Paid only changes the status: no payment form, no money recorded', async () => {
+  await page.getByRole('button', { name: 'View', exact: true }).filter({ visible: true }).first().click();
+  await button('Mark as Paid').waitFor({ timeout: 15000 });
+  page.once('dialog', (d) => d.accept());
+  await button('Mark as Paid').click();
+  await wait(4500);
+  const t = await bodyText();
+  if (/Receive Payment/i.test(t)) throw new Error('a payment form opened');
+  if (/Could not|Unable|Failed/i.test(t)) throw new Error('error shown: ' + (t.match(/(Could not|Unable|Failed).{0,100}/i) || [''])[0]);
 });
 
 await step('Dashboard: Overdue now shows 1 and lists Ali Traders; tapping the customer opens the statement', async () => {
