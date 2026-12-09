@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { X } from 'lucide-react';
 import { formatCurrency } from '../lib/accountingEngine';
 import type { DueClient } from '../lib/dueClients';
@@ -20,6 +21,7 @@ interface Props {
 
 /** The customers behind the Dashboard's Overdue / Unpaid numbers. Tapping one opens that customer's statement. */
 export const DueClientsModal: React.FC<Props> = ({ kind, rows, currency, isUrdu, formatDate, onOpenClient, onViewInvoices, onMarkPaid, onClose }) => {
+  useBackToClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

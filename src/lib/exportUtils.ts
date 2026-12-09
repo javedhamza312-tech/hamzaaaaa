@@ -104,7 +104,9 @@ export async function exportInvoicePDF(
   voucher: Voucher,
   business: BusinessProfile | null,
   paymentsForVoucher?: PaymentRecord[],
-  template?: InvoiceTemplateConfig | null
+  template?: InvoiceTemplateConfig | null,
+  /** When given, the PDF is handed over as a file (for the phone's Share sheet) instead of being downloaded. */
+  onFile?: (file: File) => void | Promise<void>
 ): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const isReceipt80 = template?.paperSize === 'receipt_80mm';
@@ -201,7 +203,8 @@ export async function exportInvoicePDF(
       doc.setFontSize(7);
       doc.text((template?.footerNote || business?.invoiceFooter || '').slice(0, 60), 40, y, { align: 'center' });
     }
-    doc.save(`${voucher.voucherNumber}_receipt.pdf`);
+    if (onFile) await onFile(new File([doc.output('blob')], `${voucher.voucherNumber}_receipt.pdf`, { type: 'application/pdf' }));
+    else doc.save(`${voucher.voucherNumber}_receipt.pdf`);
     return;
   }
 
@@ -566,7 +569,8 @@ export async function exportInvoicePDF(
     doc.text(footer, 105, 285, { align: 'center' });
   }
 
-  doc.save(`${voucher.voucherNumber}.pdf`);
+  if (onFile) await onFile(new File([doc.output('blob')], `${voucher.voucherNumber}.pdf`, { type: 'application/pdf' }));
+  else doc.save(`${voucher.voucherNumber}.pdf`);
 }
 
 export async function exportCommercialDocPDF(

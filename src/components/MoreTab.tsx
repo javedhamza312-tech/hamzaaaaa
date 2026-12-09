@@ -22,6 +22,7 @@ import {
   Percent,
   Plus,
   Check,
+  Fingerprint,
   ShieldCheck,
   Stamp,
   Trash2,
@@ -36,6 +37,7 @@ import { HelpPanel } from './HelpPanel';
 import { SubscriptionPanel } from './SubscriptionPanel';
 import { useAccess } from '../lib/useAccess';
 import { LANGUAGES, normalizeLanguage } from '../lib/languages';
+import { AppLockSettings } from './AppLockSettings';
 import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
@@ -99,6 +101,7 @@ export type MoreSection =
   | 'pieceWork'
   | 'subscription'
   | 'language'
+  | 'lock'
   | 'help';
 
 /** Where the Back button of each page leads. */
@@ -110,6 +113,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   help: 'menu',
   subscription: 'menu',
   language: 'menu',
+  lock: 'settings',
   business: 'settings',
   numbering: 'settings',
   workspace: 'settings',
@@ -501,6 +505,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
     subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
     // Shown in a few scripts so a person who is stuck in another language can still find it.
+    lock: ur ? 'ایپ لاک (پن)' : 'App Lock (PIN)',
     language: ur ? 'زبان تبدیل کریں' : 'Change Language · زبان · 语言 · भाषा',
   };
   const row = (id: MoreSection, icon: React.ReactNode, color: string, badge = 0): MoreRow => ({
@@ -539,6 +544,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     row('numbering', <Hash className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('workspace', <ShieldCheck className="w-5 h-5" />, 'bg-[#5856D6]', pendingInvites.length),
     row('backup', <DatabaseBackup className="w-5 h-5" />, 'bg-[#007AFF]'),
+    row('lock', <Fingerprint className="w-5 h-5" />, 'bg-[#34C759]'),
     row('signin', <Lock className="w-5 h-5" />, 'bg-[#8E8E93]'),
     ...(can('viewAuditLogs') ? [row('audit', <History className="w-5 h-5" />, 'bg-[#AF52DE]')] : []),
   ];
@@ -619,6 +625,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           </button>
         </div>
       )}
+      {section === 'lock' && user && <AppLockSettings uid={user.uid} />}
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
       {section === 'budgets' && <BudgetsPanel />}

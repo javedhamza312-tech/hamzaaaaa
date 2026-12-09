@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import {
   Banknote,
@@ -43,6 +44,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
   payments,
   onClose,
 }) => {
+  useBackToClose(onClose);
   const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const isSalesSide = invoice.voucherType === 'sales';

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { useBook, useFormatDate } from '../context/BookContext';
 import {
   AlertTriangle,
@@ -135,6 +136,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   onClose,
   onOpenReceipt,
 }) => {
+  useBackToClose(onClose);
   const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
