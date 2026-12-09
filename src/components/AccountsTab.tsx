@@ -2,6 +2,7 @@ import { templateText } from '../lib/messageTemplates';
 import { AccountLink } from './AccountLink';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDelete } from '../lib/confirmDelete';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Coins,
+  Edit2,
   CreditCard,
   Landmark,
   BookUser,
@@ -86,6 +88,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     journalEntries,
     vouchers,
     openAccount,
+    openVoucherModal,
     messageSettings,
     accountRequest,
     clearAccountRequest,
@@ -1076,6 +1079,22 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                               Print
                             </button>
                           )}
+                          {(can('createInvoices') || can('postJournals')) &&
+                            !row.cancelled &&
+                            (() => {
+                              const full = vouchers.find((x) => x.id === row.voucherId);
+                              return full && canCorrectVoucher(full) ? (
+                                <button
+                                  type="button"
+                                  title="Edit"
+                                  aria-label="Edit entry"
+                                  onClick={() => void correctVoucher(activeBusinessId || '', full, openVoucherModal)}
+                                  className="px-2 py-1 border border-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <Edit2 className="w-3 h-3" /> Edit
+                                </button>
+                              ) : null;
+                            })()}
                           {!row.cancelled && row.chequeStatus !== 'cleared' && (
                             <button
                               type="button"

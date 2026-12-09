@@ -531,6 +531,10 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
           templates={invoiceTemplates}
           uid={activeBusinessId}
           onClose={() => setPreview(null)}
+          onEdit={(target) => {
+            setPreview(null);
+            void editInvoice(target);
+          }}
           onReceivePayment={(target) => {
             setPreview(null);
             setPaying(target);

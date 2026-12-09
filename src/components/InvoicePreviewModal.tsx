@@ -4,6 +4,7 @@ import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDu
 import {
   Check,
   Copy,
+  Edit2,
   FileDown,
   History,
   ImagePlus,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCurrency, formatNumber, numberToWords } from '../lib/accountingEngine';
+import { canCorrectVoucher } from '../lib/correctVoucher';
 import { buildInvoiceHistory } from '../lib/invoiceHistory';
 import {
   compressImageFileToDataUrl,
@@ -55,6 +57,8 @@ interface InvoicePreviewModalProps {
   uid: string;
   onClose: () => void;
   onReceivePayment?: (voucher: Voucher) => void;
+  /** Edit this entry (opens it in its form; the old one is replaced only when the new one is saved). */
+  onEdit?: (voucher: Voucher) => void;
   /** Open the print dialog as soon as the invoice is drawn. */
   autoPrint?: boolean;
 }
@@ -81,6 +85,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   uid,
   onClose,
   onReceivePayment,
+  onEdit,
   autoPrint = false,
 }) => {
   useEffect(() => {
@@ -893,6 +898,17 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   <Wallet className="w-3.5 h-3.5" /> Record Payment
                 </button>
               )}
+
+            {onEdit && canCorrectVoucher(voucher) && (can('createInvoices') || can('postJournals')) && (
+              <button
+                type="button"
+                data-testid="preview-edit"
+                onClick={() => onEdit(voucher)}
+                className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Edit2 className="w-3.5 h-3.5" /> Edit
+              </button>
+            )}
 
             <button
               type="button"

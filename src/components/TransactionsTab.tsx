@@ -1752,6 +1752,10 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           templates={invoiceTemplates}
           uid={activeBusinessId}
           onClose={() => setPreviewVoucher(null)}
+          onEdit={(target) => {
+            setPreviewVoucher(null);
+            editPosted(target);
+          }}
           onReceivePayment={(target) => {
             setPreviewVoucher(null);
             setPaymentModalVoucher(target);

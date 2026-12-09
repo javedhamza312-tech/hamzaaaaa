@@ -659,6 +659,10 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
           templates={invoiceTemplates}
           uid={activeBusinessId}
           onClose={() => setPreview(null)}
+          onEdit={(target) => {
+            setPreview(null);
+            edit(target);
+          }}
           onReceivePayment={(target) => {
             setPreview(null);
             setPaying(target);
