@@ -31,7 +31,7 @@ import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { ManufacturingJournal } from './ManufacturingJournal';
-import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
+import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
   exportCommercialDocPDF,
@@ -176,6 +176,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     if (v.status === 'draft' || v.isDraft) return 'draft';
     if (
       (v.voucherType === 'sales' || v.voucherType === 'purchase') &&
+      v.status !== 'paid' &&
       v.remainingAmount > 0.001 &&
       v.dueDate &&
       v.dueDate < today
@@ -208,12 +209,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       (v) =>
         v.status !== 'draft' &&
         v.status !== 'cancelled' &&
+        v.status !== 'paid' &&
         v.remainingAmount > 0.001 &&
         v.dueDate &&
         v.dueDate < today
     ).length;
     const draftCount = vouchers.filter((v) => v.status === 'draft' || v.isDraft).length;
-    const openSales = salesInvoices.filter((v) => (v.remainingAmount || 0) > 0.001);
+    const openSales = salesInvoices.filter((v) => v.status !== 'paid' && (v.remainingAmount || 0) > 0.001);
     const toReceive = openSales.reduce((s, v) => s + v.remainingAmount, 0);
     const overdueAmt = openSales
       .filter((v) => v.dueDate && v.dueDate < today)
@@ -249,7 +251,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       const eff = getEffectiveStatus(v);
       if (statusFilter !== 'all') {
         if (statusFilter === 'unpaid') {
-          if (v.status === 'draft' || v.status === 'cancelled' || v.remainingAmount <= 0.001) {
+          if (v.status === 'draft' || v.status === 'cancelled' || v.status === 'paid' || v.remainingAmount <= 0.001) {
             return false;
           }
         } else if (statusFilter === 'pending') {
@@ -1569,18 +1571,19 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           {isPastDue(selectedVoucher) ? 'Overdue - change date' : 'Mark Overdue'}
                         </button>
                       )}
-                      {selectedVoucher.remainingAmount > 0.001 && can('recordPayments') && (
+                      {(selectedVoucher.voucherType === 'sales' || selectedVoucher.voucherType === 'purchase') &&
+                        selectedVoucher.remainingAmount > 0.001 && activeBusinessId && can('recordPayments') && (
                         <button
                           type="button"
+                          data-testid="mark-paid"
                           onClick={() => {
                             const target = selectedVoucher;
-                            setSelectedVoucher(null);
-                            setPaymentModalVoucher(target);
+                            void confirmPaidMark(activeBusinessId, target, target.status !== 'paid').then((done) => done && setSelectedVoucher(null));
                           }}
-                          title="Records the full remaining amount as received"
+                          title="Only the status changes. No payment, no account change."
                           className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Mark as Paid
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {selectedVoucher.status === 'paid' ? 'Mark Unpaid' : 'Mark as Paid'}
                         </button>
                       )}
                       <button

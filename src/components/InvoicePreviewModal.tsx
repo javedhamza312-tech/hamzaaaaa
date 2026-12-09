@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useBook, useFormatDate } from '../context/BookContext';
-import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
+import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import {
   Check,
   Copy,
@@ -865,22 +865,25 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 {isOverdueNow ? 'Overdue - change date' : 'Mark Overdue'}
               </button>
             )}
-            {voucher.remainingAmount > 0.001 &&
+            {(voucher.voucherType === 'sales' || voucher.voucherType === 'purchase') &&
+              voucher.remainingAmount > 0.001 &&
               voucher.status !== 'draft' &&
               voucher.status !== 'cancelled' &&
-              onReceivePayment && can('recordPayments') && (
+              uid && can('recordPayments') && (
                 <button
                   type="button"
-                  onClick={() => onReceivePayment(voucher)}
-                  title="Records the full remaining amount as received"
+                  data-testid="mark-paid"
+                  onClick={() => void confirmPaidMark(uid, voucher, voucher.status !== 'paid').then((done) => done && onClose())}
+                  title="Only the status changes. No payment, no account change."
                   className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" /> Mark as Paid
+                  <Check className="w-3.5 h-3.5" /> {voucher.status === 'paid' ? 'Mark Unpaid' : 'Mark as Paid'}
                 </button>
               )}
             {voucher.remainingAmount > 0.001 &&
               voucher.status !== 'draft' &&
               voucher.status !== 'cancelled' &&
+              voucher.status !== 'paid' &&
               onReceivePayment && (
                 <button
                   type="button"

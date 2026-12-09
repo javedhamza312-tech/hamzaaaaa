@@ -1140,6 +1140,7 @@ export function generateAgingReport(params: {
   for (const v of vouchers) {
     if (v.voucherType !== targetType) continue;
     if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
+    if (v.status === 'paid') continue; // marked paid by the person: it no longer ages
     const rem = round2(Number(v.remainingAmount) || 0);
     if (rem <= 0.009) continue;
 
