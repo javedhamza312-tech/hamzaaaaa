@@ -321,6 +321,27 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     setSequences({ ...DEFAULT_SEQUENCES, ...(business.sequences || {}) });
   }, [business, activeBusinessId]);
 
+  // The Change Language page: pick, then Save.
+  const [pickedLang, setPickedLang] = useState<AppLanguage>('en');
+  const [langMsg, setLangMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [langBusy, setLangBusy] = useState(false);
+  useEffect(() => {
+    setPickedLang(normalizeLanguage(business?.language));
+  }, [business?.language]);
+  const saveLanguage = async () => {
+    if (!activeBusinessId || !can('manageBusiness')) return;
+    setLangBusy(true);
+    setLangMsg(null);
+    try {
+      await updateBusinessProfile(activeBusinessId, { language: pickedLang });
+      setLangMsg({ ok: true, text: 'Language saved.' });
+    } catch (err) {
+      setLangMsg({ ok: false, text: getFriendlyErrorMessage(err, 'Could not save the language. Check your internet and try again.') });
+    } finally {
+      setLangBusy(false);
+    }
+  };
+
   const showNotice = (msg: string) => {
     setErrorNotice(null);
     setSavedNotice(msg);
@@ -567,8 +588,8 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               data-no-translate
               disabled={!can('manageBusiness')}
               onClick={() => {
-                setLanguage(l.code);
-                if (activeBusinessId) void updateBusinessProfile(activeBusinessId, { language: l.code });
+                setPickedLang(l.code);
+                setLangMsg(null);
               }}
               className="w-full min-h-[52px] px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer disabled:cursor-default"
             >
@@ -576,9 +597,25 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 <span className="block text-sm font-semibold text-slate-900">{l.native}</span>
                 {l.native !== l.english && <span className="block text-xs text-slate-500">{l.english}</span>}
               </span>
-              {normalizeLanguage(business?.language) === l.code && <Check className="w-5 h-5 text-[#087C46]" />}
+              {pickedLang === l.code && <Check className="w-5 h-5 text-[#087C46]" />}
             </button>
           ))}
+        </div>
+      )}
+      {section === 'language' && (
+        <div className="space-y-2">
+          {langMsg && (
+            <div className={`rounded-md px-3 py-2 text-sm font-semibold ${langMsg.ok ? 'bg-emerald-50 text-[#087C46]' : 'bg-red-50 text-red-700'}`}>{langMsg.text}</div>
+          )}
+          <button
+            type="button"
+            data-testid="language-save"
+            onClick={() => void saveLanguage()}
+            disabled={langBusy || !can('manageBusiness') || pickedLang === normalizeLanguage(business?.language)}
+            className="w-full min-h-[48px] rounded-md bg-[#087C46] text-white text-sm font-bold disabled:opacity-50 cursor-pointer disabled:cursor-default"
+          >
+            {langBusy ? 'Saving...' : 'Save Language'}
+          </button>
         </div>
       )}
       {section === 'settings' && <MoreList rows={settingsRows} />}
@@ -731,12 +768,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               </label>
               <select
                 value={language}
-                onChange={(e) => {
-                  // Takes effect at once; no need to press Save.
-                  const next = normalizeLanguage(e.target.value);
-                  setLanguage(next);
-                  if (activeBusinessId && can('manageBusiness')) void updateBusinessProfile(activeBusinessId, { language: next });
-                }}
+                onChange={(e) => setLanguage(normalizeLanguage(e.target.value))}
                 className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
               >
                 {LANGUAGES.map((l) => (

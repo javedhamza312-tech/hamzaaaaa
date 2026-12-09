@@ -23,6 +23,7 @@ export const LANGUAGES: LanguageInfo[] = [
   { code: 'id', native: 'Bahasa Indonesia', english: 'Indonesian', rtl: false },
   { code: 'fr', native: 'Français', english: 'French', rtl: false },
   { code: 'es', native: 'Español', english: 'Spanish', rtl: false },
+  { code: 'zh', native: '中文', english: 'Chinese', rtl: false },
 ];
 
 export const LANGUAGE_CODES: AppLanguage[] = LANGUAGES.map((l) => l.code);
