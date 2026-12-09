@@ -41,6 +41,8 @@ import {
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
 // Loaded when first opened, so the dashboard stays light.
+import { DueClientsModal } from './DueClientsModal';
+import { dueClients } from '../lib/dueClients';
 const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
 
 interface DashboardTabProps {
@@ -89,6 +91,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     setDateFilter,
     setActiveTab,
     openVoucherModal,
+    openAccount,
     can,
     t,
     inventoryValuationMethod,
@@ -97,6 +100,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   } = useBook();
 
   const [fabOpen, setFabOpen] = useState(false);
+  /** Which Invoices number was tapped: its customers are listed. */
+  const [dueView, setDueView] = useState<'overdue' | 'unpaid' | null>(null);
   const [manufacturingOpen, setManufacturingOpen] = useState(false);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const [chartWindow, setChartWindow] = useState<'weekly' | 'monthly'>('weekly');
@@ -583,14 +588,15 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       <section className="bg-white rounded-sm shadow-sm border border-slate-200 px-3 pt-2 pb-3">
         <h2 className="text-base text-slate-900">{isUrdu ? 'انوائس' : 'Invoices'}</h2>
         <div className="h-1 bg-red-500 rounded-full my-2" />
-        <div className="grid grid-cols-2 text-center">
+        <div className="grid grid-cols-2 text-center divide-x divide-slate-200">
           {[
             { status: 'overdue', count: metrics.overdueCount, amount: metrics.overdueAmount, label: t.dashboard.overdueInvoices, color: 'text-red-600' },
             { status: 'unpaid', count: metrics.unpaidCount, amount: metrics.unpaidAmount, label: t.dashboard.unpaidInvoices, color: 'text-amber-600' },
           ].map((item) => (
             <button
               key={item.status}
-              onClick={() => navigateTransactions({ status: item.status, type: 'sales' })}
+              onClick={() => setDueView(item.status as 'overdue' | 'unpaid')}
+              data-testid={`due-${item.status}`}
               className="min-w-0 py-1 cursor-pointer hover:bg-slate-50"
             >
               <span className={`block text-base font-bold tabular-nums truncate ${item.color}`}>
@@ -1084,6 +1090,26 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </button>
           </div>
         </>
+      )}
+
+      {dueView && (
+        <DueClientsModal
+          kind={dueView}
+          rows={dueClients(vouchers, dueView, today)}
+          currency={currency}
+          isUrdu={isUrdu}
+          formatDate={formatDate}
+          onClose={() => setDueView(null)}
+          onOpenClient={(accountId) => {
+            setDueView(null);
+            openAccount(accountId);
+          }}
+          onViewInvoices={() => {
+            const kind = dueView;
+            setDueView(null);
+            navigateTransactions({ status: kind, type: 'sales' });
+          }}
+        />
       )}
 
       {manufacturingOpen && (

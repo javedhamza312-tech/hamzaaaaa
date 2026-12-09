@@ -1608,7 +1608,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             ((hasPerm(businessId, 'recordPayments') || hasPerm(businessId, 'approveInvoices') || hasPerm(businessId, 'deleteInvoices'))
-              && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'workflowStatus', 'cancelledReason', 'chequeStatus', 'fxGainLoss', 'updatedAt'])) ||
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'workflowStatus', 'cancelledReason', 'chequeStatus', 'fxGainLoss', 'dueDate', 'updatedAt'])) ||
             (hasPerm(businessId, 'createInvoices') && existing().status == 'draft') ||
             (isDirectBusinessOwner(businessId) && !('businessId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['businessId', 'updatedAt']))
           );

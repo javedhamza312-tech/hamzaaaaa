@@ -31,6 +31,7 @@ import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { ManufacturingJournal } from './ManufacturingJournal';
+import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
   exportCommercialDocPDF,
@@ -157,6 +158,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
   const currency = business?.currency || 'PKR';
   const today = todayISO();
 
+  const [detailDueOpen, setDetailDueOpen] = useState(false);
   const [manufacturing, setManufacturing] = useState<{ copyFrom?: Voucher; replaces?: Voucher } | null>(null);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const mayCorrect = can('createInvoices') || can('postJournals');
@@ -1441,6 +1443,18 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               )}
             </div>
 
+            {detailDueOpen && canChangeDueDate(selectedVoucher, can) && (
+              <DueDatePanel
+                key={selectedVoucher.id}
+                voucher={selectedVoucher}
+                uid={activeBusinessId!}
+                onCancel={() => setDetailDueOpen(false)}
+                onSaved={() => {
+                  setDetailDueOpen(false);
+                  setSelectedVoucher(null);
+                }}
+              />
+            )}
             <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 {selectedVoucher.status !== 'cancelled' && (
@@ -1546,6 +1560,29 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   selectedVoucher.status !== 'draft' &&
                   selectedVoucher.status !== 'cancelled' && (
                     <>
+                      {canChangeDueDate(selectedVoucher, can) && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailDueOpen((open) => !open)}
+                          className={`px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer border ${isPastDue(selectedVoucher) ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-700'}`}
+                        >
+                          {isPastDue(selectedVoucher) ? 'Overdue - change date' : 'Mark Overdue'}
+                        </button>
+                      )}
+                      {selectedVoucher.remainingAmount > 0.001 && can('recordPayments') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = selectedVoucher;
+                            setSelectedVoucher(null);
+                            setPaymentModalVoucher(target);
+                          }}
+                          title="Records the full remaining amount as received"
+                          className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Mark as Paid
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
