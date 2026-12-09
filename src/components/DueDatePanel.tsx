@@ -18,14 +18,8 @@ export const canChangeDueDate = (v: Voucher, can: (permission: 'recordPayments' 
 /** Marked as paid by the person (status only): the amounts were not changed, so some money may still be shown as left. */
 export const isMarkedPaid = (v: Voucher): boolean => v.status === 'paid' && v.remainingAmount > 0.001;
 
-/** Asks, then marks the invoice paid (or unpaid again) as a status only. Nothing in any account changes. Returns true when done. */
+/** Marks the invoice paid (or unpaid again) as a status only. Nothing in any account changes. Returns true when done. */
 export async function confirmPaidMark(uid: string, v: Voucher, paid: boolean): Promise<boolean> {
-  const ok = window.confirm(
-    paid
-      ? 'Mark this as Paid? Only its status changes. No payment is recorded and no account or amount changes.'
-      : 'Take away the Paid mark? Only its status changes; no account or amount changes.'
-  );
-  if (!ok) return false;
   try {
     await setVoucherPaidMark(uid, v, paid);
     return true;

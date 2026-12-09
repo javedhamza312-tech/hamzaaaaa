@@ -13,11 +13,13 @@ interface Props {
   onOpenClient: (accountId: string) => void;
   /** Show the same invoices in Transactions. */
   onViewInvoices: () => void;
+  /** Mark all of this customer's listed invoices as paid (status only). Omitted when the person may not. */
+  onMarkPaid?: (row: DueClient) => void;
   onClose: () => void;
 }
 
 /** The customers behind the Dashboard's Overdue / Unpaid numbers. Tapping one opens that customer's statement. */
-export const DueClientsModal: React.FC<Props> = ({ kind, rows, currency, isUrdu, formatDate, onOpenClient, onViewInvoices, onClose }) => {
+export const DueClientsModal: React.FC<Props> = ({ kind, rows, currency, isUrdu, formatDate, onOpenClient, onViewInvoices, onMarkPaid, onClose }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -56,12 +58,12 @@ export const DueClientsModal: React.FC<Props> = ({ kind, rows, currency, isUrdu,
             </li>
           )}
           {rows.map((r) => (
-            <li key={r.accountId || r.name}>
+            <li key={r.accountId || r.name} className="flex items-center">
               <button
                 type="button"
                 disabled={!r.accountId}
                 onClick={() => onOpenClient(r.accountId)}
-                className="w-full text-start px-4 py-3 flex items-center gap-3 hover:bg-slate-50 disabled:hover:bg-white cursor-pointer disabled:cursor-default"
+                className="flex-1 min-w-0 text-start px-4 py-3 flex items-center gap-3 hover:bg-slate-50 disabled:hover:bg-white cursor-pointer disabled:cursor-default"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-slate-900 truncate">{r.name}</span>
@@ -72,6 +74,16 @@ export const DueClientsModal: React.FC<Props> = ({ kind, rows, currency, isUrdu,
                 </span>
                 <span className={`shrink-0 text-sm font-bold font-mono-num ${tone}`}>{formatCurrency(r.amount, currency)}</span>
               </button>
+              {onMarkPaid && (
+                <button
+                  type="button"
+                  data-testid="due-mark-paid"
+                  onClick={() => onMarkPaid(r)}
+                  className="shrink-0 me-3 px-3 min-h-[36px] rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer"
+                >
+                  {isUrdu ? 'ادا شدہ' : 'Paid'}
+                </button>
+              )}
             </li>
           ))}
         </ul>

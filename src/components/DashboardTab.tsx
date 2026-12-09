@@ -43,6 +43,8 @@ import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accoun
 // Loaded when first opened, so the dashboard stays light.
 import { DueClientsModal } from './DueClientsModal';
 import { dueClients } from '../lib/dueClients';
+import { setVoucherPaidMark } from '../services/firestoreService';
+import { getFriendlyErrorMessage } from '../lib/errorUtils';
 const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
 
 interface DashboardTabProps {
@@ -92,6 +94,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     setActiveTab,
     openVoucherModal,
     openAccount,
+    activeBusinessId,
     can,
     t,
     inventoryValuationMethod,
@@ -1100,6 +1103,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           isUrdu={isUrdu}
           formatDate={formatDate}
           onClose={() => setDueView(null)}
+          onMarkPaid={
+            can('recordPayments') && activeBusinessId
+              ? (row) => void Promise.all(row.vouchers.map((v) => setVoucherPaidMark(activeBusinessId, v, true))).catch((e) => window.alert(getFriendlyErrorMessage(e)))
+              : undefined
+          }
           onOpenClient={(accountId) => {
             setDueView(null);
             openAccount(accountId);
