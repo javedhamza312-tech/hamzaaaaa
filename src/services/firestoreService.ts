@@ -3027,6 +3027,23 @@ export async function updateVoucherWorkflowStatus(
 }
 
 /**
+ * Changes only the due date of an invoice or bill. An invoice whose due date has passed counts as overdue everywhere
+ * (Dashboard, Transactions, ageing, statements), so setting a past date marks it overdue and a later date clears that.
+ * No ledger entry is involved: the books are not touched.
+ */
+export async function setVoucherDueDate(uid: string, voucherId: string, dueDate: string): Promise<void> {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueDate)) throw new Error('Select a valid due date.');
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'vouchers', voucherId), {
+      dueDate,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `businesses/${uid}/vouchers/${voucherId}`);
+  }
+}
+
+/**
  * Cancels a posted invoice/voucher by writing exact reversing double-entry journal lines and reversing stock movements.
  * Maintains audit immutability — does not silently destroy posted history.
  */

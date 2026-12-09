@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useFormatDate } from '../context/BookContext';
+import { useBook, useFormatDate } from '../context/BookContext';
+import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
 import {
   Check,
   Copy,
@@ -100,6 +101,10 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   const [sigPadOpen, setSigPadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const { can } = useBook();
+  const [dueOpen, setDueOpen] = useState(false);
+  const mayChangeDue = canChangeDueDate(voucher, can);
+  const isOverdueNow = isPastDue(voucher);
 
   const qrUrl = useMemo(
     () => generateQrDataUrl(buildVoucherQrPayload(voucher, business), 120),
@@ -812,6 +817,8 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
           </div>
         )}
 
+        {mayChangeDue && dueOpen && <DueDatePanel voucher={voucher} uid={uid} onCancel={() => setDueOpen(false)} onSaved={onClose} />}
+
         {/* Action Toolbar */}
         <div className="bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
           <div className={`${moreOpen ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2`}>
@@ -849,6 +856,28 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {mayChangeDue && (
+              <button
+                type="button"
+                onClick={() => setDueOpen((open) => !open)}
+                className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer border ${isOverdueNow ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-700'}`}
+              >
+                {isOverdueNow ? 'Overdue - change date' : 'Mark Overdue'}
+              </button>
+            )}
+            {voucher.remainingAmount > 0.001 &&
+              voucher.status !== 'draft' &&
+              voucher.status !== 'cancelled' &&
+              onReceivePayment && can('recordPayments') && (
+                <button
+                  type="button"
+                  onClick={() => onReceivePayment(voucher)}
+                  title="Records the full remaining amount as received"
+                  className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" /> Mark as Paid
+                </button>
+              )}
             {voucher.remainingAmount > 0.001 &&
               voucher.status !== 'draft' &&
               voucher.status !== 'cancelled' &&

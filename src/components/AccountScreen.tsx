@@ -35,6 +35,7 @@ import { useBackToClose } from '../lib/useBackToClose';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { MenuItem, ScreenMenu } from './ScreenMenu';
+import { canChangeDueDate, DueDatePanel, isPastDue } from './DueDatePanel';
 import { PortalLinkModal } from './PortalLinkModal';
 
 type Choice = { label: string; type: VoucherType; mode?: 'expense' | 'supplier_payment' | 'customer_receipt' };
@@ -95,6 +96,7 @@ const badge = (v: Voucher): [string, string] | null => {
   if (isDraft(v)) return ['Draft', 'text-amber-700'];
   if (!isInvoice(v)) return null;
   if (v.remainingAmount <= 0.001) return ['Paid', 'text-lime-600'];
+  if (isPastDue(v)) return ['Overdue', 'text-red-600'];
   return v.paidAmount > 0.001 ? ['Partial', 'text-blue-700'] : ['Unpaid', 'text-orange-600'];
 };
 
@@ -125,6 +127,8 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const [view, setView] = useState<'vouchers' | 'ledger'>('vouchers');
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [portalOpen, setPortalOpen] = useState(false);
+  /** The invoice whose due date is being changed (Mark Overdue). */
+  const [dueFor, setDueFor] = useState<Voucher | null>(null);
   const [limit, setLimit] = useState(30);
   const [showAllLedger, setShowAllLedger] = useState(false);
   const [menu, setMenu] = useState('');
@@ -287,7 +291,9 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
   const edit = (v: Voucher) => void correctVoucher(activeBusinessId, v, openVoucherModal).then((msg) => msg && window.alert(msg));
   const voucherMenu = (v: Voucher): MenuItem[] => [
     ...(mayCorrect && canCorrectVoucher(v) ? [{ label: 'Edit', run: () => edit(v) }] : []),
+    ...(unpaid.includes(v) && can('recordPayments') ? [{ label: 'Mark as Paid', run: () => setPaying(v) }] : []),
     ...(unpaid.includes(v) ? [{ label: 'Record Payment', run: () => setPaying(v) }] : []),
+    ...(canChangeDueDate(v, can) ? [{ label: isPastDue(v) ? 'Overdue - change date' : 'Mark Overdue', run: () => setDueFor(v) }] : []),
     ...(isDraft(v) ? [{ label: 'Edit Draft', run: () => openVoucherModal(v.voucherType, { editDraft: v }) }] : []),
     ...(!isManufacturing(v)
       ? [{ label: 'Duplicate', run: () => openVoucherModal(v.voucherType, { duplicateFrom: v }) }]
@@ -666,6 +672,14 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
           payments={payments}
           onClose={() => setPaying(null)}
         />
+      )}
+      {dueFor && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4" onClick={() => setDueFor(null)}>
+          <div className="w-full sm:max-w-lg bg-white rounded-t-xl sm:rounded-xl overflow-hidden shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="px-4 py-3 text-sm font-bold text-slate-900">{dueFor.voucherNumber} · {formatCurrency(dueFor.remainingAmount, currency)} to receive</div>
+            <DueDatePanel key={dueFor.id} voucher={dueFor} uid={activeBusinessId} onCancel={() => setDueFor(null)} onSaved={() => setDueFor(null)} />
+          </div>
+        </div>
       )}
       {portalOpen && <PortalLinkModal account={account} onClose={() => setPortalOpen(false)} />}
     </div>
