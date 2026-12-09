@@ -318,7 +318,7 @@ service cloud.firestore {
         && data.get('bankDetails', '').size() <= 400
         && data.get('defaultTemplateId', '').size() <= 128
         && isValidReqStr(data, 'currency', 2, 10)
-        && data.language in ['en', 'ur']
+        && data.language.matches('^(en|ur|ar|hi|bn|fa|ps|sd|pa|tr|id|fr|es)$')
         && (!('dateFormat' in data) || (data.dateFormat in ['YYYY-MM-DD', 'DD-MM-YYYY', 'MM/DD/YYYY']))
         && data.get('amountDecimals', 2) in [0, 1, 2]
         && data.get('inventoryValuationMethod', 'weighted_avg') in ['weighted_avg', 'fifo']

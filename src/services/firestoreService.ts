@@ -1,3 +1,4 @@
+import { normalizeLanguage } from '../lib/languages';
 import {
   collection,
   deleteDoc,
@@ -74,6 +75,7 @@ import {
   sanitizeStr,
   todayISO,
 } from '../types/accounting';
+import type { AppLanguage } from '../types/accounting';
 import {
   assertBalancedLines,
   buildCogsJournalLines,
@@ -323,7 +325,7 @@ function buildBusinessProfilePayload(
   const fallbackName = userHint?.displayName ? `${userHint.displayName}'s Business` : 'My Business';
   const rawCurrency = typeof existing?.currency === 'string' ? existing.currency.trim() : '';
   const currency = rawCurrency.length >= 2 && rawCurrency.length <= 10 ? rawCurrency : 'PKR';
-  const language = existing?.language === 'ur' ? 'ur' : 'en';
+  const language = normalizeLanguage(existing?.language);
 
   const base: Record<string, unknown> = {
     businessId,
@@ -694,7 +696,7 @@ export async function initializeBusinessIfNeeded(user: User): Promise<void> {
         !data.businessName.trim() ||
         typeof data.currency !== 'string' ||
         data.currency.trim().length < 2 ||
-        (data.language !== 'en' && data.language !== 'ur') ||
+        normalizeLanguage(data.language) !== data.language ||
         !data.createdAt ||
         !data.prefixes ||
         !data.sequences;
@@ -812,7 +814,7 @@ export async function updateBusinessProfile(
     if (updates.strn !== undefined) clean.strn = sanitizeStr(updates.strn, 40);
     if (updates.currency !== undefined) clean.currency = sanitizeStr(updates.currency, 10) || 'PKR';
     if (updates.timeZone !== undefined) clean.timeZone = sanitizeStr(updates.timeZone, 60);
-    if (updates.language !== undefined) clean.language = updates.language;
+    if (updates.language !== undefined) clean.language = normalizeLanguage(updates.language);
     if (
       updates.dateFormat === 'YYYY-MM-DD' ||
       updates.dateFormat === 'DD-MM-YYYY' ||
@@ -896,7 +898,7 @@ export async function createNewBusiness(
     currency: string;
     country?: string;
     timeZone?: string;
-    language?: 'en' | 'ur';
+    language?: AppLanguage;
     address?: string;
     city?: string;
     phone?: string;

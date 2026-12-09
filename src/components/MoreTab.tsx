@@ -34,6 +34,7 @@ import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
 import { SubscriptionPanel } from './SubscriptionPanel';
 import { useAccess } from '../lib/useAccess';
+import { LANGUAGES, normalizeLanguage } from '../lib/languages';
 import { MiscSettings } from './MiscSettings';
 import { InstallAppButton } from './InstallAppButton';
 import { DropboxBackupPanel } from './DropboxBackupPanel';
@@ -65,7 +66,7 @@ import {
 import {
   ALL_NUMBERING_KEYS,
   ExchangeRateEntry,
-  LanguageCode,
+  AppLanguage,
   NumberingDocKey,
   TaxRate,
   round2,
@@ -220,7 +221,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const [ntn, setNtn] = useState('');
   const [strn, setStrn] = useState('');
   const [currency, setCurrency] = useState('PKR');
-  const [language, setLanguage] = useState<LanguageCode>('en');
+  const [language, setLanguage] = useState<AppLanguage>('en');
   const [dateFormat, setDateFormat] = useState<'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY'>('DD-MM-YYYY');
   const [numberFormatLocale, setNumberFormatLocale] = useState('en-US');
   const [amountDecimals, setAmountDecimals] = useState<0 | 1 | 2>(2);
@@ -702,11 +703,19 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               </label>
               <select
                 value={language}
-                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                onChange={(e) => {
+                  // Takes effect at once; no need to press Save.
+                  const next = normalizeLanguage(e.target.value);
+                  setLanguage(next);
+                  if (activeBusinessId && can('manageBusiness')) void updateBusinessProfile(activeBusinessId, { language: next });
+                }}
                 className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
               >
-                <option value="en">English</option>
-                <option value="ur">اردو (Urdu)</option>
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.native}{l.native === l.english ? '' : ` (${l.english})`}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="entry-field">
