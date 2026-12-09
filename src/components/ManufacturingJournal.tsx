@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { DateField } from './DateField';
 import { Minus, Plus, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
@@ -37,6 +38,7 @@ export const ManufacturingJournal: React.FC<{
   replaces?: Voucher | null;
   onClose: (savedNumber?: string) => void;
 }> = ({ copyFrom, replaces, onClose }) => {
+  useBackToClose(() => onClose());
   const startFrom = replaces || copyFrom;
   const { activeBusinessId, accounts, products, warehouses, vouchers } = useBook();
   const home = defaultWarehouseName(warehouses);

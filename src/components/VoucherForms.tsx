@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { FileDown, Printer, Trash2 } from 'lucide-react';
 import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
@@ -139,6 +140,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   onClose,
   t,
 }) => {
+  useBackToClose(onClose);
   const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);

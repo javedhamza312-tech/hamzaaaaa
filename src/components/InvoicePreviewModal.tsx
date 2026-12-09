@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import {
@@ -11,6 +12,7 @@ import {
   Mail,
   MessageCircle,
   PenTool,
+  Share2,
   Printer,
   Receipt,
   Stamp,
@@ -88,6 +90,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   onEdit,
   autoPrint = false,
 }) => {
+  useBackToClose(onClose);
   useEffect(() => {
     if (!autoPrint) return;
     const timer = setTimeout(() => window.print(), 400);
@@ -942,6 +945,27 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
             >
               <FileDown className="w-3.5 h-3.5 text-[#087C46]" /> PDF
             </button>
+
+            {typeof navigator.share === 'function' && (
+              <button
+                type="button"
+                data-testid="share-pdf"
+                onClick={() =>
+                  void exportInvoicePDF(voucher, business, voucherPayments, activeTemplate, async (file) => {
+                    // The phone's own Share sheet (WhatsApp, Gmail, Drive...). If it cannot send files, the PDF is downloaded instead.
+                    try {
+                      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: voucher.voucherNumber });
+                      else await navigator.share({ title: voucher.voucherNumber, text: message });
+                    } catch (err) {
+                      if ((err as { name?: string })?.name !== 'AbortError') await exportInvoicePDF(voucher, business, voucherPayments, activeTemplate);
+                    }
+                  })
+                }
+                className="px-3 py-1.5 border border-slate-300 bg-white text-slate-800 rounded text-xs font-semibold flex items-center gap-1 hover:bg-slate-50 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#087C46]" /> Share
+              </button>
+            )}
 
             <button
               type="button"

@@ -1,16 +1,47 @@
 import { useEffect, useRef } from 'react';
 
-/** For full screens: the phone's back button closes the screen instead of leaving the website. */
+/** How many full screens or pop-ups are open right now; the tab-level back handling steps aside while any is. */
+let openScreens = 0;
+export const hasOpenScreen = (): boolean => openScreens > 0;
+
+// When a screen closes by itself (its own Close button) it undoes its history entry with history.back().
+// That back must not be taken for the person pressing the phone's back button, or the next screen would close too.
+let ownBacks = 0;
+let nextToken = 1;
+let swallowInstalled = false;
+function installSwallow() {
+  if (swallowInstalled || typeof window === 'undefined') return;
+  swallowInstalled = true;
+  // Added before any screen's own listener, so it runs first.
+  window.addEventListener('popstate', (e) => {
+    if (ownBacks > 0) {
+      ownBacks--;
+      e.stopImmediatePropagation();
+    }
+  });
+}
+export const undoOwnHistoryEntry = (): void => {
+  installSwallow();
+  ownBacks++;
+  window.history.back();
+};
+
+/** For full screens and pop-ups: the phone's back button closes the screen instead of leaving the website. */
 export function useBackToClose(close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
-    window.history.pushState({ ...window.history.state, hpScreen: true }, '');
+    installSwallow();
+    openScreens++;
+    // Each screen marks its own history entry, so closing it only ever undoes its own entry.
+    const token = nextToken++;
+    window.history.pushState({ ...window.history.state, hpScreen: token }, '');
     const onBack = () => closeRef.current();
     window.addEventListener('popstate', onBack);
     return () => {
       window.removeEventListener('popstate', onBack);
-      if (window.history.state?.hpScreen) window.history.back();
+      openScreens = Math.max(0, openScreens - 1);
+      if (window.history.state?.hpScreen === token) undoOwnHistoryEntry();
     };
   }, []);
 }

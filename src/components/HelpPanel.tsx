@@ -1,4 +1,5 @@
 import React from 'react';
+import { emailFeedbackUrl, readSupportContact, whatsappFeedbackUrl } from '../lib/support';
 import { useBook } from '../context/BookContext';
 
 /** Keep these texts true to what the app does, in both languages: update them when a feature changes. */
@@ -142,8 +143,24 @@ const Section: React.FC<{ title: string; rows: [string, string][] }> = ({ title,
 export const HelpPanel: React.FC = () => {
   const { business } = useBook();
   const ur = business?.language === 'ur';
+  const lang = business?.language || 'en';
+  const contact = readSupportContact();
   return (
     <div className="space-y-3">
+      {(contact.whatsapp || contact.email) && (
+        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-2" data-testid="feedback-card">
+          <h3 className="text-sm font-bold text-slate-900">{ur ? 'رائے یا مسئلہ بھیجیں' : 'Send feedback or report a problem'}</h3>
+          <p className="text-xs text-slate-600">{ur ? 'کوئی غلطی، مشورہ یا ترجمے کی کمی ہو تو ہمیں بتائیں۔' : 'Found a mistake, a wrong translation or have an idea? Tell us.'}</p>
+          <div className="flex flex-wrap gap-2">
+            {contact.whatsapp && (
+              <a href={whatsappFeedbackUrl(contact, lang)} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-md bg-[#087C46] text-white text-sm font-semibold">WhatsApp</a>
+            )}
+            {contact.email && (
+              <a href={emailFeedbackUrl(contact, lang)} className="px-3 py-2 rounded-md border border-slate-300 text-sm font-semibold text-slate-800">Email</a>
+            )}
+          </div>
+        </div>
+      )}
       <Section title={ur ? 'مدد' : 'Help'} rows={ur ? HELP_UR : HELP} />
       <Section title={ur ? 'رازداری' : 'Privacy'} rows={ur ? PRIVACY_UR : PRIVACY} />
     </div>

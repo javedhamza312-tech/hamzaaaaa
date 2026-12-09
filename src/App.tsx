@@ -26,6 +26,9 @@ import { backupDue, getLastBackupAt, getReminderEvery, isBackupReminderSnoozed, 
 import { downloadBackupFile } from './lib/backupDownload';
 import { isRtlLanguage, normalizeLanguage } from './lib/languages';
 import { loadWords } from './lib/loadLanguage';
+import { AppLockGate } from './components/AppLockGate';
+import { hasOpenScreen, undoOwnHistoryEntry } from './lib/useBackToClose';
+import { useOnline } from './lib/useOnline';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox, dropboxBackupExistsToday } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
@@ -75,6 +78,7 @@ const BookWorkspace: React.FC = () => {
     signInWithApple,
     signingIn,
     activeBusinessId,
+    logout,
     memberships,
     switchBusiness,
     currentMember,
@@ -196,6 +200,27 @@ const BookWorkspace: React.FC = () => {
 
   // Once a day, while the app is open, copy the business to the connected Dropbox.
   const newVersion = useNewVersionAvailable();
+  const online = useOnline();
+  // The phone's back button: from another tab it returns to the Dashboard first, and only from the Dashboard does it leave the app.
+  const tabEntry = useRef(false);
+  useEffect(() => {
+    if (activeTab !== 'dashboard' && !tabEntry.current) {
+      window.history.pushState({ ...window.history.state, hpTab: true }, '');
+      tabEntry.current = true;
+    } else if (activeTab === 'dashboard' && tabEntry.current && window.history.state?.hpTab) {
+      tabEntry.current = false;
+      undoOwnHistoryEntry();
+    }
+  }, [activeTab]);
+  useEffect(() => {
+    const onBack = () => {
+      if (hasOpenScreen() || !tabEntry.current) return;
+      tabEntry.current = false;
+      setActiveTab('dashboard');
+    };
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, [setActiveTab]);
   const access = useAccess(user, Boolean(user) && unlockedUid === user?.uid);
   // Only a paid (not trial, not PIN) account is limited to the number of devices it paid for.
   const deviceCheck = useDeviceLimit(user?.uid || '', Boolean(user) && access.reason === 'paid', access.devices);
@@ -313,6 +338,12 @@ const BookWorkspace: React.FC = () => {
 
   return (
     <div dir={isRtlLanguage(appLanguage) ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
+      {user && <AppLockGate uid={user.uid} onForgot={() => void logout()} />}
+      {!online && (
+        <div className="bg-amber-50 text-amber-900 text-xs text-center py-1.5 px-2 no-print" role="status" data-testid="offline-banner">
+          You are offline. What you enter is saved on this phone and goes online by itself when the internet is back.
+        </div>
+      )}
       {newVersion && (
         <div className="bg-emerald-50 text-emerald-800 text-xs text-center py-1.5 no-print flex items-center justify-center gap-3" role="status">
           <span>A new version is available.</span>

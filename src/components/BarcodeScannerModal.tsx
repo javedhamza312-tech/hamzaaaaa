@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { Barcode, Camera, X } from 'lucide-react';
 
 interface BarcodeScannerModalProps {
@@ -20,6 +21,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onDetected,
   onClose,
 }) => {
+  useBackToClose(onClose);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
