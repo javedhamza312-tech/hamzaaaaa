@@ -8,6 +8,8 @@ const BUILT_IN_APP_KEY = 'xd4p4aoz9jokth1';
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 export const DROPBOX_APP_KEY = (env?.VITE_DROPBOX_APP_KEY || BUILT_IN_APP_KEY).trim();
 
+import { todayISO } from '../types/accounting';
+
 const PENDING_KEY = 'hp_dropbox_pending';
 const connectionKey = (uid: string) => `hp_dropbox_${uid}`;
 const lastBackupKey = (uid: string, businessId: string) => `hp_dropbox_last_${uid}_${businessId}`;
@@ -110,20 +112,39 @@ async function accessToken(uid: string): Promise<string> {
 export const asciiJson = (value: unknown) =>
   JSON.stringify(value).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+/**
+ * One file per business per day, so the laptop and the phone (same Dropbox) write the SAME file instead of two.
+ * The day is the device's own date.
+ */
+export const dropboxBackupPath = (businessId: string): string => {
+  const folder = businessId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  return `/${folder}/hisabpro-backup-${businessId.slice(0, 12)}-${todayISO()}.json`;
+};
+
+/** True when today's backup file is already in Dropbox (saved from this or another device). */
+export async function dropboxBackupExistsToday(uid: string, businessId: string): Promise<boolean> {
+  const token = await accessToken(uid);
+  const response = await fetch('https://api.dropboxapi.com/2/files/get_metadata', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: asciiJson({ path: dropboxBackupPath(businessId) }),
+  });
+  return response.ok;
+}
+
 export async function uploadBackupToDropbox(
   uid: string,
   businessId: string,
-  fileName: string,
+  _fileName: string,
   content: string
 ): Promise<string> {
   const token = await accessToken(uid);
-  const folder = businessId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
   const response = await fetch('https://content.dropboxapi.com/2/files/upload', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/octet-stream',
-      'Dropbox-API-Arg': asciiJson({ path: `/${folder}/${fileName}`, mode: 'add', autorename: true, mute: true }),
+      'Dropbox-API-Arg': asciiJson({ path: dropboxBackupPath(businessId), mode: 'overwrite', autorename: false, mute: true }),
     },
     body: new Blob([content]),
   });
@@ -138,7 +159,7 @@ export async function uploadBackupToDropbox(
     );
   }
   const saved = (await response.json()) as { path_display?: string };
-  const path = saved.path_display || fileName;
+  const path = saved.path_display || dropboxBackupPath(businessId);
   localStorage.setItem(lastBackupKey(uid, businessId), JSON.stringify({ at: new Date().toISOString(), path }));
   return path;
 }
