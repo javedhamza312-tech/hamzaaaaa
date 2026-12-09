@@ -24,6 +24,8 @@ import { BookProvider, useBook } from './context/BookContext';
 import { updateBusinessProfile } from './services/firestoreService';
 import { backupDue, getLastBackupAt, getReminderEvery, isBackupReminderSnoozed, markBackupDone, snoozeBackupReminder } from './lib/backupReminder';
 import { downloadBackupFile } from './lib/backupDownload';
+import { isRtlLanguage, normalizeLanguage } from './lib/languages';
+import { loadWords } from './lib/loadLanguage';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox, dropboxBackupExistsToday } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
@@ -93,20 +95,26 @@ const BookWorkspace: React.FC = () => {
   const [unlockedUid, setUnlockedUid] = useState('');
 
   // In Urdu mode every fixed English label on every screen is shown in Urdu.
-  const urduMode = business?.language === 'ur';
+  const appLanguage = normalizeLanguage(business?.language);
   useEffect(() => {
-    if (!urduMode) return;
-    // The Urdu word lists are only downloaded for a business that uses Urdu.
+    if (appLanguage === 'en') return;
+    // The word lists are only downloaded for the language in use. If one is missing the app just stays in English.
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void import('./lib/autoTranslate').then((m) => {
-      if (!cancelled) stop = m.startAutoTranslate();
-    });
+    void (async () => {
+      const words = appLanguage === 'ur' ? undefined : await loadWords(appLanguage);
+      if (appLanguage !== 'ur' && !words) return;
+      const m = await import('./lib/autoTranslate');
+      if (!cancelled) stop = m.startAutoTranslate(document.body, words ?? undefined);
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
       stop?.();
     };
-  }, [urduMode]);
+  }, [appLanguage]);
+  useEffect(() => {
+    document.documentElement.lang = appLanguage;
+  }, [appLanguage]);
   const [accountCategoryPreset, setAccountCategoryPreset] = useState<string>('All');
   const [autoOpenAddAccount, setAutoOpenAddAccount] = useState<boolean>(false);
   const [transactionFilterPreset, setTransactionFilterPreset] = useState<{
@@ -257,7 +265,7 @@ const BookWorkspace: React.FC = () => {
   const toggleLanguage = async () => {
     if (!user || !business || !activeBusinessId || !can('manageBusiness')) return;
     await updateBusinessProfile(activeBusinessId, {
-      language: isUrdu ? 'en' : 'ur',
+      language: appLanguage === 'en' ? 'ur' : 'en',
     });
   };
 
@@ -304,7 +312,7 @@ const BookWorkspace: React.FC = () => {
   const activeRoleLabel = currentMember?.customRoleName || currentMember?.role || 'Owner';
 
   return (
-    <div dir={isUrdu ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
+    <div dir={isRtlLanguage(appLanguage) ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col">
       {newVersion && (
         <div className="bg-emerald-50 text-emerald-800 text-xs text-center py-1.5 no-print flex items-center justify-center gap-3" role="status">
           <span>A new version is available.</span>
@@ -434,7 +442,7 @@ const BookWorkspace: React.FC = () => {
               title="Switch English / Urdu"
             >
               <Globe className="w-3.5 h-3.5" />
-              <span>{isUrdu ? 'EN' : 'اردو'}</span>
+              <span>{appLanguage !== 'en' ? 'EN' : 'اردو'}</span>
             </button>
           )}
           {can('createInvoices') && (

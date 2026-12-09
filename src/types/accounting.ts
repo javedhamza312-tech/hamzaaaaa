@@ -122,6 +122,8 @@ export type CommercialDocStatus =
   | 'cancelled';
 
 export type LanguageCode = 'en' | 'ur';
+/** The language the person chose. Only English and Urdu have their own text packs; the rest are translated on screen. */
+export type AppLanguage = LanguageCode | 'ar' | 'hi' | 'bn' | 'fa' | 'ps' | 'sd' | 'pa' | 'tr' | 'id' | 'fr' | 'es';
 
 export type BusinessRole =
   | 'Owner'
@@ -264,7 +266,7 @@ export interface BusinessProfile {
   strn?: string;
   currency: string;
   timeZone?: string;
-  language: LanguageCode;
+  language: AppLanguage;
   dateFormat?: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY';
   numberFormatLocale?: string;
   /** Decimals shown for money (0, 1 or 2). Amounts are always kept to 2 decimals; this only changes how they read. */

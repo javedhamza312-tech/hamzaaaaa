@@ -6,24 +6,26 @@ import { INVOICE_LABELS_UR } from './urduInvoiceLabels';
 const URDU: Record<string, string> = { ...BASE, ...URDU_MORE, ...URDU_ERRORS };
 
 /** Translates one piece of fixed text to Urdu, or returns null when it should stay as it is. */
-export function translateText(input: string): string | null {
+export function translateText(input: string, dict: Record<string, string> = URDU, urduRules = true): string | null {
   const text = input.replace(/\s+/g, ' ').trim();
   if (!text) return null;
 
-  const exact = URDU[text];
+  const exact = dict[text];
   if (exact) return exact;
 
   let m: RegExpMatchArray | null;
   // "Cash-in-hand (1)", "Vouchers (3)": a label followed by a count
   if ((m = text.match(/^(.+?) \((\d+)\)$/))) {
-    const base = URDU[m[1]];
+    const base = dict[m[1]];
     if (base) return `${base} (${m[2]})`;
   }
   // "Customers 3": a label followed by a number
   if ((m = text.match(/^(\w[\w &/-]*?) (\d+)$/))) {
-    const base = URDU[m[1]];
+    const base = dict[m[1]];
     if (base) return `${base} ${m[2]}`;
   }
+  // The sentence patterns below are written in Urdu; other languages use their word list only.
+  if (!urduRules) return null;
   // "Sales: 900.00", "Expenses: 400.00"
   if ((m = text.match(/^(Sales|Expenses): (.+)$/))) return `${SIDE_LABELS[m[1]]}: ${m[2]}`;
   if ((m = text.match(/^Send WhatsApp reminder to (.+)$/))) return `${m[1]} کو واٹس ایپ یاد دہانی بھیجیں`;
@@ -74,7 +76,10 @@ interface Tracked {
  * Keeps the whole app in Urdu while it runs: fixed English text and placeholders are replaced by
  * their Urdu, also on screens that open later. The returned function puts the English back.
  */
-export function startAutoTranslate(root: HTMLElement = document.body): () => void {
+export function startAutoTranslate(root: HTMLElement = document.body, words?: Record<string, string>): () => void {
+  // Urdu has its own sentence rules and printed-invoice labels; every other language is a plain word list.
+  const urdu = !words;
+  const dict = words ?? URDU;
   const textNodes = new WeakMap<Text, Tracked>();
   const attrs = new WeakMap<Element, Record<string, Tracked>>();
   const live = new Set<Text>();
@@ -87,7 +92,7 @@ export function startAutoTranslate(root: HTMLElement = document.body): () => voi
     // Inside the printed invoice only its fixed labels are translated, never what the user typed.
     const inInvoice = Boolean(node.parentElement?.closest('.paper'));
     if (inInvoice ? node.parentElement?.closest('[data-no-translate]') : skipped(node.parentElement)) return;
-    const out = inInvoice ? (INVOICE_LABELS_UR[value.trim()] ?? null) : translateText(value);
+    const out = inInvoice ? (urdu ? (INVOICE_LABELS_UR[value.trim()] ?? null) : null) : translateText(value, dict, urdu);
     if (out === null) {
       if (known) textNodes.delete(node);
       return;
@@ -108,7 +113,7 @@ export function startAutoTranslate(root: HTMLElement = document.body): () => voi
       if (!v) continue;
       const rec = attrs.get(el)?.[a];
       if (rec && v === rec.translated) continue;
-      const out = translateText(v);
+      const out = translateText(v, dict, urdu);
       if (out === null) continue;
       attrs.set(el, { ...(attrs.get(el) || {}), [a]: { original: v, translated: out } });
       liveEls.add(el);

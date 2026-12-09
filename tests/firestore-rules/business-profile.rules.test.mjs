@@ -55,6 +55,7 @@ await t('too long text is rejected', () => assertFails(save(O, { city: 'x'.repea
 await t('wrong type is rejected', () => assertFails(save(O, { phone: 5 })));
 await t('unknown field is rejected', () => assertFails(save(O, { hacked: true })));
 await t('owner cannot be replaced', () => assertFails(save(O, { ownerId: V })));
+for (const code of ['ar', 'hi', 'bn', 'fa', 'ps', 'sd', 'pa', 'tr', 'id', 'fr', 'es']) await t(`language ${code} is accepted`, () => assertSucceeds(save(O, { language: code })));
 await t('bad language is rejected', () => assertFails(save(O, { language: 'xx' })));
 await t('display settings (decimals, symbol, stock method) can each be set and changed', async () => {
   for (const changes of [{ amountDecimals: 1 }, { amountDecimals: 2 }, { currencySymbol: 'PKR' }, { currencySymbol: '' }, { inventoryValuationMethod: 'weighted_avg' }, { inventoryValuationMethod: 'fifo' }]) {
