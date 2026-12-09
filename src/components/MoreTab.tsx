@@ -21,6 +21,7 @@ import {
   LogOut,
   Percent,
   Plus,
+  Check,
   ShieldCheck,
   Stamp,
   Trash2,
@@ -97,6 +98,7 @@ export type MoreSection =
   | 'payroll'
   | 'pieceWork'
   | 'subscription'
+  | 'language'
   | 'help';
 
 /** Where the Back button of each page leads. */
@@ -107,6 +109,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
   desktop: 'menu',
   help: 'menu',
   subscription: 'menu',
+  language: 'menu',
   business: 'settings',
   numbering: 'settings',
   workspace: 'settings',
@@ -476,6 +479,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     pieceWork: ur ? 'پیس ورک' : 'Piece Work',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
     subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
+    language: ur ? 'زبان تبدیل کریں' : 'Change Language',
   };
   const row = (id: MoreSection, icon: React.ReactNode, color: string, badge = 0): MoreRow => ({
     label: sectionTitle[id],
@@ -494,6 +498,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     row('installments', <CalendarClock className="w-5 h-5" />, 'bg-[#34C759]'),
     ...(can('manageExpenses') ? [row('payroll', <Users className="w-5 h-5" />, 'bg-[#5AC8FA]'), row('pieceWork', <Boxes className="w-5 h-5" />, 'bg-[#FF9500]')] : []),
     row('taxes', <Percent className="w-5 h-5" />, 'bg-[#007AFF]'),
+    row('language', <Globe className="w-5 h-5" />, 'bg-[#5856D6]'),
     row('settings', <Settings className="w-5 h-5" />, 'bg-[#8E8E93]', pendingInvites.length),
     row('desktop', <Monitor className="w-5 h-5" />, 'bg-[#FF2D55]'),
     row('subscription', <CreditCard className="w-5 h-5" />, 'bg-[#FF9500]'),
@@ -553,6 +558,29 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
         </>
       )}
 
+      {section === 'language' && (
+        <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100" data-testid="language-list">
+          {LANGUAGES.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              data-no-translate
+              disabled={!can('manageBusiness')}
+              onClick={() => {
+                setLanguage(l.code);
+                if (activeBusinessId) void updateBusinessProfile(activeBusinessId, { language: l.code });
+              }}
+              className="w-full min-h-[52px] px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer disabled:cursor-default"
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-slate-900">{l.native}</span>
+                {l.native !== l.english && <span className="block text-xs text-slate-500">{l.english}</span>}
+              </span>
+              {normalizeLanguage(business?.language) === l.code && <Check className="w-5 h-5 text-[#087C46]" />}
+            </button>
+          ))}
+        </div>
+      )}
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
       {section === 'budgets' && <BudgetsPanel />}
