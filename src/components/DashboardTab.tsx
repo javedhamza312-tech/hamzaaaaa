@@ -10,6 +10,7 @@ import {
   Boxes,
   Calendar,
   ChevronRight,
+  Edit2,
   CircleDollarSign,
   Factory,
   FileSpreadsheet,
@@ -42,6 +43,8 @@ import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accoun
 
 // Loaded when first opened, so the dashboard stays light.
 import { DueClientsModal } from './DueClientsModal';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
+import { isManufacturing } from '../lib/manufacturing';
 import { dueClients } from '../lib/dueClients';
 import { setVoucherPaidMark } from '../services/firestoreService';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -106,6 +109,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   /** Which Invoices number was tapped: its customers are listed. */
   const [dueView, setDueView] = useState<'overdue' | 'unpaid' | null>(null);
   const [manufacturingOpen, setManufacturingOpen] = useState(false);
+  const [manufacturingReplaces, setManufacturingReplaces] = useState<Voucher | undefined>(undefined);
   const canManufacture = can('manageInventory') && (can('postJournals') || can('createInvoices'));
   const [chartWindow, setChartWindow] = useState<'weekly' | 'monthly'>('weekly');
   // Laptops have room for the summary straight away; phones open it with the button.
@@ -981,10 +985,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredVouchers.slice(0, 8).map((v) => (
+              <div key={v.id} className="flex items-stretch">
               <button
-                key={v.id}
                 onClick={() => navigateTransactions({})}
-                className="w-full min-h-[52px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F5F8F6] text-left cursor-pointer transition-colors"
+                className="flex-1 min-w-0 min-h-[52px] px-3.5 py-2.5 flex items-center justify-between hover:bg-[#F5F8F6] text-left cursor-pointer transition-colors"
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-[#17251D] truncate">
@@ -1016,6 +1020,25 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   )}
                 </div>
               </button>
+              {(can('createInvoices') || can('postJournals')) &&
+                v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft &&
+                (isManufacturing(v) ? can('manageInventory') : canCorrectVoucher(v)) && (
+                  <button
+                    type="button"
+                    title="Edit"
+                    aria-label="Edit entry"
+                    onClick={() => {
+                      if (isManufacturing(v)) {
+                        setManufacturingReplaces(v);
+                        setManufacturingOpen(true);
+                      } else void correctVoucher(activeBusinessId || '', v, openVoucherModal);
+                    }}
+                    className="w-11 shrink-0 flex items-center justify-center text-slate-500 hover:bg-[#F5F8F6] cursor-pointer"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         )}
@@ -1123,8 +1146,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       {manufacturingOpen && (
         <Suspense fallback={null}>
           <ManufacturingJournal
+            replaces={manufacturingReplaces}
             onClose={(saved) => {
               setManufacturingOpen(false);
+              setManufacturingReplaces(undefined);
               // Show the saved journal in the list.
               if (saved) navigateTransactions({ type: 'manufacturing' });
             }}
