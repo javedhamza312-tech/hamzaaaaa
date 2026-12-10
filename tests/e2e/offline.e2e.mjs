@@ -81,7 +81,7 @@ await step('when the connection returns the offline item reaches the server', as
   await wait(8000);
   const base = 'http://127.0.0.1:8090/v1/projects/demo-hisabui/databases/(default)/documents/businesses';
   const headers = { Authorization: 'Bearer owner' };
-  const businesses = (await (await fetch(base, { headers })).json()).documents || [];
+  const businesses = []; let token = ''; do { const j = await (await fetch(`${base}?pageSize=300&pageToken=${token}`, { headers })).json(); businesses.push(...(j.documents || [])); token = j.nextPageToken || ''; } while (token);
   let found = false;
   for (const b of businesses) {
     const products = (await (await fetch(`${base}/${b.name.split('/').pop()}/products`, { headers })).json()).documents || [];
