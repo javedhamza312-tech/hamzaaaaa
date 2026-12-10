@@ -63,10 +63,10 @@ export const DropboxBackupPanel: React.FC = () => {
     });
 
   const secondary =
-    'min-h-[40px] px-3 border border-slate-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50';
+    'min-h-[40px] px-3 border border-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50';
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
       <div>
         <h3 className="text-sm font-bold text-slate-900">Backup</h3>
         <p className="text-xs text-slate-500">
@@ -92,7 +92,7 @@ export const DropboxBackupPanel: React.FC = () => {
             setReminderEvery(user.uid, activeBusinessId, e.target.value as ReminderEvery);
             setVersion((v) => v + 1);
           }}
-          className="border border-slate-300 rounded px-2 py-1.5 text-xs bg-white"
+          className="border border-slate-300 rounded-xl px-2 py-1.5 text-xs bg-white"
         >
           <option value="off">Off</option>
           <option value="daily">Daily</option>
@@ -107,7 +107,7 @@ export const DropboxBackupPanel: React.FC = () => {
             type="button"
             disabled={busy}
             onClick={() => void backupNow()}
-            className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <CloudUpload className="w-4 h-4" /> {busy ? 'Working…' : 'Backup to Dropbox now'}
           </button>
@@ -116,7 +116,7 @@ export const DropboxBackupPanel: React.FC = () => {
             type="button"
             disabled={busy || !DROPBOX_APP_KEY}
             onClick={() => void startDropboxConnect(user.uid)}
-            className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <CloudUpload className="w-4 h-4" /> Connect Dropbox
           </button>
@@ -159,7 +159,7 @@ export const DropboxBackupPanel: React.FC = () => {
         <p className="text-xs text-amber-700">Dropbox is not set up for this website yet. Download backup works now.</p>
       )}
       {message && (
-        <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
+        <div role="status" className="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
           {message}
         </div>
       )}

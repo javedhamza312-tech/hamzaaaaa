@@ -90,17 +90,17 @@ export const MiscSettings: React.FC = () => {
   return (
     <div className="space-y-3">
       {error && (
-        <p role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-2 rounded">
+        <p role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-2 rounded-xl">
           {error}
         </p>
       )}
       {saved && (
-        <p role="status" className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded">
+        <p role="status" className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded-xl">
           {saved}
         </p>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm divide-y divide-slate-100">
         <div className={row}>
           <span>{ur ? 'لین دین محفوظ کرنے کے بعد پیغام بھیجیں؟' : 'Send message after saving transaction?'}</span>
           <button
@@ -128,7 +128,7 @@ export const MiscSettings: React.FC = () => {
             value={messageSettings.mode}
             disabled={!mayEdit}
             onChange={(e) => void save({ mode: e.target.value as MessageMode })}
-            className="border border-slate-300 rounded px-2 py-2 text-sm bg-white font-normal"
+            className="border border-slate-300 rounded-xl px-2 py-2 text-sm bg-white font-normal"
           >
             <option value="whatsapp">WhatsApp</option>
             <option value="sms">SMS</option>
@@ -137,7 +137,7 @@ export const MiscSettings: React.FC = () => {
         </label>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm divide-y divide-slate-100">
         {TEMPLATE_KEYS.map((key) => (
           <button key={key} type="button" onClick={() => open(key)} className={`${row} cursor-pointer hover:bg-slate-50`}>
             <span>{TEMPLATE_LABELS[key][ur ? 1 : 0]}</span>
@@ -164,7 +164,7 @@ export const MiscSettings: React.FC = () => {
                     disabled={!mayEdit}
                     onClick={() => insert(tag)}
                     title={meaning}
-                    className="px-2 py-1 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-700 cursor-pointer"
+                    className="px-2 py-1 rounded-xl border border-slate-200 bg-slate-50 text-[11px] text-slate-700 cursor-pointer"
                   >
                     <span className="font-mono font-semibold">%%{tag}%%</span> {meaning}
                   </button>
@@ -179,11 +179,11 @@ export const MiscSettings: React.FC = () => {
                 rows={7}
                 aria-label="Message text"
                 dir="auto"
-                className="w-full border border-slate-300 rounded p-2 text-sm text-slate-900"
+                className="w-full border border-slate-300 rounded-xl p-2 text-sm text-slate-900"
               />
               <div>
                 <div className="text-[11px] font-semibold text-slate-500 mb-1">{ur ? 'نمونہ' : 'Preview'}</div>
-                <p dir="auto" className="bg-emerald-50 rounded p-2 text-xs whitespace-pre-wrap max-h-36 overflow-y-auto">
+                <p dir="auto" className="bg-emerald-50 rounded-xl p-2 text-xs whitespace-pre-wrap max-h-36 overflow-y-auto">
                   {fillTemplate(draft, sample)}
                 </p>
               </div>

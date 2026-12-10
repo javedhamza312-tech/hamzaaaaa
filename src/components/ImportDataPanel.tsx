@@ -129,7 +129,7 @@ export const ImportDataPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
       <div>
         <h3 className="text-sm font-bold text-slate-900">Import from Excel / CSV</h3>
         <p className="text-xs text-slate-500">
@@ -147,7 +147,7 @@ export const ImportDataPanel: React.FC = () => {
             setMessage('');
           }}
           aria-label="What to import"
-          className="min-h-[40px] border border-slate-300 rounded px-2.5 text-sm bg-white"
+          className="min-h-[40px] border border-slate-300 rounded-xl px-2.5 text-sm bg-white"
         >
           {(Object.keys(LABELS) as ImportKind[]).map((k) => (
             <option key={k} value={k} disabled={!allowed[k]}>
@@ -155,10 +155,10 @@ export const ImportDataPanel: React.FC = () => {
             </option>
           ))}
         </select>
-        <button type="button" onClick={downloadTemplate} className="min-h-[40px] px-3 border border-slate-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <button type="button" onClick={downloadTemplate} className="min-h-[40px] px-3 border border-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
           <Download className="w-3.5 h-3.5" /> Template
         </button>
-        <label className="min-h-[40px] px-3 border border-[#087C46] text-[#087C46] rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <label className="min-h-[40px] px-3 border border-[#087C46] text-[#087C46] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
           <Upload className="w-3.5 h-3.5" /> Choose file
           <input
             type="file"
@@ -175,7 +175,7 @@ export const ImportDataPanel: React.FC = () => {
         </label>
       </div>
 
-      {message && <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">{message}</div>}
+      {message && <div role="status" className="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-slate-700">{message}</div>}
 
       {rows.length > 0 && (
         <div className="space-y-2">
@@ -183,7 +183,7 @@ export const ImportDataPanel: React.FC = () => {
             <span className="font-semibold">{fileName}</span>: {good.length} ready to import, {bad.length} with problems.
           </p>
           {bad.length > 0 && (
-            <ul className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2.5 max-h-32 overflow-y-auto">
+            <ul className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-2.5 max-h-32 overflow-y-auto">
               {bad.slice(0, 50).map((r) => (
                 <li key={r.line}>
                   Row {r.line} {r.text.Name ? `(${r.text.Name})` : ''}: {r.error}
@@ -196,7 +196,7 @@ export const ImportDataPanel: React.FC = () => {
               type="button"
               disabled={busy || good.length === 0}
               onClick={() => void runImport()}
-              className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded disabled:opacity-50 cursor-pointer"
+              className="min-h-[40px] px-4 bg-[#087C46] text-white text-xs font-semibold rounded-xl disabled:opacity-50 cursor-pointer"
             >
               {busy ? `Importing ${progress}…` : `Import ${good.length} ${LABELS[kind].toLowerCase()}`}
             </button>

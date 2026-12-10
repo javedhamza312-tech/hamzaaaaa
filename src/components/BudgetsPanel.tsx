@@ -58,14 +58,14 @@ export const BudgetsPanel: React.FC = () => {
 
   if (expenseAccounts.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 text-sm text-slate-600">
         {ur ? 'ابھی کوئی خرچ کھاتہ نہیں ہے۔' : 'There are no expense accounts yet.'}
       </div>
     );
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-4 text-sm max-w-2xl">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4 text-sm max-w-2xl">
       <p className="text-slate-600">
         {ur
           ? 'ہر خرچ کھاتے کی ماہانہ حد لکھیں۔ خرچ حد کے 80٪ تک پہنچے تو ہوشیار کیا جاتا ہے، حد پار ہو تو لال نشان آتا ہے۔ خالی چھوڑیں تو اس پر کوئی حد نہیں۔'
@@ -84,7 +84,7 @@ export const BudgetsPanel: React.FC = () => {
                   disabled={!mayEdit}
                   placeholder={ur ? 'حد' : 'Limit'}
                   aria-label={`${a.name} ${ur ? 'ماہانہ حد' : 'monthly limit'}`}
-                  className="w-32 border border-slate-300 rounded-md px-2 py-1.5 text-end font-mono-num disabled:bg-slate-50"
+                  className="w-32 border border-slate-300 rounded-xl px-2 py-1.5 text-end font-mono-num disabled:bg-slate-50"
                 />
               </div>
               {line && (
@@ -109,7 +109,7 @@ export const BudgetsPanel: React.FC = () => {
           type="button"
           disabled={saving || !changed}
           onClick={() => void save()}
-          className="px-4 py-2.5 rounded-md bg-[#087C46] text-white font-semibold disabled:opacity-50 cursor-pointer"
+          className="px-4 py-2.5 rounded-xl bg-[#087C46] text-white font-semibold disabled:opacity-50 cursor-pointer"
         >
           {saving ? (ur ? 'محفوظ ہو رہا ہے…' : 'Saving…') : ur ? 'حدیں محفوظ کریں' : 'Save limits'}
         </button>

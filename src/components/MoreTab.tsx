@@ -646,7 +646,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               ? 'لیپ ٹاپ یا کمپیوٹر کے براؤزر میں یہی پتہ کھولیں اور اسی اکاؤنٹ سے سائن ان کریں۔ آپ کا سارا ریکارڈ وہاں بھی نظر آئے گا۔'
               : 'Open this address in the browser of your laptop or computer and sign in with the same account. All your records are there too.'}
           </p>
-          <p className="font-mono text-xs bg-slate-100 rounded p-2 break-all" dir="ltr">
+          <p className="font-mono text-xs bg-slate-100 rounded-xl p-2 break-all" dir="ltr">
             {window.location.origin}
           </p>
           <button
@@ -657,7 +657,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 .then(() => showNotice(ur ? 'لنک کاپی ہو گیا۔' : 'Link copied.'))
                 .catch(() => setErrorNotice('Clipboard permission is unavailable in this browser.'))
             }
-            className="min-h-[40px] px-4 rounded bg-[#087C46] text-white text-xs font-bold cursor-pointer"
+            className="min-h-[40px] px-4 rounded-xl bg-[#087C46] text-white text-xs font-bold cursor-pointer"
           >
             {ur ? 'لنک کاپی کریں' : 'Copy link'}
           </button>
@@ -668,12 +668,12 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'workspace' && <BusinessSecurityPanel />}
 
       {savedNotice && (
-        <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded">
+        <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded-xl">
           {savedNotice}
         </div>
       )}
       {errorNotice && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-2 rounded">
+        <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-2 rounded-xl">
           {errorNotice}
         </div>
       )}
@@ -694,7 +694,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 required
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div className="entry-field">
@@ -705,7 +705,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div className="entry-field">
@@ -714,7 +714,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div className="entry-field">
@@ -724,7 +724,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="Karachi / Lahore / Islamabad"
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div className="entry-field">
@@ -735,7 +735,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={ntn}
                 onChange={(e) => setNtn(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div className="entry-field">
@@ -746,7 +746,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={strn}
                 onChange={(e) => setStrn(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -759,7 +759,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
             />
           </div>
 
@@ -770,7 +770,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono-num"
               />
             </div>
             <div className="entry-field">
@@ -780,7 +780,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               <select
                 value={language}
                 onChange={(e) => setLanguage(normalizeLanguage(e.target.value))}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-sm bg-white"
               >
                 {LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -793,13 +793,13 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year Start
               </label>
-              <DateField value={fyStart} onChange={setFyStart} aria-label="Financial Year Start" className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs" />
+              <DateField value={fyStart} onChange={setFyStart} aria-label="Financial Year Start" className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs" />
             </div>
             <div className="entry-field">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Financial Year End
               </label>
-              <DateField value={fyEnd} onChange={setFyEnd} aria-label="Financial Year End" className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs" />
+              <DateField value={fyEnd} onChange={setFyEnd} aria-label="Financial Year End" className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs" />
             </div>
           </div>
 
@@ -812,7 +812,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 type="text"
                 value={invoiceFooter}
                 onChange={(e) => setInvoiceFooter(e.target.value)}
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -825,14 +825,14 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
                   placeholder="https://example.com"
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-xs"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
                 <input
                   type="text"
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
                   placeholder="Pakistan / UAE / UK"
-                  className="w-full border border-slate-300 rounded px-3 py-2 text-xs"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
                 />
               </div>
             </div>
@@ -845,7 +845,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 value={defaultTerms}
                 onChange={(e) => setDefaultTerms(e.target.value)}
                 placeholder="Standard invoice payment & return terms..."
-                className="w-full border border-slate-300 rounded px-3 py-1.5 text-xs"
+                className="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs"
               />
             </div>
             <div>
@@ -857,7 +857,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 value={bankDetails}
                 onChange={(e) => setBankDetails(e.target.value)}
                 placeholder="Bank Name, Account Title, IBAN / Swift..."
-                className="w-full border border-slate-300 rounded px-3 py-1.5 text-xs"
+                className="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs"
               />
             </div>
           </div>
@@ -870,7 +870,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 onChange={(e) =>
                   setDateFormat(e.target.value as 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY')
                 }
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white"
               >
                 <option value="DD-MM-YYYY">DD-MM-YYYY (16-11-2026)</option>
                 <option value="YYYY-MM-DD">YYYY-MM-DD (2026-11-16)</option>
@@ -882,7 +882,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               <select
                 value={numberFormatLocale}
                 onChange={(e) => setNumberFormatLocale(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white"
               >
                 <option value="en-US">International (1,000,000.00)</option>
                 <option value="en-PK">Pakistan / South Asia</option>
@@ -901,14 +901,14 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   onChange={(e) => setNewFxCurrency(e.target.value.toUpperCase())}
                   placeholder="USD"
                   maxLength={5}
-                  className="w-16 border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num uppercase"
+                  className="w-16 border border-slate-300 rounded-xl px-2 py-1.5 text-xs font-mono-num uppercase"
                 />
                 <NumericInput
                   min={0}
                   value={newFxRate}
                   onValueChange={(raw) => setNewFxRate(raw)}
                   placeholder="Rate"
-                  className="w-24 border border-slate-300 rounded px-2 py-1.5 text-xs font-mono-num"
+                  className="w-24 border border-slate-300 rounded-xl px-2 py-1.5 text-xs font-mono-num"
                 />
                 <button
                   type="button"
@@ -921,7 +921,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                       { currency: code, rateToBase: r, updatedDate: todayISO() },
                     ]);
                   }}
-                  className="px-2.5 py-1.5 bg-emerald-50 border border-emerald-300 text-[#087C46] rounded text-xs font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 bg-emerald-50 border border-emerald-300 text-[#087C46] rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   + Add FX Rate
                 </button>
@@ -931,7 +931,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   {exchangeRates.map((fx) => (
                     <span
                       key={fx.currency}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] font-mono-num text-slate-700"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xl bg-slate-100 text-[11px] font-mono-num text-slate-700"
                     >
                       1 {fx.currency} = {fx.rateToBase} {currency}
                       <button
@@ -962,7 +962,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 id="amount-decimals"
                 value={amountDecimals}
                 onChange={(e) => setAmountDecimals(Number(e.target.value) as 0 | 1 | 2)}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white"
               >
                 <option value={2}>2 (1,234.50)</option>
                 <option value={1}>1 (1,234.5)</option>
@@ -981,7 +981,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 maxLength={6}
                 onChange={(e) => setCurrencySymbol(e.target.value)}
                 placeholder={currency}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white"
               />
               <p className="text-[11px] text-slate-500 mt-1">Shown instead of the currency code, for example Rs. Empty = the code.</p>
             </div>
@@ -993,7 +993,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 id="stock-method"
                 value={stockMethod}
                 onChange={(e) => setStockMethod(e.target.value as 'weighted_avg' | 'fifo')}
-                className="w-full border border-slate-300 rounded px-2.5 py-2 text-xs bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white"
               >
                 <option value="weighted_avg">AVCO (Average Cost)</option>
                 <option value="fifo">FIFO (First-In First-Out)</option>
@@ -1013,15 +1013,15 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   <img
                     src={logoPreview}
                     alt="Business Logo"
-                    className="w-12 h-12 rounded border border-slate-200 object-contain bg-white"
+                    className="w-12 h-12 rounded-xl border border-slate-200 object-contain bg-white"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
+                  <div className="w-12 h-12 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
                     No Logo
                   </div>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <ImagePlus className="w-3.5 h-3.5" /> Upload
                     <input
                       type="file"
@@ -1049,7 +1049,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                         setBusinessLogo(activeBusinessId, '');
                         setLogoPreview('');
                       }}
-                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded text-xs font-semibold cursor-pointer"
+                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded-xl text-xs font-semibold cursor-pointer"
                     >
                       Remove
                     </button>
@@ -1067,15 +1067,15 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   <img
                     src={stampPreview}
                     alt="Business Stamp"
-                    className="w-12 h-12 rounded border border-slate-200 object-contain bg-white"
+                    className="w-12 h-12 rounded-xl border border-slate-200 object-contain bg-white"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
+                  <div className="w-12 h-12 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400">
                     No Stamp
                   </div>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                  <label className="px-2.5 py-1.5 bg-emerald-50 text-[#087C46] border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <Stamp className="w-3.5 h-3.5" /> Upload
                     <input
                       type="file"
@@ -1103,7 +1103,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                         setBusinessStamp(activeBusinessId, '');
                         setStampPreview('');
                       }}
-                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded text-xs font-semibold cursor-pointer"
+                      className="px-2 py-1.5 text-red-600 border border-red-200 rounded-xl text-xs font-semibold cursor-pointer"
                     >
                       Remove
                     </button>
@@ -1121,7 +1121,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 value={signatoryInput}
                 onChange={(e) => setSignatoryInput(e.target.value)}
                 placeholder="e.g. Proprietor / Accounts Manager"
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -1131,7 +1131,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
             <button
               type="submit"
               disabled={savingBiz}
-              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded-xl cursor-pointer"
             >
               {savingBiz ? 'Saving...' : 'Save Business Settings'}
             </button>
@@ -1152,7 +1152,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               </p>
             </div>
             {business?.closedThroughDate && (
-              <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">
+              <span className="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-800 font-bold">
                 Books Locked Through: {business.closedThroughDate}
               </span>
             )}
@@ -1160,7 +1160,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Closing Date</label>
-              <DateField max={todayISO()} value={closingDate} onChange={setClosingDate} aria-label="Closing Date" className="w-full border border-slate-300 rounded px-2.5 py-1.5" />
+              <DateField max={todayISO()} value={closingDate} onChange={setClosingDate} aria-label="Closing Date" className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5" />
             </div>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
@@ -1169,7 +1169,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               <select
                 value={closingEquityId || capitalAccounts[0]?.id || ''}
                 onChange={(e) => setClosingEquityId(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+                className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white"
               >
                 {capitalAccounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -1178,7 +1178,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                 ))}
               </select>
             </div>
-            <div className="bg-slate-50 border border-slate-200 rounded px-3 py-1.5">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
               <div className="text-[10px] text-slate-500">Estimated Net Profit / (Loss)</div>
               <div
                 className={`font-mono-num font-bold ${
@@ -1192,7 +1192,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               type="button"
               disabled={closingBusy}
               onClick={handleCloseFinancialYear}
-              className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded font-bold cursor-pointer"
+              className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded-xl font-bold cursor-pointer"
             >
               {closingBusy ? 'Closing...' : 'Close Year & Lock Period'}
             </button>
@@ -1217,7 +1217,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               value={taxName}
               onChange={(e) => setTaxName(e.target.value)}
               placeholder="Tax Name (e.g., Standard GST)"
-              className="sm:col-span-5 border border-slate-300 rounded px-3 py-2 text-sm"
+              className="sm:col-span-5 border border-slate-300 rounded-xl px-3 py-2 text-sm"
             />
             <NumericInput
               required
@@ -1226,12 +1226,12 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               value={taxRateVal}
               onValueChange={(raw) => setTaxRateVal(raw)}
               placeholder="Rate %"
-              className="sm:col-span-3 border border-slate-300 rounded px-3 py-2 text-sm font-mono-num"
+              className="sm:col-span-3 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono-num"
             />
             <select
               value={taxType}
               onChange={(e) => setTaxType(e.target.value as TaxRate['taxType'])}
-              className="sm:col-span-2 border border-slate-300 rounded px-2.5 py-2 text-sm bg-white"
+              className="sm:col-span-2 border border-slate-300 rounded-xl px-2.5 py-2 text-sm bg-white"
             >
               <option value="GST">GST</option>
               <option value="VAT">VAT</option>
@@ -1246,7 +1246,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
             </select>
             <button
               type="submit"
-              className="sm:col-span-2 bg-[#087C46] text-white text-xs font-semibold rounded px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
+              className="sm:col-span-2 bg-[#087C46] text-white text-xs font-semibold rounded-xl px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Add
             </button>
@@ -1254,7 +1254,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
           {/* Regional International Tax Presets */}
           {can('manageBusiness') && (
-            <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-2">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
               <div className="text-xs font-bold text-slate-800">
                 Regional Tax Templates (One-Click Install)
               </div>
@@ -1265,7 +1265,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                     type="button"
                     disabled={taxBusy}
                     onClick={() => void handleInstallTaxPreset(preset.items, preset.region)}
-                    className="px-2.5 py-1.5 bg-white border border-emerald-300 text-[#087C46] hover:bg-emerald-50 rounded text-[11px] font-semibold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-white border border-emerald-300 text-[#087C46] hover:bg-emerald-50 rounded-xl text-[11px] font-semibold cursor-pointer"
                   >
                     + {preset.region}
                   </button>
@@ -1282,7 +1282,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               No tax rates configured yet. Add one above or install a regional preset to apply on invoices.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded">
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl">
               {taxRates.map((tr) => (
                 <div key={tr.id} className="px-3.5 py-2.5 flex items-center justify-between text-sm">
                   <div>
@@ -1304,7 +1304,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                           isActive: !tr.isActive,
                         })
                       }
-                      className={`text-xs font-semibold px-2 py-1 rounded cursor-pointer ${
+                      className={`text-xs font-semibold px-2 py-1 rounded-xl cursor-pointer ${
                         tr.isActive
                           ? 'bg-emerald-50 text-[#087C46]'
                           : 'bg-slate-100 text-slate-500'
@@ -1346,7 +1346,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
               Include Financial Year Tag (e.g. INV-2026-0001)
             </label>
           </div>
-          <div className="grid lg:grid-cols-2 lg:gap-x-3 border border-slate-200 rounded">
+          <div className="grid lg:grid-cols-2 lg:gap-x-3 border border-slate-200 rounded-xl">
             {ALL_NUMBERING_KEYS.map((key: NumberingDocKey) => {
               const labelMap: Record<string, string> = {
                 ...t.vouchers,
@@ -1366,7 +1366,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                       type="text"
                       value={prefixes[key] || ''}
                       onChange={(e) => setPrefixes({ ...prefixes, [key]: e.target.value })}
-                      className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
+                      className="w-full border border-slate-300 rounded-xl px-2 py-1 font-mono-num"
                       placeholder="Prefix"
                     />
                   </div>
@@ -1379,7 +1379,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                         setSequences({ ...sequences, [key]: num >= 1 ? Math.floor(num) : 0 })
                       }
                       placeholder="1"
-                      className="w-full border border-slate-300 rounded px-2 py-1 font-mono-num"
+                      className="w-full border border-slate-300 rounded-xl px-2 py-1 font-mono-num"
                     />
                   </div>
                 </div>
@@ -1389,7 +1389,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           <div className="flex justify-end">
             <button
               type="submit"
-              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded cursor-pointer"
+              className="px-4 py-2 bg-[#087C46] text-white text-xs font-semibold rounded-xl cursor-pointer"
             >
               Save Numbering
             </button>

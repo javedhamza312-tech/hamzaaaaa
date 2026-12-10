@@ -11,9 +11,9 @@ import {
 } from '../lib/authCore';
 import { auth } from '../lib/firebase';
 
-const inputClass = 'min-h-[40px] border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white flex-1 min-w-[160px]';
+const inputClass = 'min-h-[40px] border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm bg-white flex-1 min-w-[160px]';
 const buttonClass =
-  'min-h-[40px] px-3 rounded border border-[#087C46] text-[#087C46] text-xs font-semibold disabled:opacity-60 cursor-pointer';
+  'min-h-[40px] px-3 rounded-xl border border-[#087C46] text-[#087C46] text-xs font-semibold disabled:opacity-60 cursor-pointer';
 
 /** Adds more sign-in methods to the SAME account, so the same books open whichever one is used. */
 export const SignInMethodsPanel: React.FC = () => {
@@ -74,7 +74,7 @@ export const SignInMethodsPanel: React.FC = () => {
   );
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-1">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-1">
       <h3 className="text-sm font-bold text-slate-900">Sign-in methods</h3>
       <p className="text-xs text-slate-500">Every method added here opens this same account and the same books.</p>
 
@@ -114,7 +114,7 @@ export const SignInMethodsPanel: React.FC = () => {
           </div>
         )}
       <div ref={recaptchaHostRef} />
-      {note && <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">{note}</div>}
+      {note && <div role="status" className="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-slate-700">{note}</div>}
     </div>
   );
 };
