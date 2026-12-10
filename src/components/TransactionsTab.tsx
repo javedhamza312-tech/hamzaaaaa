@@ -110,7 +110,6 @@ const STATUS_TABS: Array<{ key: string; label: string }> = [
   { key: 'pending', label: 'Pending' },
   { key: 'approved', label: 'Approved' },
   { key: 'sent', label: 'Sent' },
-  { key: 'cancelled', label: 'Cancelled' },
 ];
 
 export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter }) => {
@@ -395,10 +394,9 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       await cancelVoucherWithReversal(activeBusinessId, cancelTarget, cancelReason.trim() || 'Cancelled by user');
       setFeedback({
         type: 'ok',
-        msg: `Cancelled & reversed #${cancelTarget.voucherNumber}. To remove it permanently, press Delete.`,
+        msg: `Cancelled #${cancelTarget.voucherNumber}. It no longer shows in lists and reports.`,
       });
-      // Keep it open as cancelled so the Delete button is there.
-      setSelectedVoucher({ ...cancelTarget, status: 'cancelled', workflowStatus: 'cancelled', remainingAmount: 0 });
+      setSelectedVoucher(null);
       setCancelTarget(null);
     } catch (err) {
       setFeedback({
@@ -590,7 +588,6 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         <option value="partial_delivered">Partial Delivered</option>
         <option value="delivered">Delivered</option>
         <option value="converted">Converted</option>
-        <option value="cancelled">Cancelled</option>
       </select>
   );
 

@@ -3284,10 +3284,8 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
           cancelledReason: cancel.reason,
           updatedAt: serverTimestamp(),
         });
-        // A cancelled expense must also stop counting in the expense list and reports.
-        expenses.forEach((expense) =>
-          tx.update(expense.ref, { status: 'rejected', voucherId: '', voucherNumber: '', updatedAt: serverTimestamp() })
-        );
+        // A cancelled expense stops counting, and keeps its voucher id so the screens can leave it out.
+        expenses.forEach((expense) => tx.update(expense.ref, { status: 'rejected', updatedAt: serverTimestamp() }));
       } else {
         children.forEach((docs) => docs.forEach((d) => tx.delete(d.ref)));
         expenses.forEach((expense) => tx.delete(expense.ref));

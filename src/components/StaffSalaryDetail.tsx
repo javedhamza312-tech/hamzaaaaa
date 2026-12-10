@@ -163,8 +163,8 @@ export const StaffSalaryDetail: React.FC<{
               </div>
             </div>
             <div className="divide-y divide-slate-100">
-              {m.payments.length === 0 && <p className="px-3 py-3 text-xs text-slate-500">{ur ? 'کوئی ادائیگی نہیں۔' : 'No payments.'}</p>}
-              {m.payments.map((p) => {
+              {!m.payments.some((p) => p.live) && <p className="px-3 py-3 text-xs text-slate-500">{ur ? 'کوئی ادائیگی نہیں۔' : 'No payments.'}</p>}
+              {m.payments.filter((p) => p.live).map((p) => {
                 const voucher = voucherByNumber.get(p.voucherNumber);
                 return (
                   <button
@@ -172,7 +172,7 @@ export const StaffSalaryDetail: React.FC<{
                     type="button"
                     disabled={!voucher}
                     onClick={() => voucher && onOpenVoucher(voucher)}
-                    className={`w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2 text-start hover:bg-slate-50 cursor-pointer ${p.live ? '' : 'text-slate-400 line-through'}`}
+                    className={`w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2 text-start hover:bg-slate-50 cursor-pointer`}
                   >
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold">{kindName(p.kind)}{p.note ? ` · ${p.note}` : ''}</span>

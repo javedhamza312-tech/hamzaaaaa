@@ -138,7 +138,8 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
 
 /** Staff list, monthly salary slips and paying them. Payments are normal expense vouchers, so the reports include them. */
 export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
-  const { activeBusinessId, business, accounts, vouchers, employees, salarySlips, salaryPayments, can, openVoucherModal } = useBook();
+  // Cancelled expenses too: a payment line must tell an edited expense from a cancelled one.
+  const { activeBusinessId, business, accounts, allVouchers: vouchers, employees, salarySlips, salaryPayments, can, openVoucherModal } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
   const mayEdit = can('manageExpenses');
@@ -470,12 +471,12 @@ export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ 
                   ))}
                 </div>
                 <div className="space-y-1" data-testid="payment-lines">
-                  {em.lines.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this month.'}</p>}
-                  {em.lines.map((l) => (
+                  {!em.lines.some((l) => l.live || l.editedElsewhere) && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this month.'}</p>}
+                  {em.lines.filter((l) => l.live || l.editedElsewhere).map((l) => (
                     <div key={l.id} className={`flex flex-wrap items-center justify-between gap-2 text-sm border-b border-slate-100 pb-1.5 ${l.live ? '' : 'text-slate-400 line-through'}`}>
                       <span className="min-w-0 truncate">
                         {formatDate(l.date)} · {l.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : l.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتہ وار' : 'Weekly'}
-                        {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : l.editedElsewhere ? ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}` : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
+                        {l.note ? ` · ${l.note}` : ''}{l.voucherNumber ? ` · ${l.voucherNumber}` : ''}{l.live ? '' : ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}`}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         <span className="font-mono-num">{formatCurrency(l.amount, currency)}</span>

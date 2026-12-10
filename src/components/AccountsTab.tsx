@@ -90,7 +90,9 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     business,
     accountsWithBalances,
     journalEntries,
+    allJournalEntries,
     vouchers,
+    allVouchers,
     openAccount,
     activeAccountId,
     openVoucherModal,
@@ -210,7 +212,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   }, [activeReconAccount, reconEntries, pendingReconcile]);
 
   const chequeRows = useMemo(() => {
-    const voucherById = new Map(vouchers.map((v) => [v.id, v]));
+    // A bounced cheque is cancelled in the books but stays in this register.
+    const voucherById = new Map(allVouchers.map((v) => [v.id, v]));
     const byVoucherOrEntry = new Map<
       string,
       {
@@ -233,7 +236,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       }
     >();
 
-    for (const je of journalEntries) {
+    for (const je of allJournalEntries) {
       const v = je.voucherId ? voucherById.get(je.voucherId) : undefined;
       const isCheque =
         Boolean(je.chequeNumber) ||
@@ -271,7 +274,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       }
     }
 
-    for (const v of vouchers) {
+    for (const v of allVouchers) {
       if (!v.chequeNumber && v.paymentMethod !== 'Cheque') continue;
       if (byVoucherOrEntry.has(v.id)) continue;
       byVoucherOrEntry.set(v.id, {
@@ -293,9 +296,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     }
 
     return Array.from(byVoucherOrEntry.values())
+      .filter((r) => !r.cancelled || r.chequeStatus === 'bounced')
       .filter((r) => chequeFilter === 'all' || r.chequeStatus === chequeFilter)
       .sort((a, b) => (a.chequeDate < b.chequeDate ? 1 : -1));
-  }, [journalEntries, vouchers, chequeFilter]);
+  }, [allJournalEntries, allVouchers, chequeFilter]);
 
   const listedAccounts = accountsWithBalances.filter((a) => a.isActive !== false);
   const deletedCount = accountsWithBalances.length - listedAccounts.length;
@@ -503,7 +507,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       return;
     }
     setBannerNotice(null);
-    const voucher = vouchers.find((v) => v.id === voucherId);
+    const voucher = allVouchers.find((v) => v.id === voucherId);
     const reverse = nextStatus === 'bounced' && isReversibleCheque(voucher);
     if (
       reverse &&

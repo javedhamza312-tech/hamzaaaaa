@@ -26,7 +26,8 @@ const fmtPieces = (n: number): string => n.toLocaleString('en-US', { maximumFrac
 
 /** Daily piece entries, a rate per piece for the week and the payments for it. Total = pieces x rate. */
 export const PieceWorkPanel: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
-  const { activeBusinessId, business, accounts, vouchers, pieceRecords, can, openVoucherModal } = useBook();
+  // Cancelled expenses too: a payment line must tell an edited expense from a cancelled one.
+  const { activeBusinessId, business, accounts, allVouchers: vouchers, pieceRecords, can, openVoucherModal } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
   const formatDate = useFormatDate();
@@ -324,11 +325,11 @@ export const PieceWorkPanel: React.FC<{ title: string; onBack: () => void }> = (
         <div className="font-semibold text-slate-900">{ur ? 'ادائیگیاں' : 'Payments'}</div>
         <div className="space-y-1.5" data-testid="piece-payments">
           {week.payments.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this week.'}</p>}
-          {week.payments.map((p) => (
+          {week.payments.filter((p) => p.live || p.editedElsewhere).map((p) => (
             <div key={p.id} className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 text-sm border-b border-slate-100 pb-1.5 ${p.live ? '' : 'text-slate-400 line-through'}`}>
               <span className="min-w-0 flex-1 basis-40 break-words">
                 {formatDate(p.date)}{p.note ? ` · ${p.note}` : ''}{p.voucherNumber ? ` · ${p.voucherNumber}` : ''}
-                {p.live ? '' : p.editedElsewhere ? ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}` : ` · ${ur ? 'منسوخ' : 'cancelled'}`}
+                {p.live ? '' : ` · ${ur ? 'ٹرانزیکشنز میں بدل دی گئی، یہاں دوبارہ لکھیں' : 'changed in Transactions - remove this line and add the payment again here'}`}
               </span>
               <span className="flex items-center gap-2 shrink-0">
                 <span className="font-mono-num">{formatCurrency(p.amount, currency)}</span>
