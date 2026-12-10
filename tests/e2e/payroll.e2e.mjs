@@ -217,6 +217,35 @@ await step('a staff member whose salary was never prepared still shows the month
   if (num(await zara.getByTestId('row-left').innerText()) !== 20000) throw new Error('left ' + (await zara.getByTestId('row-left').innerText()));
 });
 
+await step('the salary expense account lists staff, not vouchers, and a name opens that person\'s statement', async () => {
+  for (const [width, height] of [[1366, 900], [390, 800]]) {
+    await page.setViewportSize({ width, height }); await wait(1500);
+    await page.reload({ waitUntil: 'domcontentloaded' }); await button('Dashboard').waitFor({ timeout: 45000 }); await wait(3000);
+    await button('Accounts').click(); await wait(1500);
+    await page.getByText('Operating Expenses', { exact: true }).filter({ visible: true }).first().click(); await wait(1500);
+    const detail = page.getByTestId('staff-detail');
+    const t = await detail.innerText();
+    for (const x of ['Bilal', 'Zara', 'Given to staff']) if (!t.includes(x)) throw new Error('missing ' + x + ': ' + t.replace(/\s+/g, ' '));
+    if (await page.locator('[data-voucher]').count()) throw new Error('voucher cards are still shown');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/staff-' + width + '.png' });
+    await detail.locator('[data-staff="Bilal"]').click(); await wait(800);
+    const one = await page.getByTestId('staff-statement').innerText();
+    for (const x of ['Bilal', 'Total given', 'Weekly', 'week 1', 'eid']) if (!one.includes(x)) throw new Error('statement missing ' + x + ': ' + one.replace(/\s+/g, ' ').slice(0, 500));
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 1) throw new Error('page is ' + over + 'px too wide');
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByTestId('staff-statement').getByRole('button', { name: 'PDF' }).click()]);
+    if (!file.suggestedFilename().endsWith('.pdf')) throw new Error('got ' + file.suggestedFilename());
+    await page.getByLabel('Search this account').fill('zar'); await wait(600);
+    const found = await page.getByTestId('staff-detail').innerText();
+    if (!found.includes('Zara') || found.includes('Bilal')) throw new Error('search: ' + found);
+    await page.getByLabel('Search this account').fill(''); await wait(400);
+    await page.locator('[data-staff="Bilal"]').click(); await wait(500);
+    await page.getByTestId('staff-statement').getByRole('button', { name: /week 1/ }).click(); await wait(1500);
+    if (!(await page.locator('body').innerText()).includes('PAY-0001')) throw new Error('voucher did not open');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/person-' + width + '.png' });
+  }
+});
+
 await step('no page errors', async () => {
   if (pageErrors.length) throw new Error(pageErrors[0]);
 });
