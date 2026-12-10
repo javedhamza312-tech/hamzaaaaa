@@ -130,7 +130,7 @@ const SECTION_PARENT: Record<MoreSection, MoreSection> = {
 type MoreRow = { label: string; icon: React.ReactNode; color: string; badge?: number; onClick: () => void };
 
 const MoreList: React.FC<{ rows: MoreRow[] }> = ({ rows }) => (
-  <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+  <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
     {rows.map((item) => (
       <button
         key={item.label}
@@ -138,10 +138,10 @@ const MoreList: React.FC<{ rows: MoreRow[] }> = ({ rows }) => (
         onClick={item.onClick}
         className="w-full flex items-center gap-3.5 ps-3.5 text-start hover:bg-slate-50 cursor-pointer"
       >
-        <span className={`w-9 h-9 rounded-lg text-white flex items-center justify-center shrink-0 ${item.color}`}>
+        <span className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center shrink-0 ${item.color}`}>
           {item.icon}
         </span>
-        <span className="flex-1 min-w-0 min-h-[56px] pe-3 flex items-center justify-between gap-2 border-b border-slate-100">
+        <span className="flex-1 min-w-0 min-h-[64px] pe-3 flex items-center justify-between gap-2 border-b border-slate-100">
           <span className="text-base font-semibold text-slate-900">{item.label}</span>
           <span className="flex items-center gap-2">
             {item.badge ? (
@@ -554,40 +554,40 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       <TabHeader
         title={sectionTitle[section]}
         onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
-      />
-      {section === 'menu' && (
-        <>
-          <button
-            type="button"
-            onClick={() => setSection('subscription')}
-            data-testid="more-account-card"
-            className="w-full bg-white border border-slate-200 rounded-md px-3.5 py-3 flex items-center gap-3 text-start hover:border-[#087C46] cursor-pointer"
-          >
-            <span className="w-11 h-11 rounded-full bg-[#087C46] text-white text-base font-bold flex items-center justify-center shrink-0">
-              {Array.from(business?.businessName || 'H')[0]?.toUpperCase()}
-            </span>
-            <span className="flex-1 min-w-0">
-              <span dir="auto" className="block text-sm font-bold text-slate-900 truncate">{business?.businessName}</span>
-              <span className="block text-[11px] text-slate-500 truncate">{user?.email}</span>
-            </span>
-            <span
-              className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${
-                moreAccess.reason === 'trial' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-[#087C46]'
-              }`}
+        hero={
+          section === 'menu' ? (
+            <button
+              type="button"
+              onClick={() => setSection('subscription')}
+              data-testid="more-account-card"
+              className="w-full rounded-2xl bg-white/10 hover:bg-white/20 px-3 py-3 flex flex-wrap items-center gap-3 text-start cursor-pointer"
             >
-              {moreAccess.reason === 'trial'
-                ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
-                : moreAccess.reason === 'paid'
-                  ? `Subscribed until ${moreAccess.paidUntil}`
-                  : 'Full access'}
-            </span>
-          </button>
-          <MoreList rows={menuRows} />
-        </>
-      )}
+              <span className="w-11 h-11 rounded-2xl bg-white text-[#087C46] text-lg font-bold flex items-center justify-center shrink-0">
+                {Array.from(business?.businessName || 'H')[0]?.toUpperCase()}
+              </span>
+              <span className="flex-1 min-w-0">
+                <span dir="auto" className="block text-sm font-bold truncate">{business?.businessName}</span>
+                <span className="block text-[11px] text-emerald-100 truncate">{user?.email}</span>
+              </span>
+              <span
+                className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${
+                  moreAccess.reason === 'trial' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-[#087C46]'
+                }`}
+              >
+                {moreAccess.reason === 'trial'
+                  ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
+                  : moreAccess.reason === 'paid'
+                    ? `Subscribed until ${moreAccess.paidUntil}`
+                    : 'Full access'}
+              </span>
+            </button>
+          ) : null
+        }
+      />
+      {section === 'menu' && <MoreList rows={menuRows} />}
 
       {section === 'language' && (
-        <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100" data-testid="language-list">
+        <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100" data-testid="language-list">
           {LANGUAGES.map((l) => (
             <button
               key={l.code}
@@ -612,14 +612,14 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'language' && (
         <div className="space-y-2">
           {langMsg && (
-            <div className={`rounded-md px-3 py-2 text-sm font-semibold ${langMsg.ok ? 'bg-emerald-50 text-[#087C46]' : 'bg-red-50 text-red-700'}`}>{langMsg.text}</div>
+            <div className={`rounded-2xl px-3 py-2 text-sm font-semibold ${langMsg.ok ? 'bg-emerald-50 text-[#087C46]' : 'bg-red-50 text-red-700'}`}>{langMsg.text}</div>
           )}
           <button
             type="button"
             data-testid="language-save"
             onClick={() => void saveLanguage()}
             disabled={langBusy || !can('manageBusiness') || pickedLang === normalizeLanguage(business?.language)}
-            className="w-full min-h-[48px] rounded-md bg-[#087C46] text-white text-sm font-bold disabled:opacity-50 cursor-pointer disabled:cursor-default"
+            className="w-full min-h-[48px] rounded-2xl bg-[#087C46] text-white text-sm font-bold disabled:opacity-50 cursor-pointer disabled:cursor-default"
           >
             {langBusy ? 'Saving...' : 'Save Language'}
           </button>
@@ -637,7 +637,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       )}
 
       {section === 'desktop' && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3 text-sm text-slate-700">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-sm text-slate-700">
           <p>
             {ur
               ? 'لیپ ٹاپ یا کمپیوٹر کے براؤزر میں یہی پتہ کھولیں اور اسی اکاؤنٹ سے سائن ان کریں۔ آپ کا سارا ریکارڈ وہاں بھی نظر آئے گا۔'
@@ -679,7 +679,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'business' && (
         <form
           onSubmit={handleSaveBusiness}
-          className="bg-white border border-slate-200 rounded-md p-4 space-y-4 text-sm"
+          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 text-sm"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="entry-field">
@@ -1138,7 +1138,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {/* FINANCIAL YEAR CLOSING & PERIOD LOCK CARD */}
       {section === 'business' && can('manageBusiness') && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3 text-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
@@ -1199,7 +1199,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {/* CONFIGURABLE GST & TAXES */}
       {section === 'taxes' && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Configurable GST &amp; Tax Rates</h3>
             <p className="text-xs text-slate-500">
@@ -1329,7 +1329,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'numbering' && (
         <form
           onSubmit={handleSaveNumbering}
-          className="bg-white border border-slate-200 rounded-md p-4 space-y-3"
+          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900">Custom Invoice &amp; Document Numbering</h3>
@@ -1396,7 +1396,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
       {/* AUDIT HISTORY */}
       {section === 'audit' && (
-        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
           {auditLogs.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">No audit logs recorded yet.</div>
           ) : (
