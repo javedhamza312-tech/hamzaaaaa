@@ -297,6 +297,8 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
       .map((w) => w[0]?.toUpperCase() || '')
       .join('') || 'HP';
 
+  // Payments, receipts and transfers are settled by themselves: "paid" and "remaining" say nothing on them.
+  const isMoneyVoucher = ['payment', 'receipt', 'contra', 'journal'].includes(voucher.voucherType);
   const isMinimal = activeTemplate?.preset === 'minimal_white';
   const accentColor = activeTemplate?.accentColor || '#087C46';
   const fontClass =
@@ -308,9 +310,9 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
   return (
     <div className="invoice-preview fixed inset-0 z-[70] bg-black/60 flex items-center justify-center sm:p-4">
-      <div className="bg-white w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl">
         {/* Top Modal Header + Template Switcher */}
-        <div className="bg-[#087C46] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
+        <div className="bg-gradient-to-br from-[#064E2E] to-[#087C46] text-white px-3 sm:px-5 pt-2.5 pb-3 space-y-2.5 shrink-0 print:hidden">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -320,14 +322,18 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
             >
               <X className="w-6 h-6" strokeWidth={2.5} />
             </button>
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold">
-              {voucher.voucherType === 'sales' ? activeTemplate?.invoiceTitle || 'Invoice Preview' : resolveVoucherTitle(voucher)} — #{voucher.voucherNumber}
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm sm:text-base font-bold leading-tight">
+              {voucher.voucherType === 'sales' ? activeTemplate?.invoiceTitle || 'Invoice Preview' : resolveVoucherTitle(voucher)} — <span className="whitespace-nowrap">#{voucher.voucherNumber}</span>
             </h3>
-            <p className="text-[11px] text-emerald-100">
+            <p className="text-[11px] text-emerald-100 truncate">
               {voucher.partyName || 'Cash Sale'} · {formatDate(voucher.date)}
             </p>
           </div>
+            <div className="text-end shrink-0">
+              <div className="text-[11px] text-emerald-100">Total</div>
+              <div className="text-base sm:text-xl font-bold tabular-nums">{formatCurrency(voucher.grandTotal, currency)}</div>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <select
@@ -343,7 +349,8 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   setPaperSizeOverride('a4');
                 }
               }}
-              className="bg-white/15 border border-white/30 text-white text-xs rounded px-2 py-1 outline-none"
+              aria-label="Template"
+              className="flex-1 sm:flex-none min-w-0 min-h-[36px] bg-white/15 border border-white/25 text-white text-xs rounded-xl px-3 outline-none"
             >
               {templates.length > 0 && (
                 <optgroup label="Saved Custom Templates" className="text-slate-900">
@@ -363,11 +370,11 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               </optgroup>
             </select>
 
-            <div className="flex bg-white/15 rounded p-0.5 text-[11px]">
+            <div className="flex shrink-0 bg-white/15 rounded-xl p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setPaperSizeOverride('a4')}
-                className={`min-h-[32px] lg:min-h-0 px-2.5 py-0.5 rounded cursor-pointer ${
+                className={`min-h-[32px] px-3.5 rounded-lg cursor-pointer ${
                   paperSizeOverride === 'a4' ? 'bg-white text-[#087C46] font-bold' : 'text-white'
                 }`}
               >
@@ -376,7 +383,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPaperSizeOverride('receipt_80mm')}
-                className={`min-h-[32px] lg:min-h-0 px-2.5 py-0.5 rounded cursor-pointer ${
+                className={`min-h-[32px] px-3.5 rounded-lg cursor-pointer ${
                   paperSizeOverride === 'receipt_80mm' ? 'bg-white text-[#087C46] font-bold' : 'text-white'
                 }`}
               >
@@ -387,9 +394,9 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
         </div>
 
         {/* Scrollable Invoice Document Sheet */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 print:bg-white print:p-0">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 bg-slate-100 print:bg-white print:p-0">
           <div
-            className={`paper bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden mx-auto ${fontClass} ${
+            className={`paper bg-white border border-slate-200 rounded-2xl print:rounded-none shadow-sm overflow-hidden mx-auto ${fontClass} ${
               paperSizeOverride === 'receipt_80mm' ? 'max-w-[320px]' : 'max-w-2xl'
             }`}
           >
@@ -459,7 +466,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 </div>
                 <span
                   className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                    voucher.status === 'paid'
+                    voucher.status === 'paid' || (isMoneyVoucher && voucher.status === 'posted')
                       ? 'bg-[#6AD3A7] text-black'
                       : voucher.status === 'partial'
                         ? 'bg-amber-300 text-black'
@@ -477,14 +484,16 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
             <div className="p-4 sm:p-5 space-y-4 text-xs">
               {/* Customer & Invoice Metadata */}
-              <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-200">
-                <div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-slate-50 p-3 min-w-0 break-words">
                   <div className="text-[11px] font-bold uppercase mb-1" style={{ color: accentColor }}>
                     {voucher.voucherType === 'purchase' || voucher.voucherType === 'debit_note'
                       ? 'Supplier / Vendor'
                       : voucher.voucherType === 'payment'
                         ? 'Paid To'
-                        : 'Bill To'}
+                        : voucher.voucherType === 'receipt'
+                          ? 'Received From'
+                          : 'Bill To'}
                   </div>
                   <div className="text-sm font-bold text-slate-900">
                     {voucher.partyName || 'Cash Sale'}
@@ -493,7 +502,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   {voucher.customerAddress && <div className="text-slate-600">{voucher.customerAddress}</div>}
                   {voucher.customerNtn && <div className="text-slate-600">Tax ID / NTN: {voucher.customerNtn}</div>}
                 </div>
-                <div className="text-right space-y-1">
+                <div className="rounded-xl bg-slate-50 p-3 min-w-0 text-right space-y-1">
                   <div>
                     <span className="text-slate-500">Date: </span>
                     <span className="font-semibold text-slate-900">{formatDate(voucher.date)}</span>
@@ -529,7 +538,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
               {/* An expense with several items */}
               {splitLines(voucher).length > 0 && (
-                <div className="border border-slate-200 rounded overflow-hidden">
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-xs" data-testid="expense-preview">
                     <thead className="bg-[#F0F2F5]" style={{ color: accentColor }}>
                       <tr>
@@ -551,7 +560,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
               {/* Line Items Table */}
               {voucher.items && voucher.items.length > 0 && (
-                <div className="overflow-x-auto border border-slate-200 rounded">
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
                   <table className="w-full text-xs">
                     <thead className="bg-[#F0F2F5]" style={{ color: accentColor }}>
                       <tr>
@@ -597,9 +606,9 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
               {/* Tax Breakdown + Summary Totals Grid */}
               <div className={`grid gap-4 items-start ${paperSizeOverride === 'receipt_80mm' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'}`}>
-                <div>
+                <div className="empty:hidden">
                   {activeTemplate?.showTaxBreakdown !== false && voucher.taxBreakdown && voucher.taxBreakdown.length > 0 && (
-                    <div className="border border-slate-200 rounded overflow-hidden">
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
                       <div className="bg-[#F0F2F5] px-2.5 py-1.5 font-bold text-[11px]" style={{ color: accentColor }}>
                         Tax Breakdown ({voucher.taxMode === 'inclusive' ? 'Tax-Inclusive' : 'Tax-Exclusive'})
                       </div>
@@ -631,7 +640,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   )}
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-1.5">
+                <div className={`bg-slate-50 rounded-xl p-3 space-y-1.5 ${paperSizeOverride === 'receipt_80mm' ? '' : 'sm:col-start-2'}`}>
                   {(voucher.subtotal || 0) > 0 && (
                     <div className="flex justify-between">
                       <span className="text-slate-600">Subtotal</span>
@@ -664,10 +673,12 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                       <span className="font-mono-num">{formatCurrency(voucher.otherCharges || 0, currency)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between pt-1.5 border-t border-slate-300 text-sm font-bold text-black">
+                  <div className="flex justify-between pt-2 border-t-2 text-base font-bold text-black" style={{ borderColor: accentColor }}>
                     <span>Grand Total</span>
                     <span className="font-mono-num">{formatCurrency(voucher.grandTotal, currency)}</span>
                   </div>
+                  {!isMoneyVoucher && (
+                  <>
                   <div className="flex justify-between font-semibold" style={{ color: accentColor }}>
                     <span>Amount Paid / Received</span>
                     <span className="font-mono-num">{formatCurrency(voucher.paidAmount, currency)}</span>
@@ -678,12 +689,14 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                       {formatCurrency(voucher.remainingAmount, currency)}
                     </span>
                   </div>
+                  </>
+                  )}
                 </div>
               </div>
 
               {/* Amount in Words */}
               {activeTemplate?.showAmountInWords !== false && (
-                <div className="bg-slate-50 border border-slate-200 rounded px-3 py-1.5 text-[11px] text-slate-700">
+                <div className="bg-slate-50 rounded-xl px-3 py-2 text-[11px] text-slate-700">
                   <span className="font-bold text-slate-900">Amount in Words: </span>
                   {numberToWords(voucher.grandTotal, currency)}
                 </div>
@@ -691,7 +704,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
               {/* Payment History */}
               {activeTemplate?.showPaymentHistory !== false && voucherPayments.length > 0 && (
-                <div className="border border-slate-200 rounded overflow-hidden">
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <div className="bg-[#F0F2F5] px-3 py-1.5 font-bold text-[11px]" style={{ color: accentColor }}>
                     Payment Details &amp; History
                   </div>
@@ -854,51 +867,19 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
         {mayChangeDue && dueOpen && <DueDatePanel voucher={voucher} uid={uid} onCancel={() => setDueOpen(false)} onSaved={onClose} />}
 
         {/* Action Toolbar */}
-        <div className="bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
-          <div className={`${moreOpen ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2`}>
-            <button
-              type="button"
-              onClick={() => logoInputRef.current?.click()}
-              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
-            >
-              <ImagePlus className="w-3.5 h-3.5 text-[#087C46]" />
-              {logoUrl ? 'Logo' : 'Add Logo'}
-            </button>
-            <button
-              type="button"
-              onClick={() => stampInputRef.current?.click()}
-              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
-            >
-              <Stamp className="w-3.5 h-3.5 text-[#087C46]" />
-              {stampUrl ? 'Stamp' : 'Add Stamp'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSigPadOpen(true)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
-            >
-              <PenTool className="w-3.5 h-3.5 text-[#087C46]" /> Signature
-            </button>
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((open) => !open)}
-              aria-expanded={historyOpen}
-              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
-            >
-              <History className="w-3.5 h-3.5 text-[#087C46]" /> History
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="bg-white border-t border-slate-200 px-3 sm:px-4 py-2.5 space-y-2 shrink-0 print:hidden">
+          {/* This entry and its extras; the less used ones are behind "More" on a phone */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
             {mayChangeDue && (
               <button
                 type="button"
                 onClick={() => setDueOpen((open) => !open)}
-                className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer border ${isOverdueNow ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-700'}`}
+                className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer border ${isOverdueNow ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-700'}`}
               >
                 {isOverdueNow ? 'Overdue - change date' : 'Mark Overdue'}
               </button>
             )}
+
             {(voucher.voucherType === 'sales' || voucher.voucherType === 'purchase') &&
               voucher.remainingAmount > 0.001 &&
               voucher.status !== 'draft' &&
@@ -909,11 +890,12 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   data-testid="mark-paid"
                   onClick={() => void confirmPaidMark(uid, voucher, voucher.status !== 'paid').then((done) => done && onClose())}
                   title="Only the status changes. No payment, no account change."
-                  className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="min-h-[36px] px-3.5 bg-[#087C46] text-white rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" /> {voucher.status === 'paid' ? 'Mark Unpaid' : 'Mark as Paid'}
                 </button>
               )}
+
             {voucher.remainingAmount > 0.001 &&
               voucher.status !== 'draft' &&
               voucher.status !== 'cancelled' &&
@@ -922,7 +904,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onReceivePayment(voucher)}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="min-h-[36px] px-3.5 bg-blue-600 text-white rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Wallet className="w-3.5 h-3.5" /> Record Payment
                 </button>
@@ -933,45 +915,75 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 type="button"
                 data-testid="preview-edit"
                 onClick={() => onEdit(voucher)}
-                className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="min-h-[36px] px-3.5 border border-slate-300 bg-white text-slate-700 rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5" /> Edit
               </button>
             )}
-
             <button
               type="button"
               onClick={handleCopyWhatsApp}
-              className={`px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-[#087C46] rounded text-xs font-semibold ${moreOpen ? 'flex' : 'hidden'} sm:flex items-center gap-1 cursor-pointer`}
+              className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}
             >
-              {copiedWa ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedWa ? <Check className="w-3.5 h-3.5 text-[#087C46]" /> : <Copy className="w-3.5 h-3.5 text-[#087C46]" />}
               {copiedWa ? 'Copied' : 'Copy'}
             </button>
-
-            <a
-              href={mailUrl}
-              className={`px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold ${moreOpen ? 'flex' : 'hidden'} sm:flex items-center gap-1 hover:bg-slate-50`}
-            >
+            <a href={mailUrl} className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}>
               <Mail className="w-3.5 h-3.5 text-blue-600" /> Email
             </a>
-
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 bg-[#25D366] text-white rounded text-xs font-semibold flex items-center gap-1 hover:brightness-95"
+            <button
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}
             >
-              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-            </a>
+              <ImagePlus className="w-3.5 h-3.5 text-[#087C46]" />
+              {logoUrl ? 'Logo' : 'Add Logo'}
+            </button>
+            <button
+              type="button"
+              onClick={() => stampInputRef.current?.click()}
+              className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}
+            >
+              <Stamp className="w-3.5 h-3.5 text-[#087C46]" />
+              {stampUrl ? 'Stamp' : 'Add Stamp'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSigPadOpen(true)}
+              className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}
+            >
+              <PenTool className="w-3.5 h-3.5 text-[#087C46]" /> Signature
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((open) => !open)}
+              aria-expanded={historyOpen}
+              className={`${moreOpen ? 'flex' : 'hidden'} sm:flex min-h-[34px] px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-full text-xs font-medium text-slate-700 items-center gap-1.5 cursor-pointer`}
+            >
+              <History className="w-3.5 h-3.5 text-[#087C46]" /> History
+            </button>
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+              className="sm:hidden min-h-[34px] px-4 border border-slate-300 bg-white text-slate-800 rounded-full text-xs font-semibold cursor-pointer"
+            >
+              {moreOpen ? 'Less' : 'More'}
+            </button>
+          </div>
 
+          {/* Sending it out */}
+          <div className="grid grid-flow-col auto-cols-fr gap-2">
+            <a href={waUrl} target="_blank" rel="noopener noreferrer" className="min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer bg-[#25D366] text-white hover:brightness-95">
+              <MessageCircle className="w-5 h-5" /> WhatsApp
+            </a>
             <button
               type="button"
               onClick={() => exportInvoicePDF(voucher, business, voucherPayments, activeTemplate)}
-              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-800 rounded text-xs font-semibold flex items-center gap-1 hover:bg-slate-50 cursor-pointer"
+              className="min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer border border-slate-200 bg-slate-50 text-slate-800"
             >
-              <FileDown className="w-3.5 h-3.5 text-[#087C46]" /> PDF
+              <FileDown className="w-5 h-5 text-[#087C46]" /> PDF
             </button>
-
             {typeof navigator.share === 'function' && (
               <button
                 type="button"
@@ -987,26 +999,13 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                     }
                   })
                 }
-                className="px-3 py-1.5 border border-slate-300 bg-white text-slate-800 rounded text-xs font-semibold flex items-center gap-1 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer border border-slate-200 bg-slate-50 text-slate-800"
               >
-                <Share2 className="w-3.5 h-3.5 text-[#087C46]" /> Share
+                <Share2 className="w-5 h-5 text-[#087C46]" /> Share
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-3 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 hover:brightness-95 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" /> Print
-            </button>
-            <button
-              type="button"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="sm:hidden px-3 py-1.5 border border-slate-300 bg-white text-slate-800 rounded text-xs font-semibold cursor-pointer"
-            >
-              {moreOpen ? 'Less' : 'More'}
+            <button type="button" onClick={() => window.print()} className="min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer bg-[#087C46] text-white hover:brightness-95">
+              <Printer className="w-5 h-5" /> Print
             </button>
           </div>
         </div>
