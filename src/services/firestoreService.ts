@@ -37,7 +37,7 @@ import {
   type ConsumedLine,
   type ProducedLine,
 } from '../lib/manufacturing';
-import { changesItemCost, noteUnitCost, purchaseUnitCost, reviseCost, withCostNote } from '../lib/costing';
+import { changesItemCost, noteIssueCost, noteUnitCost, purchaseUnitCost, reviseCost, withCostNote, withIssueNote } from '../lib/costing';
 import { ROLE_PERMISSION_PRESETS, normalizeRolePermissions } from '../lib/rbac';
 import {
   Account,
@@ -2908,7 +2908,13 @@ export async function postVoucher(
               fromLocation: '',
               toLocation: sanitizeStr(warehouseName || prod.location || 'Main Warehouse', 80),
               date,
-              notes: unitCost === null ? note : withCostNote(note, unitCost),
+              // A sale or sales return remembers the cost it moved at, so cancelling it can put exactly that back.
+              notes:
+                unitCost !== null
+                  ? withCostNote(note, unitCost)
+                  : isSalesSideDoc
+                    ? withIssueNote(note, Number(prod.purchaseRate) || 0)
+                    : note,
               createdAt: serverTimestamp(),
             });
           }
@@ -3183,7 +3189,7 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
 
       // The unit cost each movement brought in or took out, when it changed the average.
       const movedCost = (mv: StockMovement) =>
-        isManufacturing(voucher) ? (mv.movementType === 'in' ? Number(mv.rate) || 0 : null) : noteUnitCost(mv.notes);
+        isManufacturing(voucher) ? Number(mv.rate) || 0 : noteUnitCost(mv.notes) ?? noteIssueCost(mv.notes);
       const restoreCost =
         stockMoves.some(({ mv }) => movedCost(mv) !== null) && (await mayChangeItemCost(tx, uid, bizSnap.data()));
 
@@ -4793,7 +4799,7 @@ export async function generateInvoiceFromRecurringRule(
 
   const dueDate = computeNextRunDate(runDate, 'weekly'); // default net-7 due date
   const firstSeq = Number(business.sequences?.sales) || 1;
-  const post = (invNumber: string) => postVoucher(uid, {
+  const post = (invNumber: string, key: string) => postVoucher(uid, {
     voucherType: 'sales',
     voucherNumber: invNumber,
     date: runDate,
@@ -4827,14 +4833,15 @@ export async function generateInvoiceFromRecurringRule(
     isDraft: rule.autoMode === 'draft',
     templateId: rule.templateId,
     termsAndConditions: rule.termsAndConditions,
-    idempotencyKey,
+    idempotencyKey: key,
   });
 
   // A number typed by hand earlier may be in the way; take the next free one.
   let created: Voucher | null = null;
   for (let step = 0; !created; step++) {
     try {
-      created = await post(formatDocSequenceNumber(business, 'sales', firstSeq + step));
+      const invNumber = formatDocSequenceNumber(business, 'sales', firstSeq + step);
+      created = await postUnlessCancelled(idempotencyKey, (key) => post(invNumber, key));
     } catch (error) {
       if (step >= 50 || !(error instanceof Error) || !error.message.startsWith('Duplicate ')) throw error;
     }
@@ -5721,6 +5728,16 @@ export async function generateDueRecurringExpenses(
 }
 
 /**
+ * Posting with a fixed key returns what was posted before. If that entry was cancelled since, the next key is
+ * used, so doing it again really posts it.
+ */
+async function postUnlessCancelled(key: string, post: (idempotencyKey: string) => Promise<Voucher>): Promise<Voucher> {
+  let voucher = await post(key);
+  for (let n = 2; voucher.status === 'cancelled' && n <= 20; n++) voucher = await post(`${key}_${n}`);
+  return voucher;
+}
+
+/**
  * Day-end cash closing for one cash/bank account. Compares the counted amount with the ledger's
  * expected closing balance and posts the difference (over → Other Income, short → Other Expenses)
  * as a journal through postVoucher, so period locks, account checks and atomicity all apply.
@@ -5748,7 +5765,7 @@ export async function postCashClosing(
   if (lines.length === 0) return { summary, difference: 0, voucher: null };
 
   const stamp = date.replace(/-/g, '');
-  const voucher = await postVoucher(uid, {
+  const post = (idempotencyKey: string) => postVoucher(uid, {
     voucherType: 'journal',
     voucherNumber: `CLS-${stamp}-${cashAccount.id.slice(-6).toUpperCase()}`,
     date,
@@ -5766,8 +5783,9 @@ export async function postCashClosing(
     accounts,
     products: [],
     business,
-    idempotencyKey: `cls_${cashAccount.id}_${stamp}`,
+    idempotencyKey,
   });
+  const voucher = await postUnlessCancelled(`cls_${cashAccount.id}_${stamp}`, post);
   return { summary, difference, voucher };
 }
 

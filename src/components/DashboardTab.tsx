@@ -39,6 +39,7 @@ import {
   generateFinancialReports,
   isService,
   periodAmount,
+  withoutYearClose,
 } from '../lib/accountingEngine';
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
@@ -234,7 +235,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     // Income and expenses of the chosen period, like the profit beside them.
     const periodBalances = computeAccountBalances(
       accounts,
-      journalEntries,
+      withoutYearClose(journalEntries),
       dateFilter.from || undefined,
       dateFilter.to || undefined
     );

@@ -1,7 +1,7 @@
 /** Profit & Loss, Trading Account and Cash Flow laid out as statements: sections, lines, totals. */
 import type { Account, JournalEntry } from '../types/accounting';
 import { round2 } from '../types/accounting';
-import { computeAccountBalances, periodAmount } from './accountingEngine';
+import { computeAccountBalances, periodAmount, withoutYearClose } from './accountingEngine';
 import type { CashFlowStatementData, FinancialStatements } from './accountingEngine';
 
 export interface StatementLine {
@@ -26,7 +26,7 @@ type Period = { accounts: Account[]; journalEntries: JournalEntry[]; dateFrom?: 
 
 /** Income or expense accounts of the period, except those already inside sales and cost of sales. */
 function accountLines(period: Period, category: 'Income Accounts' | 'Expense Accounts', skip: string[]): StatementLine[] {
-  return computeAccountBalances(period.accounts, period.journalEntries, period.dateFrom, period.dateTo)
+  return computeAccountBalances(period.accounts, withoutYearClose(period.journalEntries), period.dateFrom, period.dateTo)
     .filter((b) => b.category === category && !skip.includes(b.systemCode || ''))
     .map((b) => ({ label: b.name, accountId: b.id, amount: periodAmount(b, period.dateFrom) }))
     .filter((l) => Math.abs(l.amount) > 0.001)

@@ -941,7 +941,7 @@ export const InventoryTab: React.FC = () => {
                           {m.fromLocation && m.toLocation
                             ? `${m.fromLocation} -> ${m.toLocation} `
                             : ''}
-                          {m.notes}
+                          {stripCostNote(m.notes)}
                         </td>
                       </tr>
                     ))}
@@ -1178,7 +1178,7 @@ export const InventoryTab: React.FC = () => {
                           {r.movementType.replace('_', ' ')}
                         </td>
                         <td className="px-2.5 py-1.5 text-slate-500">
-                          {[r.voucherNumber, r.batchNumber ? `B:${r.batchNumber}` : '', r.notes]
+                          {[r.voucherNumber, r.batchNumber ? `B:${r.batchNumber}` : '', stripCostNote(r.notes)]
                             .filter(Boolean)
                             .join(' · ') || '-'}
                         </td>

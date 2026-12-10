@@ -1441,7 +1441,7 @@ export function generateLedgerExpenseAnalytics(params: {
   let totalAmount = 0;
   for (const e of journalEntries) {
     const acc = spending.get(e.accountId);
-    if (!acc) continue;
+    if (!acc || isYearClose(e)) continue;
     if (dateFrom && e.date < dateFrom) continue;
     if (dateTo && e.date > dateTo) continue;
     const amount = subMoney(e.debit || 0, e.credit || 0);
@@ -1484,6 +1484,8 @@ export interface FinancialStatements {
   otherIncome: number;
   operatingExpenses: number;
   netProfit: number;
+  /** Profit not yet moved into capital by a year-end close (the figure the balance sheet carries). */
+  unclosedProfit: number;
   assets: Array<{ name: string; category: string; amount: number }>;
   liabilitiesAndCapital: Array<{ name: string; category: string; amount: number }>;
   totalAssets: number;
@@ -1516,6 +1518,13 @@ const inventorySigned = (balances: AccountWithBalance[]) => {
   return ledger ? (ledger.balanceSide === 'Dr' ? ledger.netBalance : -ledger.netBalance) : 0;
 };
 
+/** The entry that moves a closed year's profit into capital. */
+export const isYearClose = (e: Pick<JournalEntry, 'voucherType' | 'voucherNumber'>) =>
+  e.voucherType === 'journal' && /^YEC-\d{8}$/.test(e.voucherNumber || '');
+
+/** For anything that reports income or spending: closing a year must not empty that year's reports. */
+export const withoutYearClose = (entries: JournalEntry[]) => entries.filter((e) => !isYearClose(e));
+
 export function generateFinancialReports(params: {
   accounts: Account[];
   journalEntries: JournalEntry[];
@@ -1538,6 +1547,8 @@ export function generateFinancialReports(params: {
     dateTo,
   } = params;
   const balances = computeAccountBalances(accounts, journalEntries, dateFrom, dateTo);
+  // Profit is worked out without the year-closing entries; the balances above keep them.
+  const plBalances = computeAccountBalances(accounts, withoutYearClose(journalEntries), dateFrom, dateTo);
 
   const movementsOf = new Map<string, StockMovement[]>();
   for (const m of stockMovements) {
@@ -1626,7 +1637,7 @@ export function generateFinancialReports(params: {
   }
 
   const byCode = (code: string) => {
-    const found = balances.find((b) => b.systemCode === code);
+    const found = plBalances.find((b) => b.systemCode === code);
     return found ? periodAmount(found, dateFrom) : 0;
   };
   const netSales = subMoney(byCode('SALES_MAIN'), byCode('DISCOUNT_ALLOWED'));
@@ -1640,7 +1651,7 @@ export function generateFinancialReports(params: {
   );
 
   const otherIncome = round2(
-    balances
+    plBalances
       .filter(
         (b) =>
           b.category === 'Income Accounts' &&
@@ -1651,7 +1662,7 @@ export function generateFinancialReports(params: {
   );
 
   const operatingExpenses = round2(
-    balances
+    plBalances
       .filter(
         (b) =>
           b.category === 'Expense Accounts' &&
@@ -1663,6 +1674,12 @@ export function generateFinancialReports(params: {
   );
 
   const netProfit = subMoney(addMoney(grossProfit, otherIncome), operatingExpenses);
+  // Profit already moved into capital by closing a year must not also show as profit to date.
+  const resultIds = new Set(accounts.filter((a) => a.category === 'Income Accounts' || a.category === 'Expense Accounts').map((a) => a.id));
+  const closedProfit = journalEntries
+    .filter((e) => isYearClose(e) && resultIds.has(e.accountId) && (!dateTo || e.date <= dateTo))
+    .reduce((s, e) => addMoney(s, subMoney(e.debit || 0, e.credit || 0)), 0);
+  const unclosedProfit = dateFrom ? netProfit : subMoney(netProfit, closedProfit);
 
   const assetAccounts: Array<{ name: string; category: string; amount: number }> = balances
     .filter(
@@ -1698,11 +1715,11 @@ export function generateFinancialReports(params: {
     )
     .map((b) => ({ name: b.name, category: b.category, amount: b.displayBalance }));
 
-  if (Math.abs(netProfit) > 0.001) {
+  if (Math.abs(unclosedProfit) > 0.001) {
     liabilityAccounts.push({
-      name: netProfit >= 0 ? 'Net Profit (Current Period)' : 'Net Loss (Current Period)',
+      name: unclosedProfit >= 0 ? 'Net Profit (Current Period)' : 'Net Loss (Current Period)',
       category: 'Retained Earnings',
-      amount: netProfit,
+      amount: unclosedProfit,
     });
   }
 
@@ -1793,6 +1810,7 @@ export function generateFinancialReports(params: {
     otherIncome,
     operatingExpenses,
     netProfit,
+    unclosedProfit,
     assets: assetAccounts,
     liabilitiesAndCapital: liabilityAccounts,
     totalAssets,
