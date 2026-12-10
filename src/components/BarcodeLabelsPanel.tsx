@@ -112,7 +112,7 @@ export const BarcodeLabelsPanel: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2">
         <input
           type="text"
           value={search}
@@ -133,7 +133,7 @@ export const BarcodeLabelsPanel: React.FC = () => {
 
       {message && <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">{message}</div>}
 
-      <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100">
+      <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
         {visible.length === 0 && <p className="p-6 text-center text-xs text-slate-500">No products found.</p>}
         {visible.map((product) => {
           const code = codeOf(product);

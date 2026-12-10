@@ -9,7 +9,6 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
-  ChevronRight,
   Coins,
   Edit2,
   CreditCard,
@@ -48,7 +47,8 @@ import {
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { ENTRY_INPUT, EntryAddCard, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
-import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
+import { HeroStat, LIST_ROW_LAZY, TabHeader } from './TabHeader';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { isReversibleCheque } from '../lib/cheques';
 import { isUnpaid, reminderText, whatsAppUrl } from '../lib/accountActivity';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
@@ -57,8 +57,11 @@ interface AccountsTabProps {
   initialCategory?: string;
   autoOpenCreate?: boolean;
   onAutoOpenConsumed?: () => void;
+  /** Wide screens show the account beside the list, so the app must not open it over the page. */
+  onInline?: (inline: boolean) => void;
 }
 
+const AccountScreen = React.lazy(() => import('./AccountScreen').then((m) => ({ default: m.AccountScreen })));
 // Carries the PDF library, so it is fetched only when a cheque is printed.
 const ChequePrintModal = React.lazy(() => import('./ChequePrintModal').then((m) => ({ default: m.ChequePrintModal })));
 
@@ -78,6 +81,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   initialCategory = 'All',
   autoOpenCreate = false,
   onAutoOpenConsumed,
+  onInline,
 }) => {
   const formatDate = useFormatDate();
   const {
@@ -88,6 +92,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
     journalEntries,
     vouchers,
     openAccount,
+    activeAccountId,
     openVoucherModal,
     messageSettings,
     accountRequest,
@@ -102,6 +107,13 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [groupFilter, setGroupFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const ur = business?.language === 'ur';
+  const split = wide && viewMode === 'coa';
+  useEffect(() => {
+    onInline?.(split);
+    return () => onInline?.(false);
+  }, [split]);
 
   // Bank Reconciliation state
   const [reconAccountId, setReconAccountId] = useState<string>('');
@@ -646,36 +658,34 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
         ]}
         selected={viewMode}
         onSelect={(key) => setViewMode(key as typeof viewMode)}
+        hero={
+          viewMode === 'coa' && !showDeleted ? (
+            <div className="grid grid-cols-3 gap-2" data-testid="account-summary">
+              {(
+                [
+                  ['Customers', 'To receive', summary.toReceive],
+                  ['Suppliers', 'To pay', summary.toPay],
+                  ['Cash-in-hand', 'Cash & bank', summary.cashBank],
+                ] as const
+              ).map(([cat, label, amount]) => (
+                <HeroStat
+                  key={label}
+                  label={label}
+                  value={formatCurrency(amount, currency)}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setGroupFilter('All');
+                  }}
+                />
+              ))}
+            </div>
+          ) : null
+        }
       />
 
       {viewMode === 'coa' && (
-        <>
-      {!showDeleted && (
-        <div className="grid grid-cols-3 gap-2" data-testid="account-summary">
-          {(
-            [
-              ['Customers', 'To receive', summary.toReceive, 'text-[#087C46]'],
-              ['Suppliers', 'To pay', summary.toPay, 'text-red-600'],
-              ['Cash-in-hand', 'Cash & bank', summary.cashBank, 'text-slate-900'],
-            ] as const
-          ).map(([cat, label, amount, color]) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => {
-                setSelectedCategory(cat);
-                setGroupFilter('All');
-              }}
-              className="bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer min-w-0"
-            >
-              <span className="block text-[11px] text-slate-500 truncate">{label}</span>
-              <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${color}`}>
-                {formatCurrency(amount, currency)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+        <div className={split ? 'grid grid-cols-[360px_minmax(0,1fr)] gap-4 items-start' : undefined}>
+        <div className="space-y-3 min-w-0">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
@@ -686,7 +696,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
               aria-label="Search accounts"
-              className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white focus:outline-none focus:border-[#087C46]"
+              className="w-full ps-9 pe-3 min-h-[44px] text-sm border border-slate-200 rounded-2xl bg-white focus:outline-none focus:border-[#087C46]"
             />
           </div>
           {availableGroups.length > 0 && (
@@ -750,8 +760,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       )}
 
       {/* Account list: tapping a row opens the account screen */}
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-          <ListHeading start="Name" end="Balance" />
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           {filtered.length === 0 ? (
             <div className="p-8 text-center space-y-2">
               <p className="text-sm text-slate-500">{t.common.noRecords}</p>
@@ -774,24 +783,35 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   .map((word) => Array.from(word)[0] || '')
                   .join('')
                   .toUpperCase();
+                const settled = Math.abs(acc.netBalance) <= 0.001;
+                const word = settled
+                  ? ur ? 'برابر' : 'settled'
+                  : acc.category === 'Customers'
+                    ? acc.balanceSide === 'Dr' ? (ur ? 'وصول کرنا ہے' : 'to receive') : ur ? 'پیشگی' : 'advance'
+                    : acc.category === 'Suppliers'
+                      ? acc.balanceSide === 'Cr' ? (ur ? 'ادا کرنا ہے' : 'to pay') : ur ? 'پیشگی' : 'advance'
+                      : acc.balanceSide;
+                const tone = settled
+                  ? 'text-slate-500'
+                  : owesUs
+                    ? 'text-[#087C46]'
+                    : acc.category === 'Suppliers' && acc.balanceSide === 'Cr'
+                      ? 'text-red-600'
+                      : 'text-slate-900';
+                const open = split && acc.id === activeAccountId;
                 return (
-                  <div key={acc.id} className={`flex items-center ${LIST_ROW_LAZY}`}>
+                  <div key={acc.id} className={`flex items-center ${open ? 'bg-emerald-50' : ''} ${LIST_ROW_LAZY}`}>
                     <button
                       onClick={() => openAccount(acc.id)}
-                      className="flex-1 min-w-0 px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                      aria-current={open ? 'true' : undefined}
+                      className="flex-1 min-w-0 min-h-[64px] px-3 py-2.5 flex items-center justify-between gap-2 text-start hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        {isParty ? (
-                          <span className="w-11 h-11 rounded-full border-2 border-teal-500 text-teal-700 text-sm font-semibold flex items-center justify-center shrink-0">
-                            {initials}
-                          </span>
-                        ) : (
-                          <span className={`w-8 h-8 rounded flex items-center justify-center shrink-0 ${iconMeta.color}`}>
-                            {iconMeta.icon}
-                          </span>
-                        )}
+                        <span className={`w-11 h-11 rounded-2xl text-sm font-bold flex items-center justify-center shrink-0 ${iconMeta.color}`}>
+                          {isParty ? initials : iconMeta.icon}
+                        </span>
                         <div className="min-w-0">
-                          <div dir="auto" className="text-sm font-semibold text-slate-900 truncate">{acc.name}</div>
+                          <div dir="auto" className="text-sm font-bold text-slate-900 truncate">{acc.name}</div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {isParty ? (acc.phone ? <bdi dir="ltr">{acc.phone}</bdi> : 'No phone saved') : t.categories[acc.category]}
                             {!isParty && acc.subGroup ? ` · ${acc.subGroup}` : ''}
@@ -799,16 +819,11 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0 ml-2">
-                        <div className="text-right">
-                          <div className={`text-sm font-semibold font-mono-num ${owesUs ? 'text-red-600' : 'text-slate-900'}`}>
-                            {formatCurrency(acc.netBalance, currency)}
-                          </div>
-                          <div className="text-[10px] font-semibold text-slate-500">
-                            {acc.balanceSide} · {acc.transactionCount} txns
-                          </div>
+                      <div className="text-end shrink-0">
+                        <div className={`text-sm font-bold tabular-nums ${tone}`}>{formatCurrency(acc.netBalance, currency)}</div>
+                        <div className="text-[10px] font-semibold text-slate-500">
+                          {word} · {acc.transactionCount} {ur ? 'لین دین' : 'txns'}
                         </div>
-                        {!owesUs && <ChevronRight className="w-4 h-4 text-slate-400" />}
                       </div>
                     </button>
                     {owesUs && (
@@ -818,7 +833,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                         rel="noopener noreferrer"
                         aria-label={`Send WhatsApp reminder to ${acc.name}`}
                         title="WhatsApp reminder"
-                        className="mr-2.5 w-10 h-10 shrink-0 rounded-full bg-[#25D366] text-white flex items-center justify-center hover:brightness-95"
+                        className="me-2.5 w-10 h-10 shrink-0 rounded-2xl bg-[#25D366] text-white flex items-center justify-center hover:brightness-95"
                       >
                         <MessageCircle className="w-5 h-5" />
                       </a>
@@ -829,8 +844,20 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             </div>
           )}
         </div>
+        </div>
 
-      </>
+        {split && (
+          <div className="sticky top-14 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-slate-100 min-w-0">
+            {activeAccountId ? (
+              <React.Suspense fallback={<p className="p-8 text-center text-sm text-slate-500">Loading...</p>}>
+                <AccountScreen key={activeAccountId} accountId={activeAccountId} embedded />
+              </React.Suspense>
+            ) : (
+              <p className="p-10 text-center text-sm text-slate-500">{ur ? 'اسٹیٹمنٹ دیکھنے کے لیے کوئی کھاتہ منتخب کریں۔' : 'Select an account to see its statement here.'}</p>
+            )}
+          </div>
+        )}
+        </div>
       )}
 
       {/* VIEW 2: BANK RECONCILIATION */}

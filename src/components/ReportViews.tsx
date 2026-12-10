@@ -30,7 +30,7 @@ export const SummaryCards: React.FC<{ items: Array<[string, string]> }> = ({ ite
       return (
         <div
           key={label}
-          className={`min-w-0 rounded-md border px-3 py-2 ${wide} ${
+          className={`min-w-0 rounded-2xl border px-3 py-2 ${wide} ${
             headline ? 'bg-[#087C46] border-[#087C46] text-white' : 'bg-white border-slate-200 text-slate-900'
           }`}
         >
@@ -59,7 +59,7 @@ export const ReportTable: React.FC<{
   const numeric = new Set(layout.numeric || []);
 
   if (rows.length === 0) {
-    return <div className="bg-white border border-slate-200 rounded-md p-8 text-center text-sm text-slate-500">{empty}</div>;
+    return <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">{empty}</div>;
   }
 
   const groups: Array<{ title: string; rows: (string | number)[][] }> = [];
@@ -127,7 +127,7 @@ export const ReportTable: React.FC<{
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md">
+    <div className="bg-white border border-slate-200 rounded-2xl">
       {/* Phones and tablets: one card per line */}
       <div className="lg:hidden">
         {groups.map((g) => (
@@ -221,7 +221,7 @@ export const StatementView: React.FC<{ statement: Statement; currency: string }>
   const loss = statement.result.amount < 0;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md overflow-hidden lg:max-w-3xl lg:mx-auto">
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden lg:max-w-3xl lg:mx-auto">
       {statement.sections.map((section) => {
         const open = !closed.includes(section.title);
         return (
