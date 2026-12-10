@@ -125,7 +125,7 @@ await step('Give payment 500: it is an expense, paid 500 and left 700', async ()
 
 await step('Edit the payment 500 -> 600: left 600', async () => {
   await page.locator('[aria-label="Edit payment"]').first().click(); await wait(1500);
-  const input = page.getByRole('dialog').getByText('Total (Rs=)').locator('xpath=..').locator('input').first();
+  const input = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   if (num(await input.inputValue()) !== 500) throw new Error('form did not open with 500');
   await input.fill('600');
   await button('Save').click(); await wait(5000);

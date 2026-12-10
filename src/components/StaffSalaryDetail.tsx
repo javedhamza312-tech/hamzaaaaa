@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, FileDown, MessageCircle, Phone } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
+import { amountForAccount } from '../lib/expenseLines';
 import { exportReportPDF } from '../lib/exportUtils';
 import { messageUrl } from '../lib/messageTemplates';
 import { requestMoreSection } from '../lib/moreSectionRequest';
@@ -23,11 +24,13 @@ const initials = (name: string) =>
  * nothing posted to the account disappears.
  */
 export const StaffSalaryDetail: React.FC<{
+  /** The salary account being shown. */
+  accountId: string;
   /** The account's vouchers, newest first. */
   vouchers: Voucher[];
   search: string;
   onOpenVoucher: (voucher: Voucher) => void;
-}> = ({ vouchers: accountEntries, search, onOpenVoucher }) => {
+}> = ({ accountId, vouchers: accountEntries, search, onOpenVoucher }) => {
   const { business, vouchers, employees, salarySlips, salaryPayments, pieceRecords, setActiveTab, openAccount } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
@@ -280,7 +283,7 @@ export const StaffSalaryDetail: React.FC<{
             {ur ? 'دیگر اندراج (کسی فرد سے جڑے نہیں)' : 'Other entries (not linked to a person)'}
           </h4>
           <div className="divide-y divide-slate-100">
-            {others.map((v) => row(v.id, v.narration || v.voucherNumber, `${formatDate(v.date)} · ${v.voucherNumber}`, v.grandTotal, () => onOpenVoucher(v)))}
+            {others.map((v) => row(v.id, v.narration || v.voucherNumber, `${formatDate(v.date)} · ${v.voucherNumber}`, amountForAccount(v, accountId), () => onOpenVoucher(v)))}
           </div>
         </section>
       )}

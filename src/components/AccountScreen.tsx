@@ -33,6 +33,7 @@ import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVo
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
 import { useBackToClose } from '../lib/useBackToClose';
 import { StaffSalaryDetail } from './StaffSalaryDetail';
+import { amountForAccount, splitLines } from '../lib/expenseLines';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { MenuItem, ScreenMenu } from './ScreenMenu';
@@ -573,7 +574,7 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
             </div>
           </div>
         ) : paysStaff ? (
-          <StaffSalaryDetail vouchers={related} search={search} onOpenVoucher={show} />
+          <StaffSalaryDetail accountId={account.id} vouchers={related} search={search} onOpenVoucher={show} />
         ) : (
           <div className={`p-3 pb-6 grid gap-2.5 content-start items-start ${embedded ? '' : 'lg:grid-cols-2'}`}>
             {list.length === 0 && (
@@ -591,7 +592,11 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
               const party = v.partyName || v.primaryAccountName || nameOf(v.primaryAccountId) || '';
               // Receipts and payments name the cash or bank account first, then the other party.
               const second = money ? v.paymentAccountName || nameOf(v.paymentAccountId) : party;
-              const third = money ? party : items || v.narration || '';
+              // An expense with several items lists each of them with its amount.
+              const expenses = splitLines(v)
+                .map((l) => `${l.accountName}: ${formatNumber(l.debit)}`)
+                .join(', ');
+              const third = money ? expenses || party : items || v.narration || '';
               return (
                 <React.Fragment key={v.id}>
                   {heading && (
@@ -608,7 +613,7 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
                       <span className="flex-1 min-w-0">
                         <span className="flex justify-between gap-2 font-bold text-slate-900">
                           <span className="truncate">{voucherLabel(v, t.vouchers)}</span>
-                          <span className="shrink-0 tabular-nums">{formatCurrency(v.grandTotal, v.currencyCode || currency)}</span>
+                          <span className="shrink-0 tabular-nums">{formatCurrency(amountForAccount(v, account.id), v.currencyCode || currency)}</span>
                         </span>
                         <span className="flex justify-between gap-2 text-xs text-slate-600">
                           <span className="truncate">{v.voucherNumber} · {second}</span>

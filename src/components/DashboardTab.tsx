@@ -47,6 +47,7 @@ import { DueClientsModal } from './DueClientsModal';
 import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { isManufacturing } from '../lib/manufacturing';
 import { dueClients } from '../lib/dueClients';
+import { splitLines } from '../lib/expenseLines';
 import { setVoucherPaidMark } from '../services/firestoreService';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
@@ -315,7 +316,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             .reduce((s, v) => s + v.grandTotal, 0) +
           slice
             .filter((v) => v.voucherType === 'payment' && !supplierIds.has(v.partyAccountId || ''))
-            .reduce((s, v) => s + v.grandTotal, 0)
+            .reduce((s, v) => {
+              // In an expense with several items, an item paid to a supplier is not new spending.
+              const lines = splitLines(v);
+              return s + (lines.length ? lines.reduce((t, l) => t + (supplierIds.has(l.accountId) ? 0 : l.debit), 0) : v.grandTotal);
+            }, 0)
       );
       const collected = round2(
         slice
