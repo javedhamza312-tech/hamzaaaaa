@@ -7,8 +7,9 @@ import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays }
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { EDIT_REASON } from '../lib/correctVoucher';
+import { liveSuccessor, paidOnEntry } from '../lib/settlement';
 import { splitLabel, splitLines } from '../lib/expenseLines';
-import { cancelVoucherWithReversal, createAccount, postVoucher } from '../services/firestoreService';
+import { cancelVoucherWithReversal, createAccount, keepEarlierSettlements, postVoucher } from '../services/firestoreService';
 import {
   Account,
   JournalLineInput,
@@ -357,7 +358,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const [paidAmountInput, setPaidAmountInput] = useState(
     amountSeed
       ? amountSeed.paidAmount
-        ? String(amountSeed.paidAmount)
+        ? String((prefill?.replaces ? paidOnEntry(amountSeed) : amountSeed.paidAmount) || '')
         : ''
       : prefill?.linkedVoucher
         ? String(prefill.linkedVoucher.remainingAmount)
@@ -536,7 +537,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       const lv = vouchers.find((v) => v.id === linkedVoucherId);
       if (lv) {
         if (lv.partyAccountId) setPartyAccountId(lv.partyAccountId);
-        if (type === 'receipt' || type === 'payment') {
+        // When correcting an entry, keep its own amount rather than what is now left on the invoice.
+        if ((type === 'receipt' || type === 'payment') && amountSeed?.linkedVoucherId !== linkedVoucherId) {
           setReceiptAmount(String(lv.remainingAmount));
         }
       }
@@ -596,7 +598,9 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       let finalTotal = 0;
       let finalPaid = 0;
       let validItems: VoucherLineItem[] = [];
-      const linkedVoucher = vouchers.find((v) => v.id === linkedVoucherId) || null;
+      const chosenInvoice = vouchers.find((v) => v.id === linkedVoucherId) || null;
+      // The invoice may have been edited since: its corrected copy is the one that takes the money.
+      const linkedVoucher = chosenInvoice ? liveSuccessor(chosenInvoice, vouchers) : null;
       let singlePartyId = partyAccountId;
       let splitDebits: JournalLineInput[] | undefined;
       let partyLabelText: string | undefined;
@@ -719,7 +723,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       if (prefill?.replaces && !saveAsDraft) {
         await cancelVoucherWithReversal(uid, prefill.replaces, EDIT_REASON);
       }
-      const saved = await postVoucher(uid, {
+      let saved = await postVoucher(uid, {
         voucherType: type,
         voucherNumber,
         date,
@@ -755,6 +759,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         // One key per opened form: a double-click or retry can never post the voucher twice.
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
+      if (prefill?.replaces && !saveAsDraft) saved = await keepEarlierSettlements(uid, prefill.replaces, saved);
 
       if (!saveAsDraft) {
         prefill?.onSaved?.(saved);

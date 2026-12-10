@@ -514,7 +514,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
       return;
     }
     try {
-      if (reverse) await cancelVoucherWithReversal(activeBusinessId, voucher!, 'Cheque bounced');
+      if (reverse) await cancelVoucherWithReversal(activeBusinessId, voucher!, 'Cheque bounced', { datedToday: true });
       await updateChequeStatus(activeBusinessId, nextStatus, entryIds, voucherId);
       setBannerNotice(
         reverse

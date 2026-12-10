@@ -29,7 +29,8 @@ import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeInvoiceTotals } from '../lib/invoiceTotals';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { EDIT_REASON } from '../lib/correctVoucher';
-import { cancelVoucherWithReversal, postVoucher, saveProduct } from '../services/firestoreService';
+import { paidOnEntry } from '../lib/settlement';
+import { cancelVoucherWithReversal, keepEarlierSettlements, postVoucher, saveProduct } from '../services/firestoreService';
 import {
   Account,
   AccountWithBalance,
@@ -263,7 +264,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   // Paid Amount (for credit customer invoices)
   const [paidAmountInput, setPaidAmountInput] = useState(
-    editDraft ? String(editDraft.paidAmount || 0) : replaces ? String(replaces.paidAmount || 0) : savedDraft?.paidAmountInput || '0'
+    editDraft ? String(editDraft.paidAmount || 0) : replaces ? String(paidOnEntry(replaces)) : savedDraft?.paidAmountInput || '0'
   );
 
   // Narration, Attachment, Template & Terms
@@ -1000,7 +1001,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       if (replaces && !saveAsDraft) {
         await cancelVoucherWithReversal(uid, replaces, EDIT_REASON);
       }
-      const saved = await postVoucher(uid, {
+      let saved = await postVoucher(uid, {
         voucherType: 'sales',
         voucherNumber: voucherNumber.trim(),
         date,
@@ -1050,6 +1051,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         termsAndConditions,
         idempotencyKey: editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
+      if (replaces && !saveAsDraft) saved = await keepEarlierSettlements(uid, replaces, saved);
 
       clearDraftStorage();
       // The preview and the receipt screens have their own sharing.
