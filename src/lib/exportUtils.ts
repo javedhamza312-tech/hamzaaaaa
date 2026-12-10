@@ -8,6 +8,7 @@ import {
   Voucher,
 } from '../types/accounting';
 import { formatCurrency, formatDateDisplay, numberToWords } from './accountingEngine';
+import { splitLines } from './expenseLines';
 
 /** Human-readable date in the business's chosen format (default DD-MM-YYYY). */
 function fdate(iso: string | undefined, business: { dateFormat?: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'MM/DD/YYYY' } | null | undefined): string {
@@ -82,7 +83,7 @@ function getTemplateAccent(template?: InvoiceTemplateConfig | null): [number, nu
   return hexToRgb(template.accentColor || '#087C46');
 }
 
-function resolveVoucherTitle(voucher: Voucher, template?: InvoiceTemplateConfig | null): string {
+export function resolveVoucherTitle(voucher: Voucher, template?: InvoiceTemplateConfig | null): string {
   if (voucher.voucherType === 'sales') {
     return template?.invoiceTitle || (template?.preset === 'international_tax' ? 'TAX INVOICE' : 'SALES INVOICE');
   }
@@ -160,6 +161,19 @@ export async function exportInvoicePDF(
     y += 3.5;
     doc.text(`Party: ${(voucher.partyName || 'Cash').slice(0, 32)}`, 4, y);
     y += 4;
+
+    if (splitLines(voucher).length > 0) {
+      autoTable(doc, {
+        startY: y,
+        margin: { left: 3, right: 3 },
+        head: [['Expense', 'Amount']],
+        body: splitLines(voucher).map((l) => [l.accountName, formatCurrency(l.debit, '')]),
+        headStyles: { fillColor: accent, textColor: 255, fontSize: 7, cellPadding: 1.2 },
+        bodyStyles: { fontSize: 6.8, cellPadding: 1.2 },
+        columnStyles: { 1: { halign: 'right' } },
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+    }
 
     if (voucher.items && voucher.items.length > 0) {
       autoTable(doc, {
@@ -410,7 +424,7 @@ export async function exportInvoicePDF(
 
   const summaryRows: Array<[string, string]> = [];
   if (voucher.subtotal !== undefined && voucher.items && voucher.items.length > 0) {
-    summaryRows.push(['Subtotal', formatCurrency(voucher.subtotal, currency)]);
+    summaryRows.push(['Subtotal', formatCurrency(voucher.subtotal || 0, currency)]);
   }
   if ((voucher.discountAmount || 0) > 0) {
     const discLabel =
@@ -708,6 +722,11 @@ export function buildWhatsAppInvoiceText(
   lines.push(`*${resolveVoucherTitle(voucher)} #${voucher.voucherNumber}*`);
   lines.push(`Date: ${fdate(voucher.date, business)}${voucher.dueDate ? ` | Due: ${fdate(voucher.dueDate, business)}` : ''}`);
   lines.push(`Party: ${voucher.partyName || 'Cash Sale'}`);
+  if (splitLines(voucher).length > 0) {
+    lines.push('');
+    lines.push('*Expenses:*');
+    for (const l of splitLines(voucher)) lines.push(`• ${l.accountName}: ${formatCurrency(l.debit, currency)}`);
+  }
   if (voucher.items && voucher.items.length > 0) {
     lines.push('');
     lines.push('*Items:*');
@@ -718,8 +737,8 @@ export function buildWhatsAppInvoiceText(
     }
   }
   lines.push('');
-  if (voucher.subtotal !== undefined) {
-    lines.push(`Subtotal: ${formatCurrency(voucher.subtotal, currency)}`);
+  if ((voucher.subtotal || 0) > 0) {
+    lines.push(`Subtotal: ${formatCurrency(voucher.subtotal || 0, currency)}`);
   }
   if ((voucher.discountAmount || 0) > 0) {
     lines.push(`Discount: -${formatCurrency(voucher.discountAmount || 0, currency)}`);

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency, formatNumber, numberToWords } from '../lib/accountingEngine';
 import { canCorrectVoucher } from '../lib/correctVoucher';
+import { splitLines } from '../lib/expenseLines';
 import { buildInvoiceHistory } from '../lib/invoiceHistory';
 import {
   compressImageFileToDataUrl,
@@ -40,6 +41,7 @@ import {
   exportInvoicePDF,
   exportPaymentReceiptPDF,
   generateQrDataUrl,
+  resolveVoucherTitle,
 } from '../lib/exportUtils';
 import { messageUrl } from '../lib/messageTemplates';
 import { useVoucherMessage } from '../lib/useMessageText';
@@ -320,7 +322,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
             </button>
           <div className="min-w-0">
             <h3 className="text-sm font-bold">
-              {activeTemplate?.invoiceTitle || 'Invoice Preview'} — #{voucher.voucherNumber}
+              {voucher.voucherType === 'sales' ? activeTemplate?.invoiceTitle || 'Invoice Preview' : resolveVoucherTitle(voucher)} — #{voucher.voucherNumber}
             </h3>
             <p className="text-[11px] text-emerald-100">
               {voucher.partyName || 'Cash Sale'} · {formatDate(voucher.date)}
@@ -450,7 +452,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
               <div className="text-right shrink-0">
                 <div className="text-xs font-bold uppercase tracking-wider opacity-90">
-                  {activeTemplate?.invoiceTitle || 'INVOICE'}
+                  {voucher.voucherType === 'sales' ? activeTemplate?.invoiceTitle || 'INVOICE' : resolveVoucherTitle(voucher)}
                 </div>
                 <div className="text-base font-bold font-mono-num">
                   #{voucher.voucherNumber}
@@ -480,7 +482,9 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   <div className="text-[11px] font-bold uppercase mb-1" style={{ color: accentColor }}>
                     {voucher.voucherType === 'purchase' || voucher.voucherType === 'debit_note'
                       ? 'Supplier / Vendor'
-                      : 'Bill To'}
+                      : voucher.voucherType === 'payment'
+                        ? 'Paid To'
+                        : 'Bill To'}
                   </div>
                   <div className="text-sm font-bold text-slate-900">
                     {voucher.partyName || 'Cash Sale'}
@@ -522,6 +526,28 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* An expense with several items */}
+              {splitLines(voucher).length > 0 && (
+                <div className="border border-slate-200 rounded overflow-hidden">
+                  <table className="w-full text-xs" data-testid="expense-preview">
+                    <thead className="bg-[#F0F2F5]" style={{ color: accentColor }}>
+                      <tr>
+                        <th className="px-3 py-1.5 text-left">Expense</th>
+                        <th className="px-3 py-1.5 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {splitLines(voucher).map((l, i) => (
+                        <tr key={i}>
+                          <td className="px-3 py-1.5">{l.accountName}</td>
+                          <td className="px-3 py-1.5 text-right font-mono-num">{formatCurrency(l.debit, currency)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               {/* Line Items Table */}
               {voucher.items && voucher.items.length > 0 && (
@@ -606,10 +632,10 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 rounded p-3 space-y-1.5">
-                  {voucher.subtotal !== undefined && (
+                  {(voucher.subtotal || 0) > 0 && (
                     <div className="flex justify-between">
                       <span className="text-slate-600">Subtotal</span>
-                      <span className="font-mono-num">{formatCurrency(voucher.subtotal, currency)}</span>
+                      <span className="font-mono-num">{formatCurrency(voucher.subtotal || 0, currency)}</span>
                     </div>
                   )}
                   {(voucher.discountAmount || 0) > 0 && (

@@ -783,6 +783,30 @@ export function buildVoucherJournalLines(params: {
   }
 
   if (voucherType === 'payment') {
+    // Several expenses paid together: one debit per item, one credit for the money.
+    const split = (manualLines || []).filter((l) => l.accountId && l.debit > 0);
+    if (split.length > 0) {
+      if (!paymentAccount) throw new Error('Select the Cash or Bank account used for this payment.');
+      if (split.some((l) => l.accountId === paymentAccount.id)) {
+        throw new Error(`"${paymentAccount.name}" cannot be both paid from and paid to.`);
+      }
+      return assertBalancedLines([
+        ...split.map((l) => ({
+          ...l,
+          debit: round2(l.debit),
+          credit: 0,
+          narration: l.narration || narration || `Payment via ${paymentAccount.name}`,
+        })),
+        {
+          accountId: paymentAccount.id,
+          accountName: paymentAccount.name,
+          accountCategory: paymentAccount.category,
+          debit: 0,
+          credit: round2(grandTotal),
+          narration: narration || 'Expenses paid',
+        },
+      ]);
+    }
     if (!partyAccount || !paymentAccount) {
       throw new Error('Payment voucher requires both paying Cash/Bank and Party/Expense account.');
     }

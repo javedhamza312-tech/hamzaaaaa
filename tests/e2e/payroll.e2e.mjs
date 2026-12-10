@@ -93,7 +93,7 @@ const givePay = async (label, amount, note) => {
   if (amount !== null) await box.getByLabel('Amount to give').fill(String(amount));
   if (note) await box.getByLabel('Payment note').fill(note);
   await box.getByRole('button', { name: 'Continue' }).click(); await wait(1500);
-  const input = page.getByRole('dialog').getByText('Total (Rs=)').locator('xpath=..').locator('input').first();
+  const input = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   const shown = num(await input.inputValue());
   const select = page.locator('select').filter({ visible: true }).filter({ has: page.locator('option', { hasText: /^Operating Expenses/ }) }).first();
   await select.selectOption({ label: 'Operating Expenses' });
@@ -145,7 +145,7 @@ await step('Edit on a payment line: change 8,000 to 9,000, the old expense is re
   await openRow();
   const line = page.getByTestId('payment-lines').locator('div').filter({ hasText: 'week 2' }).first();
   await line.getByRole('button', { name: 'Edit payment' }).click(); await wait(1500);
-  const input = page.getByRole('dialog').getByText('Total (Rs=)').locator('xpath=..').locator('input').first();
+  const input = page.getByRole('dialog').getByLabel('Amount', { exact: true });
   if (num(await input.inputValue()) !== 8000) throw new Error('form did not open with 8,000: ' + (await input.inputValue()));
   await input.fill('9000');
   await button('Save').click(); await wait(5000);

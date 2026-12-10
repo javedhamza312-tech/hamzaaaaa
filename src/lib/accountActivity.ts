@@ -2,6 +2,7 @@
 import { todayISO, type AccountWithBalance, type BusinessProfile, type JournalEntry, type Voucher } from '../types/accounting';
 import { formatCurrency } from './accountingEngine';
 import { DEFAULT_TEMPLATES, fillTemplate, messageUrl } from './messageTemplates';
+import { splitLines } from './expenseLines';
 
 /**
  * Every voucher that touches the account: as party or sales/purchase account, or through a ledger
@@ -44,6 +45,7 @@ export function matchesVoucher(v: Voucher, search: string): boolean {
     v.date.split('-').reverse().join('-'),
     String(v.grandTotal),
     ...(v.items || []).map((i) => i.name),
+    ...splitLines(v).map((l) => l.accountName),
   ].some((text) => String(text || '').toLowerCase().includes(q));
 }
 

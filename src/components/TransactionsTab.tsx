@@ -35,6 +35,7 @@ import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { isStockEntryVoucher, requestStockEntryEdit } from '../lib/pendingStockEdit';
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
+import { splitLines } from '../lib/expenseLines';
 import { ManufacturingJournal } from './ManufacturingJournal';
 import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -276,7 +277,8 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         q &&
         !v.voucherNumber.toLowerCase().includes(q) &&
         !(v.partyName || '').toLowerCase().includes(q) &&
-        !(v.narration || '').toLowerCase().includes(q)
+        !(v.narration || '').toLowerCase().includes(q) &&
+        !splitLines(v).some((l) => l.accountName.toLowerCase().includes(q))
       ) {
         return false;
       }

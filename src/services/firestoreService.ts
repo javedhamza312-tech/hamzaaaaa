@@ -2216,6 +2216,8 @@ export async function postVoucher(
     convertedFromType?: string;
     items?: VoucherLineItem[];
     manualLines?: JournalLineInput[];
+    /** Shown as the party when a voucher has several (an expense with many items). */
+    partyLabel?: string;
     subtotal: number;
     itemDiscountTotal?: number;
     invoiceDiscountAmount?: number;
@@ -2548,7 +2550,7 @@ export async function postVoucher(
     dueDate: sanitizeStr(dueDate, 10),
     poNumber: sanitizeStr(poNumber, 60),
     partyAccountId: partyAccount?.id || '',
-    partyName: partyAccount?.name || defaultPartyLabel,
+    partyName: partyAccount?.name || sanitizeStr(params.partyLabel || defaultPartyLabel, 120),
     primaryAccountId: primaryAccount?.id || '',
     primaryAccountName: primaryAccount?.name || '',
     paymentAccountId: paymentAccount?.id || '',

@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackToClose } from '../lib/useBackToClose';
-import { FileDown, Printer, Trash2 } from 'lucide-react';
+import { FileDown, Minus, Plus, Printer, Trash2 } from 'lucide-react';
 import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportInvoicePDF } from '../lib/exportUtils';
 import { EDIT_REASON } from '../lib/correctVoucher';
+import { splitLabel, splitLines } from '../lib/expenseLines';
 import { cancelVoucherWithReversal, createAccount, postVoucher } from '../services/firestoreService';
 import {
   Account,
@@ -41,6 +42,9 @@ import {
   EntryTotal,
   PopupHeader,
 } from './EntryScreen';
+
+/** The ledger keeps at most 50 lines on one voucher. */
+const MAX_EXPENSE_ROWS = 30;
 
 export const VoucherFormModal: React.FC = () => {
   const {
@@ -184,7 +188,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const isInvoiceForm = isSalesSide || isPurchaseSide;
   const seedVoucher = prefill?.editDraft || prefill?.duplicateFrom;
   const prefillMode = prefill?.mode;
-  const isExpenseMode = type === 'payment' && prefillMode === 'expense';
+  // Editing an expense opens the expense form again, so items can be changed or added.
+  const isExpenseMode =
+    type === 'payment' &&
+    (prefillMode === 'expense' ||
+      (!prefillMode &&
+        Boolean(seedVoucher) &&
+        (splitLines(seedVoucher!).length > 0 ||
+          accounts.find((a) => a.id === seedVoucher!.partyAccountId)?.category === 'Expense Accounts')));
+  // A salary or piece work payment is recorded against one person, so it stays a single line.
+  const canAddExpenses = isExpenseMode && !prefill?.onSaved;
   const isSupplierPaymentMode = type === 'payment' && prefillMode === 'supplier_payment';
   const isCustomerReceiptMode = type === 'receipt' && prefillMode === 'customer_receipt';
 
@@ -384,6 +397,17 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     },
   ]);
 
+  // Expense form: what was paid for, one row per item. Most expenses have just one.
+  const rowKeyRef = useRef(0);
+  const newRow = (accountId = '', amount = '') => ({ key: ++rowKeyRef.current, accountId, amount });
+  const [expenseRows, setExpenseRows] = useState(() => {
+    const saved = seedVoucher ? splitLines(seedVoucher) : [];
+    return saved.length ? saved.map((l) => newRow(l.accountId, amountSeed ? String(l.debit) : '')) : [newRow(partyAccountId, receiptAmount)];
+  });
+  const updateExpenseRow = (key: number, patch: { accountId?: string; amount?: string }) =>
+    setExpenseRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const expenseTotal = round2(expenseRows.reduce((s, r) => s + (Number(r.amount) || 0), 0));
+
   // Quick Add Party inline
   const [quickPartyOpen, setQuickPartyOpen] = useState(false);
   const [quickPartyName, setQuickPartyName] = useState('');
@@ -544,7 +568,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       openingType: cat === 'Suppliers' ? 'Cr' : 'Dr',
       phone: quickPartyPhone.trim(),
     });
-    setPartyAccountId(acc.id);
+    if (isExpenseMode) {
+      // The new account goes in the first row still waiting for one, otherwise in a new row.
+      setExpenseRows((rows) => {
+        const empty = rows.find((r) => !r.accountId);
+        if (empty) return rows.map((r) => (r === empty ? { ...r, accountId: acc.id } : r));
+        return canAddExpenses ? [...rows, newRow(acc.id)] : [{ ...rows[0], accountId: acc.id }];
+      });
+    } else {
+      setPartyAccountId(acc.id);
+    }
     setQuickPartyName('');
     setQuickPartyPhone('');
     setQuickPartyOpen(false);
@@ -564,6 +597,9 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       let finalPaid = 0;
       let validItems: VoucherLineItem[] = [];
       const linkedVoucher = vouchers.find((v) => v.id === linkedVoucherId) || null;
+      let singlePartyId = partyAccountId;
+      let splitDebits: JournalLineInput[] | undefined;
+      let partyLabelText: string | undefined;
 
       if (isInvoiceForm) {
         validItems = items.filter((r) => r.name.trim() && r.quantity > 0);
@@ -612,6 +648,39 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         }
         finalTotal = journalTotals.dr;
         finalPaid = journalTotals.dr;
+      } else if (isExpenseMode) {
+        const rows = expenseRows.filter((r) => r.accountId || Number(r.amount));
+        if (rows.some((r) => !(round2(Number(r.amount) || 0) > 0)) || rows.length === 0) {
+          setError('Amount must be greater than zero.');
+          return;
+        }
+        if (rows.some((r) => !r.accountId)) {
+          setError('Please select a Party / Account.');
+          return;
+        }
+        if (rows.length === 1) {
+          singlePartyId = rows[0].accountId;
+        } else {
+          singlePartyId = '';
+          splitDebits = [];
+          for (const row of rows) {
+            const acc = accounts.find((a) => a.id === row.accountId);
+            if (!acc) {
+              setError('The selected party account is still syncing from the database. Please wait a moment and try again.');
+              return;
+            }
+            splitDebits.push({
+              accountId: acc.id,
+              accountName: acc.name,
+              accountCategory: acc.category,
+              debit: round2(Number(row.amount)),
+              credit: 0,
+            });
+          }
+          partyLabelText = splitLabel(splitDebits.map((l) => l.accountName));
+        }
+        finalTotal = round2(rows.reduce((s, r) => s + round2(Number(r.amount)), 0));
+        finalPaid = finalTotal;
       } else {
         const amt = round2(Number(receiptAmount) || 0);
         if (amt <= 0) {
@@ -630,8 +699,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         finalPaid = amt;
       }
 
-      const partyAccount = accounts.find((a) => a.id === partyAccountId) || null;
-      if (partyAccountId && !partyAccount) {
+      const partyAccount = accounts.find((a) => a.id === singlePartyId) || null;
+      if (singlePartyId && !partyAccount) {
         setError('The selected party account is still syncing from the database. Please wait a moment and try again.');
         return;
       }
@@ -662,7 +731,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         linkedVoucher,
         linkedInvoiceNumber: linkedVoucher?.voucherNumber || '',
         items: validItems,
-        manualLines: type === 'journal' ? journalLines : undefined,
+        manualLines: type === 'journal' ? journalLines : splitDebits,
+        partyLabel: partyLabelText,
         subtotal: finalSubtotal,
         discountAmount: finalDiscount,
         taxAmount: finalTax,
@@ -709,16 +779,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   };
 
   const title = isExpenseMode
-    ? 'Create Expense'
+    ? seedVoucher
+      ? 'Edit Expense'
+      : 'Create Expense'
     : isSupplierPaymentMode
       ? 'Payment to Supplier'
       : isCustomerReceiptMode
         ? 'Receipt from Customer'
         : t.vouchers[type];
   const isMoneyForm = type === 'receipt' || type === 'payment' || type === 'contra';
-  const partyLabel = isExpenseMode
-    ? 'Expense Account'
-    : isSupplierPaymentMode
+  const partyLabel = isSupplierPaymentMode
       ? 'Paid To (Supplier)'
       : isCustomerReceiptMode
         ? 'Received From'
@@ -1241,6 +1311,67 @@ const VoucherFormInner: React.FC<InnerProps> = ({
               </>
             ) : (
               <>
+                {isExpenseMode ? (
+                  <div className="space-y-2" data-testid="expense-lines">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {canAddExpenses ? (
+                        <button
+                          type="button"
+                          onClick={() => setExpenseRows((rows) => [...rows, newRow()])}
+                          disabled={expenseRows.length >= MAX_EXPENSE_ROWS}
+                          className="flex items-center gap-1.5 text-[15px] font-semibold text-[#087C46] cursor-pointer disabled:opacity-50"
+                        >
+                          <span className="w-7 h-7 rounded-full bg-[#8BC34A] text-white flex items-center justify-center">
+                            <Plus className="w-4 h-4" strokeWidth={2.5} />
+                          </span>
+                          Paid To
+                        </button>
+                      ) : (
+                        <span className="text-[15px] font-semibold text-[#087C46]">Paid To</span>
+                      )}
+                      <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
+                        + New Expense
+                      </button>
+                    </div>
+                    {expenseRows.map((row, i) => {
+                      const nth = i ? ` ${i + 1}` : '';
+                      return (
+                        <div key={row.key} data-testid="expense-line" className="flex items-center gap-2">
+                          {expenseRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpenseRows((rows) => rows.filter((r) => r.key !== row.key))}
+                              aria-label={`Remove line ${i + 1}`}
+                              className="w-7 h-7 shrink-0 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus className="w-4 h-4" strokeWidth={3} />
+                            </button>
+                          )}
+                          <select
+                            value={row.accountId}
+                            onChange={(e) => updateExpenseRow(row.key, { accountId: e.target.value })}
+                            aria-label={`Expense Account${nth}`}
+                            className={`${ENTRY_INPUT} flex-1`}
+                          >
+                            <option value="">-- Select Expense Account --</option>
+                            <optgroup label="Expense Accounts">{expenseAccounts.map((a) => accountOption(a))}</optgroup>
+                            <optgroup label="Other Accounts">{otherAccounts('Expense Accounts')}</optgroup>
+                          </select>
+                          <div className="w-28 sm:w-36 shrink-0">
+                            <NumericInput
+                              min={0}
+                              value={row.amount}
+                              onValueChange={(raw) => updateExpenseRow(row.key, { amount: raw })}
+                              placeholder="0.00"
+                              aria-label={`${t.common.amount}${nth}`}
+                              className={`${ENTRY_INPUT} !text-end font-semibold font-mono-num`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
                 <EntryRow label={partyLabel}>
                   <div className="flex flex-col items-start gap-1.5">
                     <select
@@ -1250,20 +1381,13 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       className={ENTRY_INPUT}
                     >
                       <option value="">
-                        {isExpenseMode
-                          ? '-- Select Expense Account --'
-                          : isSupplierPaymentMode
+                        {isSupplierPaymentMode
                             ? '-- Select Supplier --'
                             : isCustomerReceiptMode
                               ? '-- Select Customer --'
                               : '-- Select Account --'}
                       </option>
-                      {isExpenseMode ? (
-                        <>
-                          <optgroup label="Expense Accounts">{expenseAccounts.map((a) => accountOption(a))}</optgroup>
-                          <optgroup label="Other Accounts">{otherAccounts('Expense Accounts')}</optgroup>
-                        </>
-                      ) : isSupplierPaymentMode ? (
+                      {isSupplierPaymentMode ? (
                         <>
                           <optgroup label="Suppliers">{supplierAccounts.map((a) => accountOption(a))}</optgroup>
                           <optgroup label="Other Accounts">{otherAccounts('Suppliers')}</optgroup>
@@ -1279,13 +1403,14 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           .map((a) => accountOption(a, true))
                       )}
                     </select>
-                    {(isExpenseMode || isSupplierPaymentMode || isCustomerReceiptMode) && (
+                    {(isSupplierPaymentMode || isCustomerReceiptMode) && (
                       <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
-                        + {isExpenseMode ? 'New Expense' : isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
+                        + {isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
                       </button>
                     )}
                   </div>
                 </EntryRow>
+                )}
                 {quickPartyOpen &&
                   quickAdd(
                     isExpenseMode
@@ -1347,14 +1472,20 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
           <EntrySection>
             <EntryTotal label={totalLabel}>
-              <NumericInput
-                min={0}
-                value={receiptAmount}
-                onValueChange={(raw) => setReceiptAmount(raw)}
-                placeholder="0.00"
-                aria-label={t.common.amount}
-                className={`${ENTRY_INPUT} !text-[19px] font-bold font-mono-num`}
-              />
+              {isExpenseMode ? (
+                <div data-testid="expense-total" className="text-end py-1">
+                  {formatNumber(expenseTotal)}
+                </div>
+              ) : (
+                <NumericInput
+                  min={0}
+                  value={receiptAmount}
+                  onValueChange={(raw) => setReceiptAmount(raw)}
+                  placeholder="0.00"
+                  aria-label={t.common.amount}
+                  className={`${ENTRY_INPUT} !text-[19px] font-bold font-mono-num`}
+                />
+              )}
             </EntryTotal>
             <EntryRow label={t.common.narration}>
               <textarea
