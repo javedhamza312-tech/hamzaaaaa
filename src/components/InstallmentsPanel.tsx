@@ -22,6 +22,7 @@ import { toMinor, todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
 import { NumericInput } from './NumericInput';
+import { TabHeader } from './TabHeader';
 
 const STATE_STYLE: Record<InstallmentState, string> = {
   paid: 'bg-emerald-100 text-emerald-800',
@@ -32,7 +33,7 @@ const STATE_STYLE: Record<InstallmentState, string> = {
 };
 
 /** Customer instalments (qist): split a customer's balance into dated parts and watch the receipts pay them off. */
-export const InstallmentsPanel: React.FC = () => {
+export const InstallmentsPanel: React.FC<{ title: string; onBack: () => void }> = ({ title: heading, onBack }) => {
   const { activeBusinessId, business, accounts, vouchers, installmentPlans, can, openVoucherModal } = useBook();
   const formatDate = useFormatDate();
   const ur = business?.language === 'ur';
@@ -138,6 +139,24 @@ export const InstallmentsPanel: React.FC = () => {
     [installmentPlans, vouchers, today]
   );
 
+  const active = rows.filter((r) => r.plan.status === 'active' && !r.progress.complete);
+  const toCollect = active.reduce((s, r) => s + r.progress.remainingTotal, 0);
+  const overdueTotal = active.reduce((s, r) => s + r.progress.overdueAmount, 0);
+  const stats = (
+    <div className="grid grid-cols-3 gap-2" data-testid="installment-totals">
+      {[
+        [ur ? 'وصول کرنا ہے' : 'To Collect', formatCurrency(toCollect, currency)],
+        [ur ? 'تاخیر سے' : 'Overdue', formatCurrency(overdueTotal, currency)],
+        [ur ? 'چالو منصوبے' : 'Active Plans', String(active.length)],
+      ].map(([label, value]) => (
+        <div key={label} className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+          <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{label}</span>
+          <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight">{value}</span>
+        </div>
+      ))}
+    </div>
+  );
+
   const reminder = (plan: InstallmentPlan, overdue: number, amount: number) => {
     const phone = accounts.find((a) => a.id === plan.partyAccountId)?.whatsappNumber || accounts.find((a) => a.id === plan.partyAccountId)?.phone;
     const text = ur
@@ -148,7 +167,9 @@ export const InstallmentsPanel: React.FC = () => {
 
   return (
     <div className="space-y-3 max-w-3xl">
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 text-sm text-slate-600 space-y-2">
+      <TabHeader title={heading} onBack={onBack} hero={stats} />
+
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 text-sm text-slate-600 space-y-3">
         <p>
           {ur
             ? 'کسی گاہک کا بقایا قسطوں میں بانٹیں۔ جب گاہک سے رسید (Receipt) بنائی جاتی ہے تو رقم خود بخود سب سے پرانی قسط میں لگ جاتی ہے۔'
@@ -158,7 +179,7 @@ export const InstallmentsPanel: React.FC = () => {
           <button
             type="button"
             onClick={openForm}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#087C46] text-white font-semibold cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-[#087C46] hover:bg-[#066237] text-white font-bold cursor-pointer"
           >
             <Plus className="w-4 h-4" /> {ur ? 'نئی قسطیں' : 'New instalment plan'}
           </button>
@@ -167,7 +188,7 @@ export const InstallmentsPanel: React.FC = () => {
       </div>
 
       {rows.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center text-sm text-slate-600">
           {ur ? 'ابھی کوئی قسطوں کا منصوبہ نہیں ہے۔' : 'No instalment plans yet.'}
         </div>
       )}
@@ -176,33 +197,41 @@ export const InstallmentsPanel: React.FC = () => {
         const open = openId === plan.id;
         const pct = plan.totalAmount > 0 ? Math.min(100, Math.round((progress.paidTotal / plan.totalAmount) * 100)) : 0;
         return (
-          <div key={plan.id} className="bg-white border border-slate-200 rounded-md overflow-hidden" data-testid="installment-plan">
+          <div key={plan.id} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden" data-testid="installment-plan">
             <button
               type="button"
+              aria-expanded={open}
               onClick={() => setOpenId(open ? null : plan.id)}
-              className="w-full text-start px-3.5 py-3 cursor-pointer hover:bg-slate-50 space-y-1.5"
+              className="w-full text-start px-3.5 py-3 cursor-pointer hover:bg-slate-50 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 truncate">
-                  {plan.partyName}
-                  {plan.title ? ` · ${plan.title}` : ''}
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 shrink-0 rounded-xl bg-emerald-100 text-[#087C46] font-bold flex items-center justify-center uppercase">
+                  {plan.partyName.slice(0, 1)}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-slate-900 truncate">
+                    {plan.partyName}
+                    {plan.title ? ` · ${plan.title}` : ''}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {ur ? 'باقی' : 'Left'} <strong className="font-mono-num text-slate-900">{formatCurrency(progress.remainingTotal, currency)}</strong>
+                  </span>
                 </span>
                 {plan.status === 'closed' || progress.complete ? (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">
                     {progress.complete ? (ur ? 'مکمل' : 'Paid off') : ur ? 'بند' : 'Closed'}
                   </span>
                 ) : progress.overdueCount > 0 ? (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 shrink-0">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-100 text-red-700 shrink-0">
                     {progress.overdueCount} {ur ? 'قسطیں تاخیر سے' : 'overdue'}
                   </span>
                 ) : null}
               </div>
-              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                <div className={`h-full ${progress.overdueCount > 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
+              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className={`h-full rounded-full ${progress.overdueCount > 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
               </div>
               <p className="text-xs text-slate-600">
-                {ur ? 'ادا' : 'Paid'} {formatCurrency(progress.paidTotal, currency)} / {formatCurrency(plan.totalAmount, currency)} ·{' '}
-                {ur ? 'باقی' : 'Left'} {formatCurrency(progress.remainingTotal, currency)}
+                {ur ? 'ادا' : 'Paid'} {formatCurrency(progress.paidTotal, currency)} / {formatCurrency(plan.totalAmount, currency)}
                 {progress.nextDue && plan.status === 'active' && (
                   <>
                     {' · '}
@@ -214,13 +243,13 @@ export const InstallmentsPanel: React.FC = () => {
 
             {open && (
               <div className="border-t border-slate-100 px-3.5 py-3 space-y-3 text-sm">
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
                   {progress.lines.map((l, i) => (
-                    <li key={l.dueDate + i} className="py-1.5 flex items-center justify-between gap-2">
+                    <li key={l.dueDate + i} className="py-2 flex items-center justify-between gap-2">
                       <span className="text-slate-700">
                         {i + 1}. {formatDate(l.dueDate)}
                       </span>
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center justify-end gap-2">
                         <span className="font-mono-num">
                           {l.state === 'paid' ? formatCurrency(l.amount, currency) : `${formatCurrency(l.remaining, currency)}${l.paid > 0 ? ` / ${formatCurrency(l.amount, currency)}` : ''}`}
                         </span>
@@ -245,7 +274,7 @@ export const InstallmentsPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openVoucherModal('receipt', { mode: 'customer_receipt', partyId: plan.partyAccountId })}
-                      className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] px-4 rounded-xl bg-[#087C46] text-white text-xs font-bold cursor-pointer"
                     >
                       {ur ? 'رقم وصول کریں' : 'Receive payment'}
                     </button>
@@ -255,7 +284,7 @@ export const InstallmentsPanel: React.FC = () => {
                       href={reminder(plan, progress.overdueCount, progress.overdueAmount)}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3 py-1.5 rounded-md bg-[#25D366] text-white text-xs font-semibold flex items-center gap-1"
+                      className="min-h-[40px] px-4 rounded-xl bg-[#25D366] text-white text-xs font-bold flex items-center gap-1"
                     >
                       <MessageCircle className="w-3.5 h-3.5" /> {ur ? 'واٹس ایپ یاد دہانی' : 'WhatsApp reminder'}
                     </a>
@@ -265,7 +294,7 @@ export const InstallmentsPanel: React.FC = () => {
                       type="button"
                       disabled={busy}
                       onClick={() => void setStatus(plan, plan.status === 'active' ? 'closed' : 'active')}
-                      className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      className="min-h-[40px] px-4 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
                     >
                       {plan.status === 'active' ? (ur ? 'منصوبہ بند کریں' : 'Close plan') : ur ? 'دوبارہ کھولیں' : 'Reopen'}
                     </button>
@@ -274,7 +303,7 @@ export const InstallmentsPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void confirmAndDelete(() => deleteInstallmentPlan(activeBusinessId, plan.id), ur ? 'یہ منصوبہ حذف کریں؟ حساب کتاب پر کوئی اثر نہیں پڑے گا۔' : 'Delete this plan? Your books are not affected.')}
-                      className="px-3 py-1.5 rounded-md border border-red-300 text-red-700 text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] px-4 rounded-xl border border-red-300 text-red-700 text-xs font-semibold cursor-pointer"
                     >
                       {ur ? 'حذف کریں' : 'Delete'}
                     </button>

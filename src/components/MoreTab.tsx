@@ -552,7 +552,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   return (
     <div className="space-y-3 max-w-3xl mx-auto">
       {/* Payroll and piece work draw their own header, with their totals in it. */}
-      {section !== 'payroll' && section !== 'pieceWork' && (
+      {section !== 'payroll' && section !== 'pieceWork' && section !== 'installments' && (
         <TabHeader
           title={sectionTitle[section]}
           onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
@@ -632,7 +632,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'settings' && <MoreList rows={settingsRows} />}
       {section === 'misc' && <MiscSettings />}
       {section === 'budgets' && <BudgetsPanel />}
-      {section === 'installments' && <InstallmentsPanel />}
+      {section === 'installments' && <InstallmentsPanel title={sectionTitle.installments} onBack={() => setSection(SECTION_PARENT.installments)} />}
       {section === 'payroll' && <PayrollPanel title={sectionTitle.payroll} onBack={() => setSection(SECTION_PARENT.payroll)} />}
       {section === 'pieceWork' && <PieceWorkPanel title={sectionTitle.pieceWork} onBack={() => setSection(SECTION_PARENT.pieceWork)} />}
       {section === 'business' && (

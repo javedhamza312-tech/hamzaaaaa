@@ -302,11 +302,13 @@ export const RecurringInvoicesPanel: React.FC = () => {
     return vouchers.filter((v) => v.convertedFromId === historyRule.id);
   }, [historyRule, vouchers]);
 
+  const iconBtn = 'w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer';
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {feedback && (
         <div
-          className={`px-3.5 py-2.5 rounded border text-xs flex items-center justify-between ${
+          className={`px-3.5 py-2.5 rounded-2xl border text-xs flex items-center justify-between ${
             feedback.type === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-[#087C46]'
               : 'bg-red-50 border-red-200 text-red-700'
@@ -319,169 +321,157 @@ export const RecurringInvoicesPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Summary KPIs + Header */}
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
-            <RefreshCw className="w-4 h-4 text-[#087C46]" />
-            Recurring Invoices &amp; Automated Reminders
-          </h3>
-          <p className="text-xs text-slate-500">
-            Active: <strong>{recurringRules.filter((r) => r.status === 'active').length}</strong> · Due Today:{' '}
-            <strong className="text-orange-600">{dueCount}</strong> · Overdue Receivables:{' '}
-            <strong className="text-red-600">{overdueInvoices.length}</strong>
-          </p>
+      {/* Summary */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-3">
+        <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
+          <RefreshCw className="w-4 h-4 text-[#087C46]" />
+          Recurring Invoices &amp; Automated Reminders
+        </h3>
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ['Active', recurringRules.filter((r) => r.status === 'active').length, 'bg-emerald-50 text-[#087C46]'],
+              ['Due Today', dueCount, 'bg-orange-50 text-orange-700'],
+              ['Overdue Receivables', overdueInvoices.length, 'bg-red-50 text-red-700'],
+            ] as const
+          ).map(([label, value, tone]) => (
+            <div key={label} className={`min-w-0 rounded-2xl px-2.5 py-2 ${tone}`}>
+              <span className="block text-[11px] leading-tight font-semibold">{label}</span>
+              <span className="block mt-0.5 text-lg font-bold font-mono-num">{value}</span>
+            </div>
+          ))}
         </div>
         <button
           type="button"
           onClick={openNew}
-          className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          className="w-full sm:w-auto min-h-[44px] px-4 bg-[#087C46] hover:bg-[#066237] text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" /> New Recurring Schedule
+          <Plus className="w-4 h-4" /> New Recurring Schedule
         </button>
       </div>
 
-      {/* Recurring Rules Table */}
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-        <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
-          Recurring Schedules ({recurringRules.length})
+      {/* Recurring Rules */}
+      <h4 className="px-1 text-xs font-bold text-slate-700">Recurring Schedules ({recurringRules.length})</h4>
+      {recurringRules.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center text-xs text-slate-500">
+          No recurring invoice rules configured yet. Create subscriptions, retainers, or monthly rent billing rules.
         </div>
-        {recurringRules.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500">
-            No recurring invoice rules configured yet. Create subscriptions, retainers, or monthly rent billing rules.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="px-3 py-2 text-left">Schedule</th>
-                  <th className="px-3 py-2 text-left">Customer</th>
-                  <th className="px-3 py-2 text-left">Frequency</th>
-                  <th className="px-3 py-2 text-left">Next Run</th>
-                  <th className="px-3 py-2 text-right">Amount</th>
-                  <th className="px-3 py-2 text-center">Runs</th>
-                  <th className="px-3 py-2 text-center">Status</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {recurringRules.map((rule) => (
-                  <tr key={rule.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2.5">
-                      <div className="font-bold text-slate-900">{rule.title}</div>
-                      <div className="text-[11px] text-slate-500 font-mono-num">
-                        #{rule.ruleNumber} · Mode: {rule.autoMode}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">
-                      <AccountLink name={rule.partyName} />
-                    </td>
-                    <td className="px-3 py-2.5">{FREQ_LABELS[rule.frequency]}</td>
-                    <td className="px-3 py-2.5 font-mono-num">
-                      <div>{formatDate(rule.nextRunDate)}</div>
-                      {rule.lastRunDate && (
-                        <div className="text-[10px] text-slate-400">Last: {rule.lastRunDate}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-bold text-[#087C46]">
-                      {formatCurrency(rule.grandTotal, currency)}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono-num">{rule.generatedCount}</td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                          rule.status === 'active'
-                            ? 'bg-emerald-100 text-[#087C46]'
-                            : rule.status === 'paused'
-                              ? 'bg-amber-100 text-amber-800'
-                              : rule.status === 'completed'
-                                ? 'bg-blue-100 text-blue-700'
-                                : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {rule.status}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {rule.status === 'active' && (
-                          <button
-                            type="button"
-                            disabled={busyId === rule.id}
-                            onClick={() => handleGenerateNow(rule)}
-                            title="Generate Invoice Now"
-                            className="px-2 py-1 bg-[#087C46] text-white rounded text-[11px] font-semibold hover:bg-[#066237] cursor-pointer"
-                          >
-                            {busyId === rule.id ? '...' : 'Generate'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setHistoryRule(rule)}
-                          title="Generated Invoice History"
-                          className="p-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <History className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(rule)}
-                          title="Edit Schedule"
-                          className="p-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        {rule.status === 'active' ? (
-                          <button
-                            type="button"
-                            onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'paused')}
-                            title="Pause Schedule"
-                            className="p-1 border border-amber-300 rounded text-amber-700 hover:bg-amber-50 cursor-pointer"
-                          >
-                            <Pause className="w-3.5 h-3.5" />
-                          </button>
-                        ) : rule.status === 'paused' ? (
-                          <button
-                            type="button"
-                            onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'active')}
-                            title="Resume Schedule"
-                            className="p-1 border border-emerald-300 rounded text-[#087C46] hover:bg-emerald-50 cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                          </button>
-                        ) : null}
-                        {rule.status !== 'cancelled' && (
-                          <button
-                            type="button"
-                            onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'cancelled')}
-                            title="Cancel Schedule"
-                            className="p-1 border border-slate-300 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => activeBusinessId && void confirmAndDelete(() => deleteRecurringRule(activeBusinessId, rule.id))}
-                          title="Delete Rule"
-                          className="p-1 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {recurringRules.map((rule) => (
+            <div key={rule.id} data-testid="recurring-rule" className="min-w-0 bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-slate-900 break-words">{rule.title}</div>
+                  <div className="font-medium text-slate-800">
+                    <AccountLink name={rule.partyName} />
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono-num">
+                    #{rule.ruleNumber} · Mode: {rule.autoMode}
+                  </div>
+                </div>
+                <div className="shrink-0 text-end space-y-1">
+                  <div className="font-mono-num font-bold text-base text-[#087C46]">{formatCurrency(rule.grandTotal, currency)}</div>
+                  <span
+                    className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                      rule.status === 'active'
+                        ? 'bg-emerald-100 text-[#087C46]'
+                        : rule.status === 'paused'
+                          ? 'bg-amber-100 text-amber-800'
+                          : rule.status === 'completed'
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {rule.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 px-2.5 py-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500">Frequency</div>
+                  <div className="font-semibold text-slate-800 break-words">{FREQ_LABELS[rule.frequency]}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500">Next Run</div>
+                  <div className="font-semibold text-slate-800 font-mono-num">{formatDate(rule.nextRunDate)}</div>
+                  {rule.lastRunDate && <div className="text-[10px] text-slate-400">Last: {formatDate(rule.lastRunDate)}</div>}
+                </div>
+                <div className="min-w-0 text-end">
+                  <div className="text-[10px] text-slate-500">Runs</div>
+                  <div className="font-semibold text-slate-800 font-mono-num">{rule.generatedCount}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {rule.status === 'active' && (
+                  <button
+                    type="button"
+                    disabled={busyId === rule.id}
+                    onClick={() => handleGenerateNow(rule)}
+                    title="Generate Invoice Now"
+                    className="me-auto min-h-[40px] px-4 bg-[#087C46] text-white rounded-xl text-xs font-bold hover:bg-[#066237] cursor-pointer disabled:opacity-50"
+                  >
+                    {busyId === rule.id ? '...' : 'Generate'}
+                  </button>
+                )}
+                <button type="button" onClick={() => setHistoryRule(rule)} title="Generated Invoice History" aria-label="Generated Invoice History" className={`${iconBtn} border-slate-300 text-slate-700 hover:bg-slate-100`}>
+                  <History className="w-4 h-4" />
+                </button>
+                <button type="button" onClick={() => openEdit(rule)} title="Edit Schedule" aria-label="Edit Schedule" className={`${iconBtn} border-slate-300 text-slate-700 hover:bg-slate-100`}>
+                  <Edit2 className="w-4 h-4" />
+                </button>
+                {rule.status === 'active' ? (
+                  <button
+                    type="button"
+                    onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'paused')}
+                    title="Pause Schedule"
+                    aria-label="Pause Schedule"
+                    className={`${iconBtn} border-amber-300 text-amber-700 hover:bg-amber-50`}
+                  >
+                    <Pause className="w-4 h-4" />
+                  </button>
+                ) : rule.status === 'paused' ? (
+                  <button
+                    type="button"
+                    onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'active')}
+                    title="Resume Schedule"
+                    aria-label="Resume Schedule"
+                    className={`${iconBtn} border-emerald-300 text-[#087C46] hover:bg-emerald-50`}
+                  >
+                    <Play className="w-4 h-4" />
+                  </button>
+                ) : null}
+                {rule.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => activeBusinessId && updateRecurringRuleStatus(activeBusinessId, rule.id, 'cancelled')}
+                    title="Cancel Schedule"
+                    aria-label="Cancel Schedule"
+                    className={`${iconBtn} border-slate-300 text-slate-600 hover:bg-slate-100`}
+                  >
+                    <XCircle className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => activeBusinessId && void confirmAndDelete(() => deleteRecurringRule(activeBusinessId, rule.id))}
+                  title="Delete Rule"
+                  aria-label="Delete Rule"
+                  className={`${iconBtn} border-red-200 text-red-600 hover:bg-red-50`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Overdue Payment Reminders */}
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-        <div className="px-3.5 py-2.5 bg-amber-50/80 border-b border-amber-200 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="px-3.5 py-3 bg-amber-50/80 border-b border-amber-200 flex items-center justify-between">
           <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
             <Bell className="w-3.5 h-3.5 text-amber-600" />
             Overdue Invoice Reminders ({overdueInvoices.length})
@@ -494,31 +484,28 @@ export const RecurringInvoicesPanel: React.FC = () => {
         ) : (
           <div className="divide-y divide-slate-100">
             {overdueInvoices.map((inv) => (
-              <div
-                key={inv.id}
-                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-              >
+              <div key={inv.id} className="px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <span className="font-bold text-slate-900">#{inv.voucherNumber}</span>
-                  <span className="text-slate-600 ml-2">{inv.partyName}</span>
-                  <span className="text-red-600 font-semibold ml-2">
+                  <span className="text-slate-600 ms-2">{inv.partyName}</span>
+                  <div className="text-red-600 font-semibold">
                     Due {formatDate(inv.dueDate)} · Balance: {formatCurrency(inv.remainingAmount, currency)}
-                  </span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <a
                     href={messageUrl('whatsapp', inv.customerPhone, voucherMessage(inv))}
                     target="_blank"
                     rel="noreferrer"
-                    className="px-2.5 py-1 bg-[#25D366] text-white rounded text-[11px] font-bold flex items-center gap-1"
+                    className="min-h-[40px] px-3 bg-[#25D366] text-white rounded-xl text-[11px] font-bold flex items-center gap-1"
                   >
-                    <MessageCircle className="w-3 h-3" /> WhatsApp Reminder
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Reminder
                   </a>
                   <a
                     href={buildEmailShareUrl(inv, business, undefined, voucherMessage(inv))}
-                    className="px-2.5 py-1 border border-slate-300 bg-white text-slate-700 rounded text-[11px] font-semibold flex items-center gap-1"
+                    className="min-h-[40px] px-3 border border-slate-300 bg-white text-slate-700 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                   >
-                    <Mail className="w-3 h-3" /> Email
+                    <Mail className="w-3.5 h-3.5" /> Email
                   </a>
                 </div>
               </div>
@@ -623,7 +610,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
 
             <EntrySection>
               {items.map((it, idx) => (
-                <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
+                <div key={idx} className="border border-slate-200 rounded-2xl p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <select
                       value={it.productId}
@@ -749,7 +736,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
       {/* History Modal */}
       {historyRule && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden shadow-xl">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden shadow-xl">
             <PopupHeader title={`Generated History — ${historyRule.title}`} onClose={() => setHistoryRule(null)} />
             <div className="p-4 overflow-y-auto space-y-2 text-xs">
               {historyVouchers.length === 0 ? (
@@ -760,7 +747,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 historyVouchers.map((hv) => (
                   <div
                     key={hv.id}
-                    className="border border-slate-200 rounded p-2.5 flex items-center justify-between"
+                    className="border border-slate-200 rounded-xl p-3 flex items-center justify-between"
                   >
                     <div>
                       <div className="font-bold text-slate-900">#{hv.voucherNumber}</div>
