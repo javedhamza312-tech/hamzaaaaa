@@ -139,7 +139,12 @@ interface BookContextValue {
   taxRates: TaxRate[];
   categories: ProductCategory[];
   products: Product[];
+  /** The entries in the books: cancelled ones are left out, together with their lines below. */
   vouchers: Voucher[];
+  /** Cancelled ones too, only for following an edited entry to its corrected copy. */
+  allVouchers: Voucher[];
+  /** Ledger lines including cancelled entries, for the cheque register (a bounced cheque stays listed there). */
+  allJournalEntries: JournalEntry[];
   proformaInvoices: CommercialDocument[];
   quotations: CommercialDocument[];
   estimates: CommercialDocument[];
@@ -329,6 +334,21 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingMessage(saved);
   };
   const closeMessage = () => setPendingMessage(null);
+
+  // A cancelled entry is shown nowhere. Its record, its ledger lines and the reversing ones stay saved;
+  // they add up to nothing, so leaving both out changes no balance.
+  const live = useMemo(() => {
+    const gone = new Set(vouchers.filter((v) => v.status === 'cancelled').map((v) => v.id));
+    const kept = <T extends { voucherId?: string }>(rows: T[]): T[] =>
+      gone.size ? rows.filter((r) => !r.voucherId || !gone.has(r.voucherId)) : rows;
+    return {
+      vouchers: gone.size ? vouchers.filter((v) => !gone.has(v.id)) : vouchers,
+      journalEntries: kept(journalEntries),
+      stockMovements: kept(stockMovements),
+      payments: kept(payments),
+      expenses: kept(expenses),
+    };
+  }, [vouchers, journalEntries, stockMovements, payments, expenses]);
 
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const accountIdByName = useMemo(() => {
@@ -896,7 +916,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const base = computeAccountBalances(
       accounts,
-      journalEntries,
+      live.journalEntries,
       dateFilter.from || undefined,
       dateFilter.to || undefined
     );
@@ -915,7 +935,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         source: acc.source || cust.source,
       };
     });
-  }, [accounts, customers, journalEntries, dateFilter]);
+  }, [accounts, customers, live, dateFilter]);
 
   const lang = business?.language === 'ur' ? 'ur' : 'en';
   const t = TRANSLATIONS[lang];
@@ -1009,12 +1029,14 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         customers,
         suppliers,
         warehouses,
-        expenses,
+        expenses: live.expenses,
         taxProfiles,
         taxRates,
         categories,
         products,
-        vouchers,
+        vouchers: live.vouchers,
+        allVouchers: vouchers,
+        allJournalEntries: journalEntries,
         proformaInvoices,
         quotations,
         estimates,
@@ -1029,9 +1051,9 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         salaryPayments,
         pieceRecords,
         invoiceTemplates,
-        payments,
-        journalEntries,
-        stockMovements,
+        payments: live.payments,
+        journalEntries: live.journalEntries,
+        stockMovements: live.stockMovements,
         auditLogs,
         activeTab,
         setActiveTab,

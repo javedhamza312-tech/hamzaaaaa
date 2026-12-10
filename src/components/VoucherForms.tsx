@@ -56,6 +56,7 @@ export const VoucherFormModal: React.FC = () => {
     taxRates,
     products,
     vouchers,
+    allVouchers,
     payments,
     invoiceTemplates,
     activeVoucherModal,
@@ -110,6 +111,7 @@ export const VoucherFormModal: React.FC = () => {
       taxRates={taxRates}
       products={products}
       vouchers={vouchers}
+      allVouchers={allVouchers}
       prefill={voucherPrefill}
       defaultNumber={nextVoucherNumber(type)}
       onClose={() => openVoucherModal(null)}
@@ -126,6 +128,8 @@ interface InnerProps {
   taxRates: ReturnType<typeof useBook>['taxRates'];
   products: ReturnType<typeof useBook>['products'];
   vouchers: Voucher[];
+  /** With cancelled entries: an invoice that was edited is looked up by its old record. */
+  allVouchers: Voucher[];
   prefill: ReturnType<typeof useBook>['voucherPrefill'];
   defaultNumber: string;
   onClose: () => void;
@@ -140,6 +144,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   taxRates,
   products,
   vouchers,
+  allVouchers,
   prefill,
   defaultNumber,
   onClose,
@@ -534,7 +539,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
   useEffect(() => {
     if (linkedVoucherId) {
-      const lv = vouchers.find((v) => v.id === linkedVoucherId);
+      const lv = allVouchers.find((v) => v.id === linkedVoucherId);
       if (lv) {
         if (lv.partyAccountId) setPartyAccountId(lv.partyAccountId);
         // When correcting an entry, keep its own amount rather than what is now left on the invoice.
@@ -543,7 +548,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         }
       }
     }
-  }, [linkedVoucherId, vouchers, type]);
+  }, [linkedVoucherId, allVouchers, type]);
 
   const handleSelectLinkedNoteInvoice = (invId: string) => {
     setLinkedVoucherId(invId);
@@ -598,9 +603,9 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       let finalTotal = 0;
       let finalPaid = 0;
       let validItems: VoucherLineItem[] = [];
-      const chosenInvoice = vouchers.find((v) => v.id === linkedVoucherId) || null;
+      const chosenInvoice = allVouchers.find((v) => v.id === linkedVoucherId) || null;
       // The invoice may have been edited since: its corrected copy is the one that takes the money.
-      const linkedVoucher = chosenInvoice ? liveSuccessor(chosenInvoice, vouchers) : null;
+      const linkedVoucher = chosenInvoice ? liveSuccessor(chosenInvoice, allVouchers) : null;
       let singlePartyId = partyAccountId;
       let splitDebits: JournalLineInput[] | undefined;
       let partyLabelText: string | undefined;

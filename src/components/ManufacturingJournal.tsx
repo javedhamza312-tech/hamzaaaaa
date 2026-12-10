@@ -40,7 +40,7 @@ export const ManufacturingJournal: React.FC<{
 }> = ({ copyFrom, replaces, onClose }) => {
   useBackToClose(() => onClose());
   const startFrom = replaces || copyFrom;
-  const { activeBusinessId, accounts, products, warehouses, vouchers } = useBook();
+  const { activeBusinessId, accounts, products, warehouses, vouchers, allVouchers } = useBook();
   const home = defaultWarehouseName(warehouses);
   const locations = [...new Set([home, ...warehouses.map((w) => w.name)])];
 
@@ -64,7 +64,7 @@ export const ManufacturingJournal: React.FC<{
       .map((l) => ({ key: generateSafeId('row'), accountId: l.accountId, amount: String(round2(l.credit * factor)) }));
 
   const [date, setDate] = useState(replaces?.date || todayISO());
-  const [number, setNumber] = useState(() => replaces?.voucherNumber || nextManufacturingNumber(vouchers));
+  const [number, setNumber] = useState(() => replaces?.voucherNumber || nextManufacturingNumber(allVouchers));
   const [consumed, setConsumed] = useState<ItemRow[]>(() => rowsFrom(startFrom, 'consumed'));
   const [produced, setProduced] = useState<ItemRow[]>(() => rowsFrom(startFrom, 'produced'));
   const [expenses, setExpenses] = useState<ExpenseRow[]>(() => expensesFrom(startFrom));
