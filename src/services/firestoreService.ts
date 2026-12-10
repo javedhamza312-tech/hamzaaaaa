@@ -4752,7 +4752,8 @@ export async function generateInvoiceFromRecurringRule(
     await updateDoc(doc(db, 'businesses', uid, 'recurringInvoices', rule.id), {
       lastRunDate: runDate,
       nextRunDate: nextDate,
-      generatedCount: (rule.generatedCount || 0) + 1,
+      // A second run on the same day returns the invoice already made, so it is not counted again.
+      generatedCount: (rule.generatedCount || 0) + (rule.lastRunDate === runDate ? 0 : 1),
       status: completed ? 'completed' : rule.status,
       updatedAt: serverTimestamp(),
     });
