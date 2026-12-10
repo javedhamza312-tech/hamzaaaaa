@@ -16,6 +16,7 @@ import {
 } from '../services/firestoreService';
 import { todayISO } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { TabHeader } from './TabHeader';
 
 const WAGE_ACCOUNT = /salar|wage|labou?r|piece|worker/i;
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -24,7 +25,7 @@ const START_KEY = 'hisabpro.pieceWeekStart';
 const fmtPieces = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 /** Daily piece entries, a rate per piece for the week and the payments for it. Total = pieces x rate. */
-export const PieceWorkPanel: React.FC = () => {
+export const PieceWorkPanel: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
   const { activeBusinessId, business, accounts, vouchers, pieceRecords, can, openVoucherModal } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
@@ -92,7 +93,12 @@ export const PieceWorkPanel: React.FC = () => {
   };
 
   if (!mayEdit) {
-    return <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">{ur ? 'پیس ورک صرف اخراجات سنبھالنے والے دیکھ سکتے ہیں۔' : 'Only people who manage expenses can see piece work.'}</div>;
+    return (
+      <div className="space-y-3 max-w-3xl">
+        <TabHeader title={title} onBack={onBack} hero={null} />
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 text-sm text-slate-600">{ur ? 'پیس ورک صرف اخراجات سنبھالنے والے دیکھ سکتے ہیں۔' : 'Only people who manage expenses can see piece work.'}</div>
+      </div>
+    );
   }
 
   const today = todayISO();
@@ -194,15 +200,39 @@ export const PieceWorkPanel: React.FC = () => {
     `${left < 0 ? (ur ? 'زیادہ دیے' : 'Overpaid') : ur ? 'باقی' : 'Left'}: ${formatCurrency(Math.abs(left), currency)}`,
   ].join('\n');
 
+  // The week and what it came to sit in the green header, like the other pages.
+  const summary = (
+    <>
+      <div className="flex items-center justify-between gap-2 rounded-2xl bg-white/10 p-1">
+        <button type="button" aria-label="Previous week" onClick={() => goToWeek(addDays(weekStart, -7))} className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 cursor-pointer"><ChevronLeft className="w-5 h-5 rtl:rotate-180" /></button>
+        <span className="font-bold text-center" data-testid="piece-week">{formatDate(week.weekStart)} – {formatDate(week.weekEnd)}</span>
+        <button type="button" aria-label="Next week" onClick={() => goToWeek(addDays(weekStart, 7))} className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 cursor-pointer"><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+          <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{ur ? 'کل پیس' : 'Total pieces'}</span>
+          <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight" data-testid="piece-pieces">{fmtPieces(week.pieces)}</span>
+        </div>
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+          <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{ur ? 'کل رقم' : 'Total amount'}</span>
+          <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight" data-testid="piece-total">{formatCurrency(week.total, currency)}</span>
+        </div>
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+          <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{left < 0 ? (ur ? 'زیادہ دیے' : 'Overpaid') : ur ? 'باقی' : 'Left'}</span>
+          <span className={`block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight ${left !== 0 ? 'text-amber-200' : ''}`} data-testid="piece-left">{formatCurrency(Math.abs(left), currency)}</span>
+        </div>
+      </div>
+      <p className="text-xs text-emerald-100">
+        {ur ? 'دیے گئے: ' : 'Paid: '}<span className="font-mono-num font-bold text-white" data-testid="piece-paid">{formatCurrency(week.paid, currency)}</span>
+      </p>
+    </>
+  );
+
   return (
     <div className="space-y-3 max-w-3xl">
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" aria-label="Previous week" onClick={() => goToWeek(addDays(weekStart, -7))} className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center cursor-pointer"><ChevronLeft className="w-4 h-4 rtl:rotate-180" /></button>
-          <span className="font-semibold text-slate-900 text-center" data-testid="piece-week">{formatDate(week.weekStart)} – {formatDate(week.weekEnd)}</span>
-          <button type="button" aria-label="Next week" onClick={() => goToWeek(addDays(weekStart, 7))} className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center cursor-pointer"><ChevronRight className="w-4 h-4 rtl:rotate-180" /></button>
-        </div>
-
+      <TabHeader title={title} onBack={onBack} hero={summary} />
+      {(lockedStart === null || message) && (
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-3 text-sm">
         {lockedStart === null && (
           <label className="block text-xs font-semibold text-slate-600">
             {ur ? 'ہفتہ کس دن سے شروع ہوتا ہے' : 'Week starts on'}
@@ -215,58 +245,41 @@ export const PieceWorkPanel: React.FC = () => {
                 goToWeek(weekStartOf(todayISO(), d));
               }}
               aria-label="Week starts on"
-              className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 font-normal text-slate-900"
+              className="mt-1 w-full border border-slate-300 rounded-xl px-3 py-1.5 font-normal text-slate-900"
             >
               {DAYS_EN.map((d, i) => <option key={d} value={i}>{d}</option>)}
             </select>
           </label>
         )}
 
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="bg-slate-50 rounded-md py-2">
-            <div className="text-xs text-slate-500">{ur ? 'کل پیس' : 'Total pieces'}</div>
-            <div className="font-mono-num font-bold text-slate-900" data-testid="piece-pieces">{fmtPieces(week.pieces)}</div>
-          </div>
-          <div className="bg-slate-50 rounded-md py-2">
-            <div className="text-xs text-slate-500">{ur ? 'کل رقم' : 'Total amount'}</div>
-            <div className="font-mono-num font-bold text-slate-900" data-testid="piece-total">{formatCurrency(week.total, currency)}</div>
-          </div>
-          <div className="bg-slate-50 rounded-md py-2">
-            <div className="text-xs text-slate-500">{left < 0 ? (ur ? 'زیادہ دیے' : 'Overpaid') : ur ? 'باقی' : 'Left'}</div>
-            <div className={`font-mono-num font-bold ${left > 0 ? 'text-red-700' : left < 0 ? 'text-amber-700' : 'text-emerald-700'}`} data-testid="piece-left">{formatCurrency(Math.abs(left), currency)}</div>
-          </div>
-        </div>
-        <p className="text-xs text-slate-500">
-          {ur ? 'دیے گئے: ' : 'Paid: '}<span className="font-mono-num" data-testid="piece-paid">{formatCurrency(week.paid, currency)}</span>
-        </p>
-
         {message && <p className={message.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}>{message.text}</p>}
       </div>
+      )}
 
       <div
         ref={addBox}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); void addEntry(); } }}
-        className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5 text-sm"
+        className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-2.5 text-sm"
       >
         <div className="font-semibold text-slate-900">{ur ? 'پیس لکھیں' : 'Add pieces'}</div>
         {pieceRecords.length === 0 && (
           <p className="text-xs text-slate-500">{ur ? 'دن چنیں، کتنے پیس بنے اور ایک پیس کا ریٹ لکھیں، پھر "شامل کریں" دبائیں (یا Enter)۔ کل رقم خود بن جائے گی۔' : 'Pick the day, write how many pieces and the rate per piece, then press Add (or Enter). The total comes by itself.'}</p>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <select value={entryDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Day" className="col-span-2 sm:col-span-1 border border-slate-300 rounded px-2 py-2">
+          <select value={entryDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Day" className="col-span-2 sm:col-span-1 border border-slate-300 rounded-xl px-3 py-2">
             {dates.map((d) => <option key={d} value={d}>{dayName(d)} · {formatDate(d)}</option>)}
           </select>
-          <NumericInput allowDecimal value={newPieces} onValueChange={(raw) => setNewPieces(raw)} placeholder={ur ? 'کتنے پیس' : 'How many pieces'} aria-label="Pieces" className="border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
-          <NumericInput allowDecimal value={rateField} onValueChange={(raw) => setNewRate(raw)} placeholder={ur ? 'ایک پیس کا ریٹ' : 'Rate per piece'} aria-label="Rate per piece" className="border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
+          <NumericInput allowDecimal value={newPieces} onValueChange={(raw) => setNewPieces(raw)} placeholder={ur ? 'کتنے پیس' : 'How many pieces'} aria-label="Pieces" className="border border-slate-300 rounded-xl px-3 py-2 text-end font-mono-num" />
+          <NumericInput allowDecimal value={rateField} onValueChange={(raw) => setNewRate(raw)} placeholder={ur ? 'ایک پیس کا ریٹ' : 'Rate per piece'} aria-label="Rate per piece" className="border border-slate-300 rounded-xl px-3 py-2 text-end font-mono-num" />
           <div className="col-span-2 sm:col-span-1 flex items-center justify-end text-sm font-mono-num text-slate-700" data-testid="piece-preview">= {formatCurrency(entryAmount(Number(newPieces) || 0, Number(rateField) || 0), currency)}</div>
         </div>
-        <input type="text" value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Pieces note" className="w-full border border-slate-300 rounded px-2 py-2" />
-        <button type="button" disabled={busy} onClick={() => void addEntry()} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer disabled:opacity-50">
+        <input type="text" value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Pieces note" className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        <button type="button" disabled={busy} onClick={() => void addEntry()} className="px-4 py-2.5 rounded-xl bg-[#087C46] text-white text-sm font-semibold cursor-pointer disabled:opacity-50">
           {ur ? 'شامل کریں' : 'Add'}
         </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100" data-testid="piece-days">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm divide-y divide-slate-100" data-testid="piece-days">
         {week.days.map((d) => (
           <div key={d.date} className="px-3.5 py-2.5 text-sm space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -275,27 +288,27 @@ export const PieceWorkPanel: React.FC = () => {
             </div>
             {d.entries.map((e) =>
               editing?.id === e.id ? (
-                <div key={e.id} className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="piece-edit-box">
-                  <select value={editDate} onChange={(ev) => setEditDate(ev.target.value)} aria-label="Edit day" className="w-full border border-slate-300 rounded px-2 py-2">
+                <div key={e.id} className="bg-slate-50 rounded-xl p-2.5 space-y-2" data-testid="piece-edit-box">
+                  <select value={editDate} onChange={(ev) => setEditDate(ev.target.value)} aria-label="Edit day" className="w-full border border-slate-300 rounded-xl px-3 py-2">
                     {dates.map((x) => <option key={x} value={x}>{dayName(x)} · {formatDate(x)}</option>)}
                   </select>
-                  <NumericInput allowDecimal value={editPieces} onValueChange={(raw) => setEditPieces(raw)} aria-label="Edit pieces" className="w-full border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
-                  <NumericInput allowDecimal value={editRate} onValueChange={(raw) => setEditRate(raw)} aria-label="Edit rate" placeholder={ur ? 'ایک پیس کا ریٹ' : 'Rate per piece'} className="w-full border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
-                  <input type="text" value={editNote} onChange={(ev) => setEditNote(ev.target.value)} aria-label="Edit note" placeholder={ur ? 'نوٹ' : 'Note'} className="w-full border border-slate-300 rounded px-2 py-2" />
+                  <NumericInput allowDecimal value={editPieces} onValueChange={(raw) => setEditPieces(raw)} aria-label="Edit pieces" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-end font-mono-num" />
+                  <NumericInput allowDecimal value={editRate} onValueChange={(raw) => setEditRate(raw)} aria-label="Edit rate" placeholder={ur ? 'ایک پیس کا ریٹ' : 'Rate per piece'} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-end font-mono-num" />
+                  <input type="text" value={editNote} onChange={(ev) => setEditNote(ev.target.value)} aria-label="Edit note" placeholder={ur ? 'نوٹ' : 'Note'} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
                   <div className="flex gap-2">
-                    <button type="button" disabled={busy} onClick={() => void saveEdit()} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'محفوظ کریں' : 'Save'}</button>
-                    <button type="button" onClick={() => setEditing(null)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
+                    <button type="button" disabled={busy} onClick={() => void saveEdit()} className="px-3 py-1.5 rounded-xl bg-[#087C46] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'محفوظ کریں' : 'Save'}</button>
+                    <button type="button" onClick={() => setEditing(null)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
                   </div>
                 </div>
               ) : (
                 <div key={e.id} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-slate-600" data-testid="piece-entry">
                   <span className="min-w-0 flex-1 basis-40 break-words">{fmtPieces(e.pieces || 0)} {ur ? 'پیس' : 'pieces'} × {formatCurrency(e.rate || 0, currency)} = {formatCurrency(entryAmount(e.pieces || 0, e.rate || 0), currency)}{e.note ? ` · ${e.note}` : ''}</span>
                   <span className="flex items-center gap-2 shrink-0">
-                    <button type="button" aria-label="Edit pieces entry" onClick={() => { setEditing(e); setEditPieces(String(e.pieces || '')); setEditRate(String(e.rate || '')); setEditNote(e.note || ''); setEditDate(e.date); }} className="inline-flex items-center gap-1 font-semibold text-slate-700 border border-slate-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
+                    <button type="button" aria-label="Edit pieces entry" onClick={() => { setEditing(e); setEditPieces(String(e.pieces || '')); setEditRate(String(e.rate || '')); setEditNote(e.note || ''); setEditDate(e.date); }} className="inline-flex items-center gap-1 font-semibold text-slate-700 border border-slate-300 rounded-xl px-2.5 py-2 min-h-[36px] cursor-pointer">
                       <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
                     </button>
                     {can('deleteInvoices') && (
-                      <button type="button" aria-label="Delete pieces entry" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, e.id), ur ? 'یہ اندراج حذف کریں؟' : 'Delete this entry?')} className="inline-flex items-center gap-1 font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
+                      <button type="button" aria-label="Delete pieces entry" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, e.id), ur ? 'یہ اندراج حذف کریں؟' : 'Delete this entry?')} className="inline-flex items-center gap-1 font-semibold text-red-700 border border-red-300 rounded-xl px-2.5 py-2 min-h-[36px] cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
                       </button>
                     )}
@@ -307,7 +320,7 @@ export const PieceWorkPanel: React.FC = () => {
         ))}
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5 text-sm">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-2.5 text-sm">
         <div className="font-semibold text-slate-900">{ur ? 'ادائیگیاں' : 'Payments'}</div>
         <div className="space-y-1.5" data-testid="piece-payments">
           {week.payments.length === 0 && <p className="text-xs text-slate-500">{ur ? 'ابھی کوئی ادائیگی نہیں۔' : 'No payments yet this week.'}</p>}
@@ -320,17 +333,17 @@ export const PieceWorkPanel: React.FC = () => {
               <span className="flex items-center gap-2 shrink-0">
                 <span className="font-mono-num">{formatCurrency(p.amount, currency)}</span>
                 {p.live && (
-                  <button type="button" aria-label="Edit payment" onClick={() => editPayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
+                  <button type="button" aria-label="Edit payment" onClick={() => editPayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-xl px-2.5 py-2 min-h-[36px] cursor-pointer">
                     <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
                   </button>
                 )}
                 {p.live && can('deleteInvoices') && (
-                  <button type="button" aria-label="Delete payment" onClick={() => deletePayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">
+                  <button type="button" aria-label="Delete payment" onClick={() => deletePayment(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-xl px-2.5 py-2 min-h-[36px] cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
                   </button>
                 )}
                 {!p.live && can('deleteInvoices') && (
-                  <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, p.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2.5 py-2 min-h-[36px] cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
+                  <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deletePieceRecord(activeBusinessId, p.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-xl px-2.5 py-2 min-h-[36px] cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
                 )}
               </span>
             </div>
@@ -341,22 +354,22 @@ export const PieceWorkPanel: React.FC = () => {
           href={messageUrl('whatsapp', undefined, shareText)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md bg-[#25D366] text-white text-sm font-semibold"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#25D366] text-white text-sm font-semibold"
         >
           <MessageCircle className="w-4 h-4" /> {ur ? 'ہفتے کا حساب واٹس ایپ' : 'Share week on WhatsApp'}
         </a>
         {!giving && (
-          <button type="button" onClick={startGiving} className="inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ادائیگی کریں' : 'Give payment'}</button>
+          <button type="button" onClick={startGiving} className="inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-xl bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ادائیگی کریں' : 'Give payment'}</button>
         )}
         </div>
         {giving && (
-          <div className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="piece-give-box">
+          <div className="bg-slate-50 rounded-xl p-2.5 space-y-2" data-testid="piece-give-box">
             <div className="text-xs text-slate-500">{left > 0 ? (ur ? `باقی دینا ہے: ${formatCurrency(left, currency)}` : `Left to give: ${formatCurrency(left, currency)}`) : ur ? 'اس ہفتے کی رقم پوری ہو چکی۔' : 'This week is already fully paid.'}</div>
-            <NumericInput allowDecimal value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Payment amount" className="w-full border border-slate-300 rounded px-2 py-2 text-end font-mono-num" />
-            <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded px-2 py-2" />
+            <NumericInput allowDecimal value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Payment amount" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-end font-mono-num" />
+            <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded-xl px-3 py-2" />
             <div className="flex gap-2">
-              <button type="button" onClick={continueGiving} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'آگے بڑھیں' : 'Continue'}</button>
-              <button type="button" onClick={() => setGiving(false)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
+              <button type="button" onClick={continueGiving} className="px-3 py-1.5 rounded-xl bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'آگے بڑھیں' : 'Continue'}</button>
+              <button type="button" onClick={() => setGiving(false)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
             </div>
           </div>
         )}
@@ -364,10 +377,10 @@ export const PieceWorkPanel: React.FC = () => {
       </div>
 
       {owedWeeks.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2 text-sm" data-testid="piece-owed-weeks">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-2 text-sm" data-testid="piece-owed-weeks">
           <div className="font-semibold text-slate-900">{ur ? 'دوسرے ہفتوں کا باقی' : 'Still to give from other weeks'}: <span className="font-mono-num text-red-700">{formatCurrency(owedWeeks.reduce((s, w) => s + w.balance, 0), currency)}</span></div>
           {owedWeeks.map((w) => (
-            <button key={w.weekStart} type="button" onClick={() => goToWeek(w.weekStart)} className="w-full flex items-center justify-between gap-2 text-start border border-slate-200 rounded-md px-3 py-2 cursor-pointer hover:bg-slate-50">
+            <button key={w.weekStart} type="button" onClick={() => goToWeek(w.weekStart)} className="w-full flex items-center justify-between gap-2 text-start border border-slate-200 rounded-xl px-3 py-2 cursor-pointer hover:bg-slate-50">
               <span>{formatDate(w.weekStart)} – {formatDate(addDays(w.weekStart, 6))} · {fmtPieces(w.pieces)} {ur ? 'پیس' : 'pieces'}</span>
               <span className="font-mono-num text-red-700">{formatCurrency(w.balance, currency)}</span>
             </button>

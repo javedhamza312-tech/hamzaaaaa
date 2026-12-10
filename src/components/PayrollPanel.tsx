@@ -25,6 +25,7 @@ import { fromMinor, toMinor, todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
 import { NumericInput } from './NumericInput';
+import { TabHeader } from './TabHeader';
 
 const SALARY_ACCOUNT = /salar|wage|payroll/i;
 
@@ -78,7 +79,7 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
         onValueChange={(raw) => set(raw)}
         disabled={paid}
         aria-label={label}
-        className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 text-end font-mono-num font-normal text-slate-900 disabled:bg-slate-50"
+        className="mt-1 w-full border border-slate-300 rounded-xl px-3 py-1.5 text-end font-mono-num font-normal text-slate-900 disabled:bg-slate-50"
       />
     </label>
   );
@@ -98,9 +99,9 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
         disabled={paid}
         placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'}
         aria-label="Slip note"
-        className="w-full border border-slate-300 rounded px-2 py-1.5 disabled:bg-slate-50"
+        className="w-full border border-slate-300 rounded-xl px-3 py-1.5 disabled:bg-slate-50"
       />
-      <div className="bg-slate-50 rounded-md p-2.5 space-y-1 font-mono-num text-xs">
+      <div className="bg-slate-50 rounded-xl p-2.5 space-y-1 font-mono-num text-xs">
         <div className="flex justify-between"><span>{ur ? 'بنیادی + اضافی' : 'Basic + additions'}</span><span>{formatCurrency(input.basic + input.additions, currency)}</span></div>
         {lost > 0 && <div className="flex justify-between text-red-700"><span>{ur ? 'غیر حاضری کی کٹوتی' : 'Absence'}</span><span>− {formatCurrency(lost, currency)}</span></div>}
         {input.otherDeductions > 0 && <div className="flex justify-between text-red-700"><span>{ur ? 'دیگر کٹوتی' : 'Other deductions'}</span><span>− {formatCurrency(input.otherDeductions, currency)}</span></div>}
@@ -109,7 +110,7 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
       {paid && <p className="text-xs text-slate-500">{ur ? `یہ پرچی پرانے طریقے سے ایک ساتھ ادا ہوئی تھی (${formatDate(slip.paidDate)}, ${paidVoucher?.voucherNumber || ''})۔` : `This slip was paid in one go the old way (${formatDate(slip.paidDate)}, ${paidVoucher?.voucherNumber || ''}).`}</p>}
       <div className="flex flex-wrap gap-2">
         {!paid && (
-          <button type="button" disabled={busy || !dirty} onClick={() => void save()} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">
+          <button type="button" disabled={busy || !dirty} onClick={() => void save()} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">
             {ur ? 'تبدیلی محفوظ کریں' : 'Save changes'}
           </button>
         )}
@@ -117,7 +118,7 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
           href={messageUrl('whatsapp', employees.find((e) => e.id === slip.employeeId)?.phone, slipText)}
           target="_blank"
           rel="noreferrer"
-          className="px-3 py-1.5 rounded-md bg-[#25D366] text-white text-xs font-semibold flex items-center gap-1"
+          className="px-3 py-1.5 rounded-xl bg-[#25D366] text-white text-xs font-semibold flex items-center gap-1"
         >
           <MessageCircle className="w-3.5 h-3.5" /> {ur ? 'واٹس ایپ پرچی' : 'WhatsApp slip'}
         </a>
@@ -125,7 +126,7 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
           <button
             type="button"
             onClick={() => void confirmAndDelete(() => deleteSalarySlip(activeBusinessId, slip.id), ur ? 'یہ پرچی حذف کریں؟' : 'Delete this salary slip?')}
-            className="px-3 py-1.5 rounded-md border border-red-300 text-red-700 text-xs font-semibold cursor-pointer"
+            className="px-3 py-1.5 rounded-xl border border-red-300 text-red-700 text-xs font-semibold cursor-pointer"
           >
             {ur ? 'حذف کریں' : 'Delete'}
           </button>
@@ -136,7 +137,7 @@ const SlipEditor: React.FC<{ slip: SalarySlip; month: string; paid: boolean; em:
 };
 
 /** Staff list, monthly salary slips and paying them. Payments are normal expense vouchers, so the reports include them. */
-export const PayrollPanel: React.FC = () => {
+export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
   const { activeBusinessId, business, accounts, vouchers, employees, salarySlips, salaryPayments, can, openVoucherModal } = useBook();
   const ur = business?.language === 'ur';
   const currency = business?.currency || 'PKR';
@@ -322,49 +323,63 @@ export const PayrollPanel: React.FC = () => {
   };
 
   if (!mayEdit) {
-    return <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">{ur ? 'تنخواہوں کا صفحہ صرف اخراجات سنبھالنے والے دیکھ سکتے ہیں۔' : 'Only people who manage expenses can see payroll.'}</div>;
+    return (
+      <div className="space-y-3 max-w-3xl">
+        <TabHeader title={title} onBack={onBack} hero={null} />
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 text-sm text-slate-600">{ur ? 'تنخواہوں کا صفحہ صرف اخراجات سنبھالنے والے دیکھ سکتے ہیں۔' : 'Only people who manage expenses can see payroll.'}</div>
+      </div>
+    );
   }
+
+  // The month and its three totals sit in the green header, like the other pages.
+  const summary = (
+    <>
+      <div className="flex items-center justify-between gap-2 rounded-2xl bg-white/10 p-1">
+        <button type="button" aria-label="Previous month" onClick={() => setMonth(previousMonth(month))} className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 cursor-pointer"><ChevronLeft className="w-5 h-5 rtl:rotate-180" /></button>
+        <span className="font-bold text-center" data-testid="payroll-month">{monthLabel(month, ur)}</span>
+        <button type="button" aria-label="Next month" onClick={() => setMonth(nextMonth(month))} className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 cursor-pointer"><ChevronRight className="w-5 h-5 rtl:rotate-180" /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+        <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{ur ? 'کل تنخواہ' : 'Salary'}</span>
+        <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight">{formatCurrency(totals.net, currency)}</span>
+      </div>
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+        <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{ur ? 'دیے' : 'Given'}</span>
+        <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight">{formatCurrency(totals.given, currency)}</span>
+      </div>
+        <div className="min-w-0 rounded-2xl bg-white/10 px-2.5 py-2.5">
+          <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{ur ? 'باقی دینے ہیں' : 'Left to give'}</span>
+          <span className={`block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight ${totals.toGive > 0 ? 'text-amber-200' : ''}`}>{formatCurrency(totals.toGive, currency)}</span>
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className="space-y-3 max-w-3xl">
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" aria-label="Previous month" onClick={() => setMonth(previousMonth(month))} className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center cursor-pointer"><ChevronLeft className="w-4 h-4 rtl:rotate-180" /></button>
-          <span className="font-semibold text-slate-900" data-testid="payroll-month">{monthLabel(month, ur)}</span>
-          <button type="button" aria-label="Next month" onClick={() => setMonth(nextMonth(month))} className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center cursor-pointer"><ChevronRight className="w-4 h-4 rtl:rotate-180" /></button>
-        </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {[
-            [ur ? 'کل تنخواہ' : 'Salary', totals.net, 'text-slate-900'],
-            [ur ? 'دیے' : 'Given', totals.given, 'text-emerald-700'],
-            [ur ? 'باقی دینے ہیں' : 'Left to give', totals.toGive, totals.toGive > 0 ? 'text-red-700' : 'text-slate-900'],
-          ].map(([label, value, tone]) => (
-            <div key={label as string} className="bg-slate-50 rounded-md py-2">
-              <div className="text-xs text-slate-500">{label}</div>
-              <div className={`font-mono-num font-bold ${tone}`}>{formatCurrency(value as number, currency)}</div>
-            </div>
-          ))}
-        </div>
+      <TabHeader title={title} onBack={onBack} hero={summary} />
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 space-y-3 text-sm">
         {totals.advances > 0 && (
-          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2" data-testid="advances-total">
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl p-3" data-testid="advances-total">
             {ur ? `عملے کے پاس کل ایڈوانس: ${formatCurrency(totals.advances, currency)} (اگلی تنخواہ سے خود کٹے گا)` : `Advances staff hold: ${formatCurrency(totals.advances, currency)} (taken off the next salary automatically)`}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
           {missing.length > 0 && (
-            <button type="button" disabled={busy} onClick={() => void prepare()} className="px-3.5 py-2 rounded-md bg-[#087C46] text-white font-semibold cursor-pointer disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => void prepare()} className="px-3.5 py-2 rounded-xl bg-[#087C46] text-white font-semibold cursor-pointer disabled:opacity-50">
               {ur ? `تنخواہیں تیار کریں (${missing.length})` : `Prepare salaries (${missing.length})`}
             </button>
           )}
-          <button type="button" onClick={() => openStaff('new')} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-300 font-semibold cursor-pointer">
+          <button type="button" onClick={() => openStaff('new')} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 font-semibold cursor-pointer">
             <Plus className="w-4 h-4" /> {ur ? 'عملہ شامل کریں' : 'Add staff'}
           </button>
-          <button type="button" onClick={() => setShowStaff((s) => !s)} className="px-3.5 py-2 rounded-md border border-slate-300 font-semibold cursor-pointer">
+          <button type="button" onClick={() => setShowStaff((s) => !s)} className="px-3.5 py-2 rounded-xl border border-slate-300 font-semibold cursor-pointer">
             {ur ? 'عملے کی فہرست' : 'Staff list'} ({employees.length})
           </button>
         </div>
         {!hasSalaryAccount && (
-          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl p-3">
             {ur ? 'تنخواہ کے لیے کوئی خرچ کھاتہ نہیں ملا۔ ادائیگی کرتے وقت آپ خود چن سکتے ہیں، یا ' : 'No salary expense account yet. You can pick one when paying, or '}
             <button type="button" disabled={busy} onClick={() => void createSalaryAccount()} className="underline font-semibold cursor-pointer">
               {ur ? '"Salaries & Wages" کھاتہ بنائیں' : 'create a "Salaries & Wages" account'}
@@ -381,7 +396,7 @@ export const PayrollPanel: React.FC = () => {
       </div>
 
       {showStaff && (
-        <div className="bg-white border border-slate-200 rounded-md divide-y divide-slate-100" data-testid="staff-list">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm divide-y divide-slate-100" data-testid="staff-list">
           {employees.length === 0 && <p className="p-3.5 text-sm text-slate-600">{ur ? 'ابھی کوئی عملہ نہیں۔' : 'No staff yet.'}</p>}
           {employees.map((e) => (
             <div key={e.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm">
@@ -397,7 +412,7 @@ export const PayrollPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void confirmAndDelete(() => deleteEmployee(activeBusinessId, e.id), ur ? 'اس فرد کو حذف کریں؟ پرانی پرچیاں اور حساب نہیں بدلیں گے۔' : 'Delete this staff member? Their old slips and your books are not changed.')}
-                  className="text-xs text-red-700 border border-red-300 rounded px-2 py-1 cursor-pointer"
+                  className="text-xs text-red-700 border border-red-300 rounded-xl px-3 py-1.5 cursor-pointer"
                 >
                   {ur ? 'حذف' : 'Delete'}
                 </button>
@@ -408,7 +423,7 @@ export const PayrollPanel: React.FC = () => {
       )}
 
       {rows.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 text-sm text-slate-600">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 text-sm text-slate-600">
           {ur ? 'پہلے عملہ شامل کریں، پھر ہر مہینے "تنخواہیں تیار کریں" دبائیں۔' : 'Add your staff first, then press "Prepare salaries" each month.'}
         </div>
       )}
@@ -419,15 +434,16 @@ export const PayrollPanel: React.FC = () => {
         const pct = em.net > 0 ? Math.min(100, Math.round((em.given / em.net) * 100)) : 0;
         const advance = em.balance < 0;
         return (
-          <div key={employee.id} className="bg-white border border-slate-200 rounded-md overflow-hidden" data-testid="payroll-row">
+          <div key={employee.id} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden" data-testid="payroll-row">
             <button type="button" onClick={() => setOpenId(open ? null : employee.id)} className="w-full text-start px-3.5 py-3 space-y-2 cursor-pointer hover:bg-slate-50">
-              <span className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 truncate">{employee.name}{employee.status === 'left' ? ` (${ur ? 'چھوڑ چکے' : 'left'})` : ''}</span>
+              <span className="flex items-center gap-2.5">
+                <span aria-hidden="true" className="w-10 h-10 shrink-0 rounded-2xl bg-emerald-50 text-[#087C46] font-bold flex items-center justify-center">{Array.from(employee.name)[0]?.toUpperCase()}</span>
+                <span className="flex-1 min-w-0 font-bold text-slate-900 truncate">{employee.name}{employee.status === 'left' ? ` (${ur ? 'چھوڑ چکے' : 'left'})` : ''}</span>
                 <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${advance ? 'bg-amber-100 text-amber-800' : em.balance === 0 && em.net > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`} data-testid="row-status">
                   {advance ? (ur ? 'ایڈوانس' : 'Advance') : em.balance === 0 && em.net > 0 ? (ur ? 'پوری ادا' : 'Settled') : ur ? 'باقی' : 'Left'}
                 </span>
               </span>
-              <span className="grid grid-cols-3 gap-2 text-xs font-mono-num">
+              <span className="grid grid-cols-3 gap-2 text-xs font-mono-num [&>span]:rounded-xl [&>span]:bg-slate-50 [&>span]:px-2 [&>span]:py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                 <span><span className="block text-slate-500 font-sans">{ur ? 'تنخواہ' : 'Salary'}</span><span data-testid="row-net">{formatCurrency(em.net, currency)}</span></span>
                 <span><span className="block text-slate-500 font-sans">{ur ? 'دیے' : 'Given'}</span><span className="text-emerald-700" data-testid="row-given">{formatCurrency(em.given, currency)}</span></span>
                 <span><span className="block text-slate-500 font-sans">{advance ? (ur ? 'ایڈوانس' : 'Advance') : ur ? 'باقی' : 'Left'}</span><span className={advance ? 'text-amber-700' : em.balance > 0 ? 'text-red-700' : ''} data-testid="row-left">{formatCurrency(Math.abs(em.balance), currency)}</span></span>
@@ -446,7 +462,7 @@ export const PayrollPanel: React.FC = () => {
                 <p className="text-xs text-slate-500">{ur ? 'ہر ہفتے "ہفتے کی تنخواہ" دبائیں۔ پہلے پیسے دینے ہوں تو "ایڈوانس" دبائیں۔' : 'Tap "Weekly pay" each week. Tap "Advance" if you give money early.'}</p>
                 <div className="grid grid-cols-5 gap-1.5 text-center" data-testid="week-blocks">
                   {em.weeks.map((w) => (
-                    <div key={w.week} className="bg-slate-50 rounded p-1.5">
+                    <div key={w.week} className="bg-slate-50 rounded-xl p-1.5">
                       <div className="text-[10px] text-slate-500">{ur ? 'ہفتہ' : 'Week'} {w.week}</div>
                       <div className="text-[10px] text-slate-400">{w.fromDay}–{w.toDay}</div>
                       <div className="text-xs font-mono-num font-semibold">{w.amount ? formatCurrency(w.amount, currency) : '–'}</div>
@@ -464,38 +480,38 @@ export const PayrollPanel: React.FC = () => {
                       <span className="flex items-center gap-2 shrink-0">
                         <span className="font-mono-num">{formatCurrency(l.amount, currency)}</span>
                         {l.live && !l.legacy && (
-                          <button type="button" aria-label="Edit payment" onClick={() => editPayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md px-2 py-1.5 cursor-pointer">
+                          <button type="button" aria-label="Edit payment" onClick={() => editPayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-xl px-2 py-1.5 cursor-pointer">
                             <Pencil className="w-3.5 h-3.5" /> {ur ? 'ترمیم' : 'Edit'}
                           </button>
                         )}
                         {l.live && !l.legacy && can('deleteInvoices') && (
-                          <button type="button" aria-label="Delete payment" onClick={() => deletePayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">
+                          <button type="button" aria-label="Delete payment" onClick={() => deletePayment(l.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 border border-red-300 rounded-xl px-2 py-1.5 cursor-pointer">
                             <Trash2 className="w-3.5 h-3.5" /> {ur ? 'حذف' : 'Delete'}
                           </button>
                         )}
                         {!l.live && !l.legacy && can('deleteInvoices') && (
-                          <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deleteSalaryPayment(activeBusinessId, l.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-md px-2 py-1.5 cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
+                          <button type="button" aria-label="Remove cancelled payment" onClick={() => void confirmAndDelete(() => deleteSalaryPayment(activeBusinessId, l.id), ur ? 'یہ منسوخ ادائیگی کی لائن ہٹائیں؟' : 'Remove this cancelled payment line?')} className="text-xs font-semibold text-red-700 border border-red-300 rounded-xl px-2 py-1.5 cursor-pointer">{ur ? 'ہٹائیں' : 'Remove'}</button>
                         )}
                       </span>
                     </div>
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => startGiving(employee, 'weekly', em.balance)} className="px-4 py-2.5 rounded-md bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'}</button>
-                  <button type="button" onClick={() => startGiving(employee, 'advance', em.balance)} className="px-4 py-2.5 rounded-md border border-slate-300 text-sm font-semibold cursor-pointer">{ur ? 'ایڈوانس' : 'Advance'}</button>
-                  {em.balance > 0 && <button type="button" onClick={() => startGiving(employee, 'final', em.balance)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'باقی ادا کریں' : 'Pay remaining'}</button>}
-                  {employees.some((e) => e.id === employee.id) && <button type="button" onClick={() => openStaff(employee)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'عملے کی تفصیل بدلیں' : 'Edit staff'}</button>}
-                  {!slip && <button type="button" disabled={busy} onClick={() => void prepareOne(employee)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'اس ماہ کی تنخواہ تیار کریں' : 'Prepare this month'}</button>}
+                  <button type="button" onClick={() => startGiving(employee, 'weekly', em.balance)} className="px-4 py-2.5 rounded-xl bg-[#087C46] text-white text-sm font-semibold cursor-pointer">{ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'}</button>
+                  <button type="button" onClick={() => startGiving(employee, 'advance', em.balance)} className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer">{ur ? 'ایڈوانس' : 'Advance'}</button>
+                  {em.balance > 0 && <button type="button" onClick={() => startGiving(employee, 'final', em.balance)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'باقی ادا کریں' : 'Pay remaining'}</button>}
+                  {employees.some((e) => e.id === employee.id) && <button type="button" onClick={() => openStaff(employee)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'عملے کی تفصیل بدلیں' : 'Edit staff'}</button>}
+                  {!slip && <button type="button" disabled={busy} onClick={() => void prepareOne(employee)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50">{ur ? 'اس ماہ کی تنخواہ تیار کریں' : 'Prepare this month'}</button>}
                 </div>
                 {giving && giving.employee.id === employee.id && (
-                  <div className="bg-slate-50 rounded-md p-2.5 space-y-2" data-testid="give-box">
+                  <div className="bg-slate-50 rounded-xl p-2.5 space-y-2" data-testid="give-box">
                     <div className="text-xs font-semibold text-slate-700">{giving.kind === 'advance' ? (ur ? 'ایڈوانس' : 'Advance') : giving.kind === 'final' ? (ur ? 'باقی تنخواہ' : 'Rest of salary') : ur ? 'ہفتے کی تنخواہ' : 'Weekly pay'} — {employee.name}</div>
                     <div className="text-xs text-slate-500">{em.balance >= 0 ? (ur ? `باقی دینا ہے: ${formatCurrency(em.balance, currency)}` : `Left to give: ${formatCurrency(em.balance, currency)}`) : ur ? `پہلے سے ایڈوانس: ${formatCurrency(-em.balance, currency)}` : `Already in advance: ${formatCurrency(-em.balance, currency)}`}</div>
-                    <NumericInput value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Amount to give" className="w-full border border-slate-300 rounded px-2 py-1.5 text-end font-mono-num" />
-                    <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded px-2 py-1.5" />
+                    <NumericInput value={giveAmount} onValueChange={(raw) => setGiveAmount(raw)} placeholder="0" aria-label="Amount to give" className="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-end font-mono-num" />
+                    <input type="text" value={giveNote} onChange={(e) => setGiveNote(e.target.value)} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} aria-label="Payment note" className="w-full border border-slate-300 rounded-xl px-3 py-1.5" />
                     <div className="flex gap-2">
-                      <button type="button" onClick={continueGiving} className="px-3 py-1.5 rounded-md bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'آگے بڑھیں' : 'Continue'}</button>
-                      <button type="button" onClick={() => setGiving(null)} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
+                      <button type="button" onClick={continueGiving} className="px-3 py-1.5 rounded-xl bg-[#087C46] text-white text-xs font-semibold cursor-pointer">{ur ? 'آگے بڑھیں' : 'Continue'}</button>
+                      <button type="button" onClick={() => setGiving(null)} className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold cursor-pointer">{ur ? 'منسوخ' : 'Cancel'}</button>
                     </div>
                   </div>
                 )}
