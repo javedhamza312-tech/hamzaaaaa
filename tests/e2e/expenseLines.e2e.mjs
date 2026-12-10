@@ -47,7 +47,10 @@ const openExpenseForm = async () => {
 const newExpense = async (name) => {
   await button('+ New Expense').click();
   await dialog().getByLabel('Expense account name (e.g. Office Rent)').fill(name);
-  await button('Add').click(); await wait(2000);
+  const box = dialog().getByLabel('Expense account name (e.g. Office Rent)');
+  await button('Add').click();
+  await box.waitFor({ state: 'detached', timeout: 30000 }); // saved; a slow database must not race the next click
+  await wait(500);
 };
 
 const openStatement = async (name) => {

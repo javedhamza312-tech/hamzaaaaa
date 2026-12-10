@@ -759,7 +759,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                       <div className="text-slate-700">{voucher.narration}</div>
                     </div>
                   )}
-                  {(voucher.termsAndConditions || activeTemplate?.termsAndConditions || business?.defaultTerms) && (
+                  {!isMoneyVoucher && (voucher.termsAndConditions || activeTemplate?.termsAndConditions || business?.defaultTerms) && (
                     <div>
                       <div className="font-bold text-slate-600 text-[11px]">Terms &amp; Conditions</div>
                       <div className="text-[11px] text-slate-600">
