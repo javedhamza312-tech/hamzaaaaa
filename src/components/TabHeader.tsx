@@ -128,7 +128,7 @@ export const HeroStat: React.FC<{ label: string; value: string; onClick: () => v
     onClick={onClick}
     className="min-w-0 rounded-2xl bg-white/10 hover:bg-white/20 px-2.5 py-2.5 text-start cursor-pointer"
   >
-    <span className="block text-[11px] sm:text-xs font-semibold text-emerald-100 truncate">{label}</span>
+    <span className="block text-[11px] sm:text-xs leading-tight font-semibold text-emerald-100">{label}</span>
     <span className="block mt-0.5 text-[13px] sm:text-lg font-bold tabular-nums break-words leading-tight">{value}</span>
   </button>
 );
