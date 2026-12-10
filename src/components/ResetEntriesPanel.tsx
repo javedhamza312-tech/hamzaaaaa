@@ -51,7 +51,7 @@ export const ResetEntriesPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-white border border-red-200 rounded-md p-4 space-y-3">
+    <div className="bg-white border border-red-200 rounded-2xl shadow-sm p-4 space-y-3">
       <div>
         <h3 className="text-sm font-bold text-red-700">Reset all entries</h3>
         <p className="text-xs text-slate-500">
@@ -74,7 +74,7 @@ export const ResetEntriesPanel: React.FC = () => {
             setOpen(true);
             setMessage('');
           }}
-          className="min-h-[40px] px-4 border border-red-300 text-red-700 text-xs font-semibold rounded cursor-pointer"
+          className="min-h-[40px] px-4 border border-red-300 text-red-700 text-xs font-semibold rounded-xl cursor-pointer"
         >
           Reset entries…
         </button>
@@ -89,7 +89,7 @@ export const ResetEntriesPanel: React.FC = () => {
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              className="mt-1 block w-full max-w-xs border border-slate-300 rounded px-2 py-2 text-sm"
+              className="mt-1 block w-full max-w-xs border border-slate-300 rounded-xl px-2 py-2 text-sm"
               autoCapitalize="characters"
               autoComplete="off"
             />
@@ -99,7 +99,7 @@ export const ResetEntriesPanel: React.FC = () => {
               type="button"
               disabled={busy || confirmText.trim().toUpperCase() !== 'RESET'}
               onClick={() => void reset()}
-              className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
             >
               {busy ? 'Resetting…' : 'Delete all entries'}
             </button>
@@ -110,7 +110,7 @@ export const ResetEntriesPanel: React.FC = () => {
                 setOpen(false);
                 setConfirmText('');
               }}
-              className="min-h-[40px] px-3 border border-slate-300 rounded text-xs font-semibold cursor-pointer"
+              className="min-h-[40px] px-3 border border-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -119,7 +119,7 @@ export const ResetEntriesPanel: React.FC = () => {
       )}
 
       {message && (
-        <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
+        <div role="status" className="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
           {message}
         </div>
       )}

@@ -156,7 +156,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-md p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-[#17251D] flex items-center gap-1.5">
             <LayoutTemplate className="w-4 h-4 text-[#087C46]" />
@@ -169,14 +169,14 @@ export const InvoiceTemplatesPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => openNewFromPreset()}
-          className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" /> New Custom Template
         </button>
       </div>
 
       {/* 6 Built-in Standard Presets */}
-      <div className="bg-white border border-slate-200 rounded-md p-3.5">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5">
         <div className="text-xs font-bold text-slate-600 uppercase tracking-wide mb-2.5">
           6 Built-in Professional Presets (Click to Customize)
         </div>
@@ -186,7 +186,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
               key={p.preset}
               type="button"
               onClick={() => openNewFromPreset(p)}
-              className="border border-slate-200 hover:border-[#087C46] rounded p-3 text-left transition-colors bg-[#F5F8F6]/60 hover:bg-emerald-50/40 cursor-pointer"
+              className="border border-slate-200 hover:border-[#087C46] rounded-xl p-3 text-left transition-colors bg-[#F5F8F6]/60 hover:bg-emerald-50/40 cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-900">{p.label}</span>
@@ -207,7 +207,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       </div>
 
       {/* Saved Custom Templates */}
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
           Your Saved Templates ({invoiceTemplates.length})
         </div>
@@ -235,7 +235,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                           {tpl.name}
                         </span>
                         {isDef && (
-                          <span className="px-1.5 py-0.5 bg-emerald-100 text-[#087C46] rounded text-[10px] font-bold flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 bg-emerald-100 text-[#087C46] rounded-xl text-[10px] font-bold flex items-center gap-0.5">
                             <Check className="w-3 h-3" /> Default
                           </span>
                         )}
@@ -250,7 +250,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleSetDefault(tpl)}
-                        className="px-2.5 py-1 border border-slate-300 rounded text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
                       >
                         <Star className="w-3 h-3 text-amber-500" /> Set Default
                       </button>
@@ -258,14 +258,14 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openEdit(tpl)}
-                      className="px-2.5 py-1 border border-slate-300 rounded text-xs font-semibold text-[#087C46] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 border border-slate-300 rounded-xl text-xs font-semibold text-[#087C46] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
                     >
                       <Edit2 className="w-3 h-3" /> Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(tpl.id)}
-                      className="p-1.5 border border-red-200 rounded text-red-600 hover:bg-red-50 cursor-pointer"
+                      className="p-1.5 border border-red-200 rounded-xl text-red-600 hover:bg-red-50 cursor-pointer"
                       title="Delete Template"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -281,12 +281,12 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       {/* Template Designer Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-md w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title={editing ? 'Edit Invoice Template' : 'Customize Invoice Template'} onClose={() => setModalOpen(false)} />
 
             <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4">
               {error && (
-                <div className="mb-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">
+                <div className="mb-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl p-2">
                   {error}
                 </div>
               )}
@@ -303,7 +303,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                         type="text"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                        className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                       />
                     </div>
                     <div>
@@ -313,7 +313,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       <select
                         value={preset}
                         onChange={(e) => setPreset(e.target.value as InvoiceTemplatePreset)}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+                        className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white"
                       >
                         {BUILTIN_TEMPLATE_PRESETS.map((p) => (
                           <option key={p.preset} value={p.preset}>
@@ -333,7 +333,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                         type="text"
                         value={invoiceTitle}
                         onChange={(e) => setInvoiceTitle(e.target.value)}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                        className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                       />
                     </div>
                     <div>
@@ -343,7 +343,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       <select
                         value={fontStyle}
                         onChange={(e) => setFontStyle(e.target.value as 'sans' | 'serif' | 'mono')}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+                        className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white"
                       >
                         <option value="sans">Sans-Serif</option>
                         <option value="serif">Classic Serif</option>
@@ -357,7 +357,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       <select
                         value={paperSize}
                         onChange={(e) => setPaperSize(e.target.value as 'a4' | 'receipt_80mm')}
-                        className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+                        className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white"
                       >
                         <option value="a4">A4 Standard</option>
                         <option value="receipt_80mm">80mm Receipt</option>
@@ -397,7 +397,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       value={headerNote}
                       onChange={(e) => setHeaderNote(e.target.value)}
                       placeholder="Optional tagline or branch info"
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                     />
                   </div>
 
@@ -410,7 +410,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       value={termsAndConditions}
                       onChange={(e) => setTermsAndConditions(e.target.value)}
                       placeholder="Goods once sold cannot be returned after 7 days..."
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                     />
                   </div>
 
@@ -423,7 +423,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       value={bankPaymentDetails}
                       onChange={(e) => setBankPaymentDetails(e.target.value)}
                       placeholder="Bank Name, Account Title, IBAN / SWIFT..."
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                     />
                   </div>
 
@@ -434,7 +434,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       value={footerNote}
                       onChange={(e) => setFooterNote(e.target.value)}
                       placeholder="Thank you for your business!"
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                      className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5"
                     />
                   </div>
 
@@ -467,7 +467,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                 </div>
 
                 {/* Right: Live Mini Preview */}
-                <div className="bg-slate-100 border border-slate-200 rounded p-3 flex flex-col items-center justify-center">
+                <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 flex flex-col items-center justify-center">
                   <div className="text-[11px] font-bold text-slate-500 mb-2 uppercase">
                     Live Preview ({paperSize === 'receipt_80mm' ? '80mm Receipt' : 'A4 Sheet'})
                   </div>
@@ -499,7 +499,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                         <span><strong>Bill To:</strong> Sample Customer</span>
                         <span><strong>Date:</strong> 2026-11-16</span>
                       </div>
-                      <div className="border border-slate-200 rounded overflow-hidden">
+                      <div className="border border-slate-200 rounded-xl overflow-hidden">
                         <div
                           className="px-2 py-1 text-white font-bold grid grid-cols-4"
                           style={{ backgroundColor: accentColor }}
@@ -521,7 +521,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                         Total: {business?.currency || 'PKR'} 2,360.00
                       </div>
                       {showAmountInWords && (
-                        <div className="text-[9px] bg-slate-50 px-2 py-1 rounded">
+                        <div className="text-[9px] bg-slate-50 px-2 py-1 rounded-xl">
                           In Words: Two Thousand Three Hundred Sixty Only
                         </div>
                       )}
@@ -548,14 +548,14 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded text-xs font-semibold bg-white cursor-pointer"
+                  className="px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold bg-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? 'Saving...' : 'Save Template'}
                 </button>

@@ -78,7 +78,7 @@ export const DeleteAccountPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3" data-testid="delete-account">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3" data-testid="delete-account">
       <div>
         <h3 className="text-sm font-bold text-slate-900">Delete my account</h3>
         <p className="mt-1 text-xs text-slate-600 leading-relaxed">
@@ -89,7 +89,7 @@ export const DeleteAccountPanel: React.FC = () => {
       </div>
 
       {state === 'pending' ? (
-        <p role="status" className="text-xs rounded p-2.5 bg-amber-50 border border-amber-200 text-amber-900">
+        <p role="status" className="text-xs rounded-xl p-2.5 bg-amber-50 border border-amber-200 text-amber-900">
           Your deletion request has been received. Your account and records will be deleted within 30 days. To take the
           request back, contact support before then.
         </p>
@@ -99,7 +99,7 @@ export const DeleteAccountPanel: React.FC = () => {
             type="button"
             disabled={busy || state === 'loading'}
             onClick={() => void backup()}
-            className="min-h-[40px] px-4 border border-slate-300 text-slate-700 text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
           >
             Download backup first
           </button>
@@ -110,7 +110,7 @@ export const DeleteAccountPanel: React.FC = () => {
               setOpen(true);
               setMessage('');
             }}
-            className="min-h-[40px] px-4 border border-red-300 text-red-700 text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 border border-red-300 text-red-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
           >
             Delete my account…
           </button>
@@ -123,7 +123,7 @@ export const DeleteAccountPanel: React.FC = () => {
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
               aria-label="Type DELETE to confirm"
-              className="mt-1 block w-full max-w-xs border border-slate-300 rounded px-2 py-2 text-sm"
+              className="mt-1 block w-full max-w-xs border border-slate-300 rounded-xl px-2 py-2 text-sm"
               autoCapitalize="characters"
               autoComplete="off"
             />
@@ -133,7 +133,7 @@ export const DeleteAccountPanel: React.FC = () => {
               type="button"
               disabled={busy || confirmText.trim().toUpperCase() !== 'DELETE'}
               onClick={() => void request()}
-              className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
             >
               {busy ? 'Sending…' : 'Send deletion request'}
             </button>
@@ -144,7 +144,7 @@ export const DeleteAccountPanel: React.FC = () => {
                 setOpen(false);
                 setConfirmText('');
               }}
-              className="min-h-[40px] px-3 border border-slate-300 rounded text-xs font-semibold cursor-pointer"
+              className="min-h-[40px] px-3 border border-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -153,7 +153,7 @@ export const DeleteAccountPanel: React.FC = () => {
       )}
 
       {message && (
-        <div role="status" className="text-xs rounded p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
+        <div role="status" className="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-slate-700">
           {message}
         </div>
       )}

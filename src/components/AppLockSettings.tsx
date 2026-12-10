@@ -28,7 +28,7 @@ export const AppLockSettings: React.FC<{ uid: string }> = ({ uid }) => {
   }, []);
   const on = isLockOn(uid);
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
-  const input = 'w-full border border-slate-300 rounded px-3 py-2 text-sm tracking-widest bg-white';
+  const input = 'w-full border border-slate-300 rounded-xl px-3 py-2 text-sm tracking-widest bg-white';
 
   const turnOn = async () => {
     if (!isValidPin(pin1)) return setMsg({ ok: false, text: 'The PIN must be 4 to 6 digits.' });
@@ -51,7 +51,7 @@ export const AppLockSettings: React.FC<{ uid: string }> = ({ uid }) => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-4 space-y-3 max-w-md" data-testid="lock-settings">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3 max-w-md" data-testid="lock-settings">
       <div className="flex items-center gap-2">
         <Lock className="w-5 h-5 text-[#087C46]" />
         <h3 className="text-sm font-bold text-slate-900">{on ? 'App lock is ON (this phone)' : 'App lock is OFF'}</h3>
@@ -59,11 +59,11 @@ export const AppLockSettings: React.FC<{ uid: string }> = ({ uid }) => {
       <p className="text-xs text-slate-600">
         A PIN asked when the app opens, so nobody can look at your books if they pick up your phone. It is kept on this phone only.
       </p>
-      {msg && <div className={`rounded px-3 py-2 text-sm font-semibold ${msg.ok ? 'bg-emerald-50 text-[#087C46]' : 'bg-red-50 text-red-700'}`} role="status">{msg.text}</div>}
+      {msg && <div className={`rounded-xl px-3 py-2 text-sm font-semibold ${msg.ok ? 'bg-emerald-50 text-[#087C46]' : 'bg-red-50 text-red-700'}`} role="status">{msg.text}</div>}
       {on && <input type="password" inputMode="numeric" placeholder="Current PIN" value={current} onChange={(e) => setCurrent(digits(e.target.value))} className={input} data-testid="lock-current" />}
       <input type="password" inputMode="numeric" placeholder={on ? 'New PIN (4 to 6 digits)' : 'PIN (4 to 6 digits)'} value={pin1} onChange={(e) => setPin1(digits(e.target.value))} className={input} data-testid="lock-new" />
       <input type="password" inputMode="numeric" placeholder="Type the PIN again" value={pin2} onChange={(e) => setPin2(digits(e.target.value))} className={input} data-testid="lock-new2" />
-      <button type="button" onClick={() => void turnOn()} data-testid="lock-save" className="w-full min-h-[44px] rounded-md bg-[#087C46] text-white text-sm font-bold cursor-pointer">
+      <button type="button" onClick={() => void turnOn()} data-testid="lock-save" className="w-full min-h-[44px] rounded-xl bg-[#087C46] text-white text-sm font-bold cursor-pointer">
         {on ? 'Change PIN' : 'Turn on app lock'}
       </button>
       {on && bioOk && (
@@ -74,13 +74,13 @@ export const AppLockSettings: React.FC<{ uid: string }> = ({ uid }) => {
             else if (!(await enableBiometric(uid))) setMsg({ ok: false, text: 'Fingerprint could not be turned on. The PIN still works.' });
             refresh();
           }}
-          className="w-full min-h-[44px] rounded-md border border-slate-300 text-sm font-semibold text-slate-800 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full min-h-[44px] rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Fingerprint className="w-4 h-4 text-[#087C46]" /> {hasBiometric(uid) ? 'Turn off fingerprint' : 'Use fingerprint too'}
         </button>
       )}
       {on && (
-        <button type="button" onClick={() => void turnOff()} className="w-full min-h-[44px] rounded-md border border-red-200 text-sm font-semibold text-red-700 cursor-pointer">
+        <button type="button" onClick={() => void turnOff()} className="w-full min-h-[44px] rounded-xl border border-red-200 text-sm font-semibold text-red-700 cursor-pointer">
           Turn off app lock
         </button>
       )}

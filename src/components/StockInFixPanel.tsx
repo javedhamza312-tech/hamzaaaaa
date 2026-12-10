@@ -55,7 +55,7 @@ export const StockInFixPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-white border border-amber-300 rounded-md p-4 space-y-2" data-testid="stockin-fix">
+    <div className="bg-white border border-amber-300 rounded-2xl shadow-sm p-4 space-y-2" data-testid="stockin-fix">
       <h3 className="text-sm font-bold text-amber-800">Stock In counted as profit</h3>
       {finding.remaining > 0.009 && (
         <p className="text-xs text-slate-700">
@@ -69,7 +69,7 @@ export const StockInFixPanel: React.FC = () => {
           type="button"
           onClick={() => void fix()}
           disabled={busy}
-          className="min-h-[40px] px-4 rounded bg-amber-600 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
+          className="min-h-[40px] px-4 rounded-xl bg-amber-600 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
         >
           {busy ? 'Posting…' : 'Move to owner capital'}
         </button>
