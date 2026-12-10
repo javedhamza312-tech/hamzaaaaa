@@ -4,7 +4,6 @@ import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
-  ChevronRight,
   ArrowRightCircle,
   Ban,
   CheckCircle2,
@@ -23,9 +22,14 @@ import {
   Trash2,
   Wallet,
   X,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Factory,
+  FileText,
+  ShoppingCart,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
-import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
+import { HeroStat, LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
@@ -707,6 +711,21 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         ]}
         selected={subTab}
         onSelect={(key) => setSubTab(key as SubTab)}
+        hero={
+          subTab === 'invoices' ? (
+            <div className="grid grid-cols-3 gap-2" data-testid="invoice-summary">
+              {(
+                [
+                  [isUrdu ? 'کل فروخت' : 'Total sales', kpi.totalSalesAmt, 'all'],
+                  [isUrdu ? 'وصول کرنا ہے' : 'To receive', kpi.toReceive, 'unpaid'],
+                  [isUrdu ? 'مدت گزر گئی' : 'Overdue', kpi.overdueAmt, 'overdue'],
+                ] as const
+              ).map(([label, amount, filter]) => (
+                <HeroStat key={label} label={label} value={formatCurrency(amount, currency)} onClick={() => setStatusFilter(filter)} />
+              ))}
+            </div>
+          ) : null
+        }
       />
 
       {feedback && (
@@ -772,28 +791,6 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {/* SUB-TAB 1: INVOICES & VOUCHERS DASHBOARD */}
       {subTab === 'invoices' && (
         <>
-          <div className="grid grid-cols-3 gap-2" data-testid="invoice-summary">
-            {(
-              [
-                [isUrdu ? 'کل فروخت' : 'Total sales', kpi.totalSalesAmt, 'text-[#087C46]', 'all'],
-                [isUrdu ? 'وصول کرنا ہے' : 'To receive', kpi.toReceive, 'text-slate-900', 'unpaid'],
-                [isUrdu ? 'مدت گزر گئی' : 'Overdue', kpi.overdueAmt, kpi.overdueAmt > 0 ? 'text-red-600' : 'text-slate-900', 'overdue'],
-              ] as const
-            ).map(([label, amount, color, filter]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setStatusFilter(filter)}
-                className="bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer min-w-0"
-              >
-                <span className="block text-[11px] text-slate-500 truncate">{label}</span>
-                <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${color}`}>
-                  {formatCurrency(amount, currency)}
-                </span>
-              </button>
-            ))}
-          </div>
-
           {/* Status Filter Strip */}
           <div className="flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
             {STATUS_TABS.map((st) => (
@@ -815,7 +812,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           </div>
 
           {/* Search, Customer, Type, Date Range & Export Bar */}
-          <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-2.5 flex flex-wrap items-center gap-2">
             <button
               type="button"
               aria-expanded={createOpen}
@@ -834,7 +831,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Invoice #, Customer, Narration..."
-                className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
+                className="w-full ps-9 pe-3 min-h-[44px] text-sm border border-slate-200 rounded-2xl bg-white"
               />
             </div>
             <button
@@ -878,25 +875,44 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           </div>
 
           {/* Professional Invoice & Voucher Table */}
-          <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             {filteredVouchers.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500">{t.common.noRecords}</div>
             ) : (
               <>
-              <div className="lg:hidden">
-                <ListHeading start="Voucher" end="Amount" />
-                <div className="divide-y divide-slate-200">
-                  {filteredVouchers.slice(0, rowLimit).map((v) => {
-                    const effStatus = getEffectiveStatus(v);
-                    return (
+              <div className="lg:hidden divide-y divide-slate-100">
+                {filteredVouchers.slice(0, rowLimit).map((v, index, shown) => {
+                  const effStatus = getEffectiveStatus(v);
+                  const [KindIcon, kindTint] = isManufacturing(v)
+                    ? ([Factory, 'bg-teal-50 text-teal-700'] as const)
+                    : v.voucherType === 'sales'
+                      ? ([FileText, 'bg-emerald-50 text-[#087C46]'] as const)
+                      : v.voucherType === 'purchase'
+                        ? ([ShoppingCart, 'bg-orange-50 text-orange-700'] as const)
+                        : v.voucherType === 'receipt'
+                          ? ([ArrowDownLeft, 'bg-blue-50 text-blue-700'] as const)
+                          : v.voucherType === 'payment'
+                            ? ([ArrowUpRight, 'bg-red-50 text-red-600'] as const)
+                            : ([FileText, 'bg-slate-100 text-slate-700'] as const);
+                  const newDay = index === 0 || shown[index - 1].date !== v.date;
+                  return (
+                    <React.Fragment key={v.id}>
+                      {newDay && (
+                        <div className="px-3 py-1.5 bg-slate-50 flex justify-between text-[11px] font-bold uppercase text-slate-500">
+                          <span>{v.date === today ? (isUrdu ? 'آج' : 'Today') : formatDate(v.date)}</span>
+                          <span>{v.date === today ? formatDate(v.date) : ''}</span>
+                        </div>
+                      )}
                       <button
-                        key={v.id}
                         type="button"
                         onClick={() => setSelectedVoucher(v)}
-                        className={`w-full min-h-[64px] px-3 py-2 flex items-center gap-2 text-start hover:bg-slate-50 cursor-pointer ${LIST_ROW_LAZY}`}
+                        className={`w-full min-h-[64px] px-3 py-2.5 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer ${LIST_ROW_LAZY}`}
                       >
+                        <span className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center ${kindTint}`}>
+                          <KindIcon className="w-5 h-5" />
+                        </span>
                         <span className="flex-1 min-w-0">
-                          <span dir="auto" className="block text-sm font-semibold text-slate-900 truncate">
+                          <span dir="auto" className="block text-sm font-bold text-slate-900 truncate">
                             {v.partyName || v.primaryAccountName || 'Cash'}
                           </span>
                           <span className="block text-[11px] text-slate-500 truncate">
@@ -911,24 +927,23 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                             )}
                         </span>
                         <span className="shrink-0 text-end">
-                          <span className="block text-sm font-bold font-mono-num text-slate-900">
+                          <span className="block text-sm font-bold tabular-nums text-slate-900">
                             {formatCurrency(v.grandTotal, currency)}
                           </span>
-                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass(effStatus)}`}>
+                          <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${statusBadgeClass(effStatus)}`}>
                             {effStatus}
                           </span>
                         </span>
-                        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
                       </button>
-                    );
-                  })}
-                </div>
+                    </React.Fragment>
+                  );
+                })}
               </div>
               <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-slate-100 border-b border-slate-200 text-slate-600">
                     <tr>
-                      <th className="px-3 py-2 text-left">Invoice #</th>
+                      <th className="px-3 py-3 text-left">Invoice #</th>
                       <th className="px-3 py-2 text-left">Customer / Party</th>
                       <th className="px-3 py-2 text-left">Date</th>
                       <th className="px-3 py-2 text-left">Due Date</th>
@@ -984,7 +999,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                           </td>
                           <td className="px-3 py-2.5 text-center">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass(effStatus)}`}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold uppercase ${statusBadgeClass(effStatus)}`}
                             >
                               {effStatus}
                             </span>
@@ -1253,6 +1268,19 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
             <PopupHeader title={`${voucherLabel(selectedVoucher, t.vouchers)} #${selectedVoucher.voucherNumber}`} subtitle={`Date: ${formatDate(selectedVoucher.date)} · Status: ${getEffectiveStatus(selectedVoucher).toUpperCase()}`} onClose={() => setSelectedVoucher(null)} />
 
             <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+              <div className="rounded-2xl bg-gradient-to-br from-[#064E2E] to-[#087C46] text-white p-4 flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-2xl font-bold tabular-nums break-words leading-tight">
+                    {formatCurrency(selectedVoucher.grandTotal, selectedVoucher.currencyCode || currency)}
+                  </div>
+                  <div className="text-emerald-100 truncate">
+                    {selectedVoucher.partyName || selectedVoucher.primaryAccountName || 'Cash'} · {formatDate(selectedVoucher.date)}
+                  </div>
+                </div>
+                <span className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold uppercase ${statusBadgeClass(getEffectiveStatus(selectedVoucher))}`}>
+                  {getEffectiveStatus(selectedVoucher)}
+                </span>
+              </div>
               {isManufacturing(selectedVoucher) ? (
                 <>
                   <div className="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded border border-slate-200">

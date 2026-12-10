@@ -70,7 +70,7 @@ export const BalanceSheetView: React.FC<{ sheet: BalanceSheet; currency: string 
   );
   const empty = <p className="px-3 py-4 text-sm text-slate-500">Nothing to show</p>;
   const card = (label: string, amount: number) => (
-    <div className="bg-white border border-slate-200 rounded-md px-3 py-2 min-w-0">
+    <div className="bg-white border border-slate-200 rounded-2xl px-3 py-2 min-w-0">
       <div className="text-[11px] font-semibold text-slate-500">{label}</div>
       <div className="text-sm sm:text-lg font-bold font-mono-num text-slate-900 break-words">{formatNumber(amount)}</div>
     </div>
@@ -85,12 +85,12 @@ export const BalanceSheetView: React.FC<{ sheet: BalanceSheet; currency: string 
       </div>
 
       {sheet.difference === 0 ? (
-        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-sm font-semibold text-[#087C46]">
+        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-2 text-sm font-semibold text-[#087C46]">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           Balanced: Assets = Liabilities + Equity
         </div>
       ) : (
-        <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-2xl px-3 py-2 text-sm text-red-700">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             Not balanced: difference of {formatCurrency(sheet.difference, currency)}. Check the Trial Balance for an entry
@@ -100,7 +100,7 @@ export const BalanceSheetView: React.FC<{ sheet: BalanceSheet; currency: string 
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
-        <section aria-label="Assets" className="bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col">
+        <section aria-label="Assets" className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col">
           {heading('Assets')}
           {sheet.assets.length ? sheet.assets.map(renderGroup) : empty}
           {totalLine('Total Assets', sheet.totalAssets)}
@@ -108,7 +108,7 @@ export const BalanceSheetView: React.FC<{ sheet: BalanceSheet; currency: string 
 
         <section
           aria-label="Liabilities and Equity"
-          className="bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col"
+          className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col"
         >
           {heading('Liabilities & Equity')}
           {subHeading('Liabilities')}

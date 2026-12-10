@@ -129,6 +129,8 @@ export const ReportsTab: React.FC = () => {
     useBook();
   const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
   const [reportSearch, setReportSearch] = useState('');
+  /** Phones: the date choices stay folded so the report itself is on screen. */
+  const [showFilters, setShowFilters] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [comparePrev, setComparePrev] = useState(false);
@@ -915,14 +917,14 @@ export const ReportsTab: React.FC = () => {
     } | Currency: ${currency}`;
     return (
       <div className="space-y-3">
-        <TabHeader title={reportData.title} onBack={() => setActiveReport(null)} />
+        <TabHeader title={reportData.title} onBack={() => setActiveReport(null)} hero={null} />
 
-        <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0" data-testid="report-heading">
             <p className="text-sm font-black uppercase text-[#003E6E] break-words">{business?.businessName}</p>
-            <p className="text-sm font-black uppercase text-slate-900">{reportData.title}</p>
+            <p className="hidden sm:block text-sm font-black uppercase text-slate-900">{reportData.title}</p>
             <p className="text-xs font-bold text-slate-900">{period}</p>
-            <p className="text-[11px] text-slate-500">Currency: {currency}</p>
+            <p className="hidden sm:block text-[11px] text-slate-500">Currency: {currency}</p>
           </div>
 
           <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-2 [&>button]:justify-center [&>button]:min-h-[40px]">
@@ -938,7 +940,7 @@ export const ReportsTab: React.FC = () => {
                   summaryLines: reportData.summary,
                 })
               }
-              className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 bg-[#087C46] text-white text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> {t.common.exportPdf}
             </button>
@@ -953,7 +955,7 @@ export const ReportsTab: React.FC = () => {
                   rows: reportData.rows,
                 })
               }
-              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> {t.common.exportExcel}
             </button>
@@ -967,7 +969,7 @@ export const ReportsTab: React.FC = () => {
                   rows: reportData.rows,
                 })
               }
-              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" /> CSV
             </button>
@@ -975,7 +977,7 @@ export const ReportsTab: React.FC = () => {
         </div>
 
         {isBalanceSheet && (
-          <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2 text-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2 text-xs">
             <label className="font-semibold text-slate-600 flex items-center gap-2">
               As on
               <DateField value={dateTo} onChange={setDateTo} aria-label="As on date" className="border border-slate-300 rounded px-2 py-1.5" />
@@ -1004,8 +1006,26 @@ export const ReportsTab: React.FC = () => {
           </div>
         )}
 
+        {!isBalanceSheet && (
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            data-testid="filter-toggle"
+            className="sm:hidden w-full min-h-[44px] bg-white border border-slate-200 rounded-2xl px-3 flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Calendar className="w-4 h-4 text-[#087C46] shrink-0" />
+              <span className="truncate">{period}</span>
+            </span>
+            <span className="text-[#087C46] shrink-0">{showFilters ? 'Close' : 'Change date'}</span>
+          </button>
+        )}
+
         {/* Date, Sub-mode & Period Comparison Filters */}
-        {!isBalanceSheet && <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2.5 text-xs">
+        {!isBalanceSheet && <div className={`bg-white border border-slate-200 rounded-2xl p-3 flex-wrap items-center gap-2.5 text-xs ${
+          showFilters || activeReport === 'account_ledger' || activeReport === 'aging_report' ? 'flex' : 'hidden sm:flex'
+        }`}>
           <div className="w-full flex lg:flex-wrap gap-1.5 overflow-x-auto pb-1">
             {(
               [
@@ -1165,7 +1185,7 @@ export const ReportsTab: React.FC = () => {
 
         {/* Period Comparison Banner */}
         {periodComparison && !isBalanceSheet && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="text-slate-600">
                 Current ({periodComparison.curRange})
@@ -1208,12 +1228,12 @@ export const ReportsTab: React.FC = () => {
         )}
 
         {activeReport === 'trial_balance' && Math.abs(fin.trialTotalDebit - fin.trialTotalCredit) < 0.01 && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-sm font-semibold text-[#087C46]">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-2 text-sm font-semibold text-[#087C46]">
             Balanced: Total Debit = Total Credit
           </div>
         )}
         {activeReport === 'trial_balance' && Math.abs(fin.trialTotalDebit - fin.trialTotalCredit) >= 0.01 && (
-          <div role="alert" className="bg-red-50 border border-red-200 rounded-md px-3 py-2 text-sm text-red-700">
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-2xl px-3 py-2 text-sm text-red-700">
             Not balanced: check for an entry whose debit and credit do not match.
           </div>
         )}
@@ -1239,34 +1259,34 @@ export const ReportsTab: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <TabHeader title={t.tabs.reports} />
+      <TabHeader title={t.tabs.reports} hero={null} />
       <input
         type="search"
         value={reportSearch}
         onChange={(e) => setReportSearch(e.target.value)}
         placeholder="Search reports..."
         aria-label="Search reports"
-        className="w-full min-h-[40px] px-4 text-sm border border-slate-300 rounded-full bg-white focus:outline-none focus:border-[#087C46]"
+        className="w-full min-h-[44px] px-4 text-sm border border-slate-200 rounded-2xl bg-white focus:outline-none focus:border-[#087C46]"
       />
-      <div className="bg-slate-100 border border-slate-200 rounded-md pb-1">
+      <div className="space-y-4">
         {REPORT_GROUPS.map((group) => {
           const q = reportSearch.trim().toLowerCase();
           const shown = REPORT_MENU.filter(
             (rm) => group.keys.includes(rm.key) && (group.title !== 'Staff & Factory Reports' || can('manageExpenses')) && (!q || `${rm.title} ${rm.desc}`.toLowerCase().includes(q))
           );
           return shown.length === 0 ? null : (
-          <section key={group.title} className="p-2 sm:p-3">
-            <h3 className="text-base text-slate-900 mb-2">{group.title}</h3>
+          <section key={group.title}>
+            <h3 className="px-1 mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{group.title}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {shown.map((rm) => (
                 <button
                   key={rm.key}
                   onClick={() => setActiveReport(rm.key)}
-                  className="bg-white rounded-lg shadow-sm border border-slate-200 px-3 py-2.5 min-h-[60px] flex items-center gap-3 text-start cursor-pointer hover:shadow-md hover:border-[#087C46] active:scale-[0.99] transition min-w-0"
+                  className="bg-white rounded-2xl shadow-sm border border-slate-200 px-3 py-3 min-h-[68px] flex items-center gap-3 text-start cursor-pointer hover:shadow-md hover:border-[#087C46] active:scale-[0.99] transition min-w-0"
                 >
-                  <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${rm.color}`}>{rm.icon}</span>
+                  <span className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${rm.color}`}>{rm.icon}</span>
                   <span className="flex-1 min-w-0">
-                    <span dir="auto" className="block text-sm font-semibold text-[#087C46]">{rm.title.replace(/^\d+\. /, '')}</span>
+                    <span dir="auto" className="block text-sm font-bold text-slate-900">{rm.title.replace(/^\d+\. /, '')}</span>
                     <span dir="auto" className="block text-[12px] leading-snug text-slate-600 mt-0.5">{rm.desc}</span>
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />

@@ -168,6 +168,9 @@ const BookWorkspace: React.FC = () => {
     }
   }, [user]);
 
+  /** The Accounts page is showing the open account beside its list (wide screens). */
+  const [accountInline, setAccountInline] = useState(false);
+
   // Coming back from Dropbox's permission page.
   // An open account screen sits over the page, so changing section closes it.
   useEffect(() => {
@@ -564,6 +567,7 @@ const BookWorkspace: React.FC = () => {
               )}
               {activeTab === 'accounts' && (
                 <AccountsTab
+                  onInline={setAccountInline}
                   key={`${accountCategoryPreset}_${navNonce}`}
                   initialCategory={accountCategoryPreset}
                   autoOpenCreate={autoOpenAddAccount}
@@ -612,7 +616,9 @@ const BookWorkspace: React.FC = () => {
       </nav>
 
       <Suspense fallback={modalLoading}>
-        {activeAccountId && <AccountScreen key={activeAccountId} accountId={activeAccountId} />}
+        {activeAccountId && !(accountInline && activeTab === 'accounts') && (
+          <AccountScreen key={activeAccountId} accountId={activeAccountId} />
+        )}
       </Suspense>
 
       {/* Global Voucher / Invoice Creation Modal */}

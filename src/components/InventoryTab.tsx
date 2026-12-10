@@ -45,7 +45,7 @@ import { stripCostNote } from '../lib/costing';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 import { ENTRY_CHIP, ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
-import { LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
+import { HeroStat, LIST_ROW_LAZY, TabHeader } from './TabHeader';
 
 type InvSubTab = 'products' | 'units' | 'services' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
 const MORE_TABS: [InvSubTab, string][] = [
@@ -585,6 +585,21 @@ export const InventoryTab: React.FC = () => {
           if (key !== 'more') setSubTab(key as InvSubTab);
           else if (!MORE_TABS.some(([k]) => k === subTab)) setSubTab('categories');
         }}
+        hero={
+          subTab === 'products' ? (
+            <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
+              {(
+                [
+                  ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements, inventoryValuationMethod).totalSelectedValue, currency), 'all'],
+                  ['Low stock', String(stockAlerts.lowStock.length), 'low'],
+                  ['Out of stock', String(stockAlerts.outOfStock.length), 'out'],
+                ] as const
+              ).map(([label, value, filter]) => (
+                <HeroStat key={label} label={label} value={value} onClick={() => setStatusFilter(filter as StockStatusFilter)} />
+              ))}
+            </div>
+          ) : null
+        }
       />
 
       {MORE_TABS.some(([key]) => key === subTab) && (
@@ -612,25 +627,6 @@ export const InventoryTab: React.FC = () => {
       {/* ITEM LIST */}
       {subTab === 'products' && (
         <div className="space-y-2">
-          <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
-            {(
-              [
-                ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements, inventoryValuationMethod).totalSelectedValue, currency), 'text-slate-900', 'all'],
-                ['Low stock', String(stockAlerts.lowStock.length), stockAlerts.lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900', 'low'],
-                ['Out of stock', String(stockAlerts.outOfStock.length), stockAlerts.outOfStock.length > 0 ? 'text-red-600' : 'text-slate-900', 'out'],
-              ] as const
-            ).map(([label, value, color, filter]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setStatusFilter(filter as StockStatusFilter)}
-                className="min-w-0 bg-white border border-slate-200 rounded-md px-2.5 py-2 text-start hover:border-[#087C46] cursor-pointer"
-              >
-                <span className="block text-[11px] text-slate-500 truncate">{label}</span>
-                <span className={`block text-[13px] sm:text-base font-bold font-mono-num break-words leading-tight ${color}`}>{value}</span>
-              </button>
-            ))}
-          </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
               <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
@@ -640,7 +636,7 @@ export const InventoryTab: React.FC = () => {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Name, SKU, Barcode..."
                 aria-label="Search items"
-                className="w-full ps-9 pe-3 min-h-[40px] text-sm border border-slate-300 rounded-full bg-white"
+                className="w-full ps-9 pe-3 min-h-[44px] text-sm border border-slate-200 rounded-2xl bg-white"
               />
             </div>
             <button
@@ -648,7 +644,7 @@ export const InventoryTab: React.FC = () => {
               onClick={() => setScannerMode('search')}
               aria-label="Scan Barcode"
               title="Scan Barcode"
-              className="w-10 h-10 border border-slate-300 bg-white rounded-full flex items-center justify-center cursor-pointer"
+              className="w-11 h-11 border border-slate-200 bg-white rounded-2xl flex items-center justify-center cursor-pointer"
             >
               <Camera className="w-4 h-4 text-[#087C46]" />
             </button>
@@ -656,7 +652,7 @@ export const InventoryTab: React.FC = () => {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StockStatusFilter)}
               aria-label="Stock filter"
-              className="min-h-[40px] border border-slate-300 rounded px-2 text-xs bg-white"
+              className="min-h-[44px] border border-slate-200 rounded-2xl px-2 text-xs bg-white"
             >
               <option value="all">All stock</option>
               <option value="in_stock">Healthy Stock</option>
@@ -670,7 +666,7 @@ export const InventoryTab: React.FC = () => {
                 value={catFilter}
                 onChange={(e) => setCatFilter(e.target.value)}
                 aria-label="Category filter"
-                className="min-h-[40px] border border-slate-300 rounded px-2 text-xs bg-white"
+                className="min-h-[44px] border border-slate-200 rounded-2xl px-2 text-xs bg-white"
               >
                 <option value="All">All Categories</option>
                 {categories.map((c) => (
@@ -691,57 +687,65 @@ export const InventoryTab: React.FC = () => {
             </button>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-            <ListHeading start="Name" end="Units Left" />
-            {filteredProducts.length === 0 ? (
-              <p className="p-8 text-center text-sm text-slate-500">
-                {stockProducts.length === 0 ? 'No items yet. Press + to add one.' : 'No items match.'}
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {filteredProducts.map((p) => {
-                  const low = p.minStock > 0 && p.currentStock <= p.minStock;
-                  const expDays = daysUntilExpiry(p.expiryDate);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      data-item={p.name}
-                      onClick={() => setOpenId(p.id)}
-                      className={`w-full min-h-[60px] px-4 py-2 flex items-center gap-3 text-start hover:bg-slate-50 cursor-pointer ${LIST_ROW_LAZY}`}
-                    >
-                      {p.imageUrl && (
-                        <img src={p.imageUrl} alt="" className="w-10 h-10 rounded border border-slate-200 object-cover shrink-0" />
-                      )}
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-semibold text-slate-900 truncate">
-                          {p.name}
-                          {p.variant ? ` · ${p.variant}` : ''}
+          {filteredProducts.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500 bg-white border border-slate-200 rounded-2xl">
+              {stockProducts.length === 0 ? 'No items yet. Press + to add one.' : 'No items match.'}
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredProducts.map((p) => {
+                const low = p.minStock > 0 && p.currentStock <= p.minStock;
+                const out = p.currentStock <= 0;
+                const expDays = daysUntilExpiry(p.expiryDate);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-item={p.name}
+                    onClick={() => setOpenId(p.id)}
+                    className={`min-w-0 min-h-[68px] bg-white border border-slate-200 rounded-2xl shadow-sm px-3 py-2.5 flex items-center gap-3 text-start hover:border-[#087C46] cursor-pointer ${LIST_ROW_LAZY}`}
+                  >
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt="" className="w-11 h-11 rounded-2xl border border-slate-200 object-cover shrink-0" />
+                    ) : (
+                      <span className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-50 text-[#087C46] flex items-center justify-center">
+                        <Boxes className="w-5 h-5" />
+                      </span>
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold text-slate-900 truncate">
+                        {p.name}
+                        {p.variant ? ` · ${p.variant}` : ''}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 truncate">
+                        {p.category || 'Uncategorized'} · Sale {formatNumber(p.saleRate)}
+                      </span>
+                      {low && <span className="block text-[11px] font-semibold text-orange-600">Low stock</span>}
+                      {expDays !== null && expDays <= 30 && (
+                        <span className="block text-[11px] font-semibold text-red-600">
+                          {expDays < 0 ? 'Expired' : `Expires in ${expDays} days`}
                         </span>
-                        {low && <span className="block text-[11px] font-semibold text-orange-600">Low stock</span>}
-                        {expDays !== null && expDays <= 30 && (
-                          <span className="block text-[11px] font-semibold text-red-600">
-                            {expDays < 0 ? 'Expired' : `Expires in ${expDays} days`}
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-end text-sm font-bold font-mono-num text-[#087C46]">
-                        {formatNumber(p.currentStock)} {p.unit}
-                      </span>
-                      <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                      )}
+                    </span>
+                    <span
+                      className={`shrink-0 max-w-[45%] break-words text-end rounded-xl px-2.5 py-1 text-sm font-bold font-mono-num ${
+                        out ? 'bg-red-50 text-red-700' : low ? 'bg-orange-50 text-orange-700' : 'bg-emerald-50 text-[#087C46]'
+                      }`}
+                    >
+                      {formatNumber(p.currentStock)} {p.unit}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* UNITS OF MEASURE */}
       {subTab === 'units' && (
-        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-          <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="px-4 py-3 flex justify-between bg-slate-100 border-b border-slate-200 text-xs font-bold uppercase text-slate-500">
             <span>Unit</span>
             <span>Items</span>
           </div>
@@ -781,8 +785,8 @@ export const InventoryTab: React.FC = () => {
 
       {/* SERVICES */}
       {subTab === 'services' && (
-        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-          <div className="px-4 py-3 flex justify-between bg-emerald-100 border-b border-emerald-300 text-sm text-[#087C46]">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="px-4 py-3 flex justify-between bg-slate-100 border-b border-slate-200 text-xs font-bold uppercase text-slate-500">
             <span>Name</span>
             <span>Sale Rate</span>
           </div>
@@ -816,7 +820,7 @@ export const InventoryTab: React.FC = () => {
 
       {/* CATEGORIES */}
       {subTab === 'categories' && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
           <form onSubmit={handleAddCategory} className="flex gap-2">
             <input
               type="text"
@@ -856,7 +860,7 @@ export const InventoryTab: React.FC = () => {
       {/* STOCK OPERATIONS & MOVEMENTS */}
       {subTab === 'movements' && (
         <div className="space-y-3">
-          <div className="bg-white border border-slate-200 rounded-md p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <button
               onClick={() => openStockMove('in')}
               className="py-2 px-3 bg-emerald-50 hover:bg-[#087C46] text-[#087C46] hover:text-white border border-emerald-200 rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
@@ -895,7 +899,7 @@ export const InventoryTab: React.FC = () => {
             </button>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             {stockMovements.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500">{t.common.noRecords}</div>
             ) : (
@@ -945,7 +949,7 @@ export const InventoryTab: React.FC = () => {
       {subTab === 'alerts' && (
         <div className="space-y-3">
           {stockAlerts.totalAlerts === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-md p-8 text-center text-sm text-slate-500">
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
               All inventory levels and expiry dates are healthy.
             </div>
           ) : (
@@ -988,7 +992,7 @@ export const InventoryTab: React.FC = () => {
               )
                 .filter((grp) => grp.items.length > 0)
                 .map((grp) => (
-                  <div key={grp.title} className="bg-white border border-slate-200 rounded-md overflow-hidden">
+                  <div key={grp.title} className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
                     <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
                       {grp.title} ({grp.items.length})
                     </div>
@@ -1030,7 +1034,7 @@ export const InventoryTab: React.FC = () => {
       {/* STOCK VALUATION (FIFO VS WEIGHTED AVG) */}
       {subTab === 'valuation' && (
         <div className="space-y-3">
-          <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-700">Valuation Method Comparison:</span>
             <div className="flex gap-1">
               {(
@@ -1057,25 +1061,25 @@ export const InventoryTab: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200 rounded-md p-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-3">
               <div className="text-xs text-slate-500">Selected Valuation Cost</div>
               <div className="text-base font-bold font-mono-num text-slate-900 mt-1">
                 {formatCurrency(valuationData.totalSelectedValue, currency)}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-md p-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-3">
               <div className="text-xs text-slate-500">Weighted Avg Cost Value</div>
               <div className="text-base font-bold font-mono-num text-[#087C46] mt-1">
                 {formatCurrency(valuationData.totalWeightedValue, currency)}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-md p-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-3">
               <div className="text-xs text-slate-500">FIFO Cost Value</div>
               <div className="text-base font-bold font-mono-num text-blue-700 mt-1">
                 {formatCurrency(valuationData.totalFifoValue, currency)}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-md p-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-3">
               <div className="text-xs text-slate-500">Potential Sale Value</div>
               <div className="text-base font-bold font-mono-num text-emerald-700 mt-1">
                 {formatCurrency(retailTotal, currency)}
@@ -1083,7 +1087,7 @@ export const InventoryTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-md overflow-x-auto">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
@@ -1122,7 +1126,7 @@ export const InventoryTab: React.FC = () => {
 
       {/* PRODUCT LEDGER */}
       {subTab === 'ledger' && (
-        <div className="bg-white border border-slate-200 rounded-md p-3 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-3">
           <div className="flex items-center gap-2">
             <Boxes className="w-4 h-4 text-[#087C46]" />
             <select

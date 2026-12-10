@@ -151,6 +151,23 @@ for (const [width, height] of [[1366, 900], [390, 800]]) {
   });
 }
 
+await step('phone: the Sales Register is a list of cards with the items inside', async () => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await button('Reports').waitFor({ timeout: 60000 }); await wait(2500);
+  await openReport(/Sales Register/);
+  await shot('register-390');
+  if (await page.getByLabel('One date').isVisible()) throw new Error('date choices should be folded on a phone');
+  const cards = page.getByTestId('register-cards');
+  await cards.getByRole('button', { name: /Ali Traders/ }).click();
+  const t = await cards.innerText();
+  for (const s of ['Prayer Mat', '20.00 x 500.00', 'Cost 6,000.00', 'Profit 4,000.00', 'View invoice']) if (!t.includes(s)) throw new Error('card is missing ' + s + ': ' + t.replace(/\s+/g, ' '));
+  await shot('register-390-open');
+  await page.getByTestId('filter-toggle').click();
+  await page.getByLabel('One date').fill('2020-01-05'); await wait(800);
+  if (await page.getByTestId('register-cards').count()) throw new Error('rows shown for 2020-01-05');
+});
+
 await browser.close();
 if (problems.length) console.log('\nPAGE ERRORS:\n' + [...new Set(problems)].join('\n'));
 console.log(failed || problems.length ? `\n${failed} step(s) failed` : '\nall steps passed');

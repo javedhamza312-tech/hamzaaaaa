@@ -58,7 +58,7 @@ export const WarehouseStockPanel: React.FC<{ onTransfer: (product: Product) => v
 
   return (
     <div className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center gap-2">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2">
         <input
           type="text"
           value={search}
@@ -94,7 +94,7 @@ export const WarehouseStockPanel: React.FC<{ onTransfer: (product: Product) => v
         <p className="text-xs text-slate-500">Add a second warehouse to keep separate stock and transfer between them.</p>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-md overflow-x-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-slate-600">
             <tr>

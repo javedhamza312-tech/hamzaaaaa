@@ -18,10 +18,12 @@ export const RegisterView: React.FC<{
   const showDate = useFormatDate();
   const [limit, setLimit] = useState(PAGE);
   const [preview, setPreview] = useState<Voucher | null>(null);
+  /** Phones: which invoice card is open. */
+  const [openId, setOpenId] = useState('');
   const sales = side === 'sales';
 
   if (data.rows.length === 0) {
-    return <div className="bg-white border border-slate-200 rounded-md p-8 text-center text-sm text-slate-500">{empty}</div>;
+    return <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">{empty}</div>;
   }
 
   const th = 'px-2 py-2 text-start font-bold uppercase align-bottom';
@@ -59,9 +61,89 @@ export const RegisterView: React.FC<{
 
   const t = data.totals;
   return (
-    <div className="bg-white border border-slate-200 rounded-md" data-testid="register">
-      <p className="lg:hidden px-3 pt-2 text-[11px] text-slate-500">Slide sideways to see every column.</p>
-      <div className="overflow-x-auto">
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden" data-testid="register">
+      {/* PHONES: one card per invoice, tap it for the items. */}
+      <div className="md:hidden divide-y divide-slate-200" data-testid="register-cards">
+        {data.rows.slice(0, limit).map((r) => {
+          const open = openId === r.voucher.id;
+          const detail: Array<[string, string]> = [
+            [sales ? 'Received' : 'Paid', formatNumber(r.paid)],
+            ['Outstanding', formatNumber(r.outstanding)],
+            ['Quantity', formatNumber(r.quantity)],
+            ...(sales
+              ? ([
+                  ['Revenue', formatNumber(r.revenue)],
+                  ['Cost', formatNumber(r.cost)],
+                  ['Profit %', r.profitPercent === null ? '-' : formatNumber(r.profitPercent)],
+                ] as Array<[string, string]>)
+              : []),
+            ...(r.poNumber ? ([['PO No.', r.poNumber]] as Array<[string, string]>) : []),
+          ];
+          return (
+            <div key={r.voucher.id}>
+              <button
+                type="button"
+                onClick={() => setOpenId(open ? '' : r.voucher.id)}
+                aria-expanded={open}
+                className="w-full min-h-[60px] px-3 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold break-words">{r.particulars}</span>
+                  <span className="block text-xs text-slate-600">{r.voucherNumber} · {showDate(r.date)}</span>
+                </span>
+                <span className="shrink-0 text-end">
+                  <span className="block text-sm font-bold font-mono-num">{formatNumber(r.value)}</span>
+                  {sales && (
+                    <span className={`block text-xs font-bold font-mono-num ${r.profit < 0 ? 'text-red-600' : 'text-[#087C46]'}`}>
+                      Profit {formatNumber(r.profit)}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {open && (
+                <div className="px-3 pb-3 space-y-2 text-xs">
+                  {r.items.map((i, n) => (
+                    <div key={n} className="flex justify-between gap-3 border-t border-slate-100 pt-1.5">
+                      <span className="min-w-0">
+                        <span className="block font-semibold break-words">{i.name}</span>
+                        <span className="block text-slate-600 font-mono-num">{formatNumber(i.quantity)} x {formatNumber(i.rate)}</span>
+                      </span>
+                      {sales && <span className="shrink-0 text-slate-600 font-mono-num">Cost {formatNumber(i.cost)}</span>}
+                    </div>
+                  ))}
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-slate-200 pt-2">
+                    {detail.map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-2">
+                        <dt className="text-slate-600">{label}</dt>
+                        <dd className="font-semibold font-mono-num">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {r.narration && <p className="text-slate-600 break-words">{r.narration}</p>}
+                  <button
+                    type="button"
+                    onClick={() => setPreview(r.voucher)}
+                    className="w-full min-h-[40px] rounded-2xl border border-[#087C46] text-[#087C46] font-bold cursor-pointer"
+                  >
+                    View invoice
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div className="px-3 py-2.5 bg-slate-100 flex items-center justify-between gap-3 text-sm font-bold">
+          <span>Total ({data.rows.length})</span>
+          <span className="text-end">
+            <span className="block font-mono-num">{formatNumber(data.totals.value)}</span>
+            {sales && <span className="block text-xs text-[#087C46] font-mono-num">Profit {formatNumber(data.totals.profit)}</span>}
+          </span>
+        </div>
+      </div>
+
+      {/* TABLETS AND LAPTOPS: the full register. */}
+      <p className="hidden md:block lg:hidden px-3 pt-2 text-[11px] text-slate-500">Slide sideways to see every column.</p>
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full min-w-[1000px] text-xs text-slate-900">
           <thead>
             <tr className="bg-slate-600 text-white">

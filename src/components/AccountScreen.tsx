@@ -76,32 +76,32 @@ function transactionChoices(category: AccountWithBalance['category']): Choice[] 
   }
 }
 
-const barColor = (v: Voucher) =>
+const tint = (v: Voucher) =>
   v.status === 'cancelled'
-    ? 'border-l-slate-300'
+    ? 'bg-slate-100 text-slate-500'
     : (
         {
-          sales: 'border-l-lime-500',
-          receipt: 'border-l-cyan-400',
-          purchase: 'border-l-orange-500',
-          payment: 'border-l-red-500',
+          sales: 'bg-emerald-50 text-[#087C46]',
+          receipt: 'bg-blue-50 text-blue-700',
+          purchase: 'bg-orange-50 text-orange-700',
+          payment: 'bg-red-50 text-red-600',
         } as Partial<Record<VoucherType, string>>
-      )[v.voucherType] || 'border-l-blue-500';
+      )[v.voucherType] || 'bg-slate-100 text-slate-700';
 
 const isInvoice = (v: Voucher) => v.voucherType === 'sales' || v.voucherType === 'purchase';
 const isDraft = (v: Voucher) => Boolean(v.isDraft) || v.status === 'draft';
 
 const badge = (v: Voucher): [string, string] | null => {
-  if (v.status === 'cancelled') return ['Cancelled', 'text-slate-500'];
-  if (isDraft(v)) return ['Draft', 'text-amber-700'];
+  if (v.status === 'cancelled') return ['Cancelled', 'bg-slate-200 text-slate-600'];
+  if (isDraft(v)) return ['Draft', 'bg-amber-100 text-amber-800'];
   if (!isInvoice(v)) return null;
-  if (v.remainingAmount <= 0.001 || v.status === 'paid') return ['Paid', 'text-lime-600'];
-  if (isPastDue(v)) return ['Overdue', 'text-red-600'];
-  return v.paidAmount > 0.001 ? ['Partial', 'text-blue-700'] : ['Unpaid', 'text-orange-600'];
+  if (v.remainingAmount <= 0.001 || v.status === 'paid') return ['Paid', 'bg-emerald-100 text-[#087C46]'];
+  if (isPastDue(v)) return ['Overdue', 'bg-red-100 text-red-700'];
+  return v.paidAmount > 0.001 ? ['Partial', 'bg-blue-100 text-blue-700'] : ['Unpaid', 'bg-orange-100 text-orange-700'];
 };
 
 /** Book Keeper style account screen, opened by tapping an account anywhere in the app. */
-export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) => {
+export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> = ({ accountId, embedded }) => {
   const formatDate = useFormatDate();
   const {
     activeBusinessId,
@@ -334,13 +334,12 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
 
   const nameOf = (id?: string) => (id ? accounts.find((a) => a.id === id)?.name : '') || '';
 
-  const round = 'w-12 h-12 rounded-full flex items-center justify-center';
-  const live = `${round} bg-white text-[#087C46] cursor-pointer`;
-  const off = `${round} bg-white/30 text-white/70`;
+  const live = 'w-full min-h-[44px] rounded-2xl flex items-center justify-center bg-white text-[#087C46] cursor-pointer';
+  const off = 'w-full min-h-[44px] rounded-2xl flex items-center justify-center bg-white/25 text-white/70';
   const action = (label: string, child: React.ReactNode) => (
-    <div className="flex flex-col items-center gap-1.5 relative">
+    <div className="flex flex-col items-center gap-1 relative min-w-0">
       {child}
-      <span className="text-xs text-white">{label}</span>
+      <span className="text-[11px] font-semibold text-white truncate max-w-full">{label}</span>
     </div>
   );
   const phoneAction = (scheme: 'tel' | 'sms', label: string, icon: React.ReactNode) =>
@@ -357,28 +356,36 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
       )
     );
 
-  const iconButton = 'w-11 h-10 flex items-center justify-center text-slate-800 hover:bg-slate-200 cursor-pointer';
+  const iconButton = 'flex-1 h-11 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer';
   let year = '';
   const ledgerRows = ledger.rows.slice(showAllLedger ? 0 : -200);
 
   return (
-    <div role="dialog" aria-label={account.name} className="fixed inset-0 z-40 bg-slate-100 overflow-y-auto lg:top-12 lg:start-[calc(max(0px,(100%-80rem)/2)+14rem)]">
-      <div className="max-w-2xl lg:max-w-5xl mx-auto min-h-full bg-slate-100">
-        <div className="sticky top-0 z-30 bg-[#087C46] text-white">
-          <div className="h-14 px-2 flex items-center gap-2">
+    <div
+      role={embedded ? 'region' : 'dialog'}
+      aria-label={account.name}
+      className={
+        embedded
+          ? 'min-w-0'
+          : 'fixed inset-0 z-40 bg-slate-100 overflow-y-auto lg:top-12 lg:start-[calc(max(0px,(100%-80rem)/2)+14rem)]'
+      }
+    >
+      <div className={`${embedded ? '' : 'max-w-2xl lg:max-w-5xl'} mx-auto min-h-full bg-slate-100`}>
+        <div className="bg-gradient-to-br from-[#064E2E] to-[#087C46] text-white rounded-b-3xl p-3 sm:p-4 space-y-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               aria-label="Back"
               onClick={() => (view === 'ledger' ? setView('vouchers') : openAccount(null))}
-              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+              className="w-11 h-11 rounded-2xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-6 h-6 rtl:rotate-180" />
             </button>
-            <h2 className="flex-1 min-w-0 text-base font-bold truncate text-center">{account.name}</h2>
+            <h2 dir="auto" className="flex-1 min-w-0 text-lg font-bold truncate">{account.name}</h2>
             <button
               type="button"
               onClick={() => requestAccountAction(account.id, 'edit')}
-              className="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-2xl bg-white/15 hover:bg-white/25 text-sm font-semibold cursor-pointer"
             >
               Edit
             </button>
@@ -387,114 +394,113 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
                 type="button"
                 aria-label="Account options"
                 onClick={() => setMenu(menu === 'account' ? '' : 'account')}
-                className="w-9 h-9 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 rounded-2xl hover:bg-white/15 flex items-center justify-center cursor-pointer"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
-              {menu === 'account' && <ScreenMenu items={accountMenu} onClose={() => setMenu('')} className="end-0 top-10" />}
+              {menu === 'account' && <ScreenMenu items={accountMenu} onClose={() => setMenu('')} className="end-0 top-12" />}
             </div>
           </div>
-          <div className="bg-white border-b border-slate-200 p-2">
-            <label className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3">
-              <Search className="w-4 h-4 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
+
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-emerald-100">{isParty ? 'Outstanding Balance' : 'Current Balance'}</div>
+              <div className="text-3xl font-bold tabular-nums break-words leading-tight">{formatCurrency(signedBalance, currency)}</div>
+              <div className="text-[11px] text-emerald-100">
+                {account.balanceSide} · {account.category}
+                {account.phone ? <> · <bdi dir="ltr">{account.phone}</bdi></> : ''}
+              </div>
+            </div>
+            {isParty ? (
+              <button
+                type="button"
+                aria-pressed={unpaidOnly}
+                onClick={() => {
+                  setUnpaidOnly((v) => !v);
                   setView('vouchers');
                 }}
-                placeholder="Search"
-                aria-label="Search this account"
-                className="flex-1 min-w-0 h-10 bg-transparent outline-none text-sm text-slate-900"
-              />
-            </label>
+                className={`shrink-0 rounded-2xl px-3 py-2 text-end cursor-pointer ${unpaidOnly ? 'bg-orange-100 text-orange-900' : 'bg-white/10 hover:bg-white/20'}`}
+              >
+                <div className="text-[11px] font-semibold">Unpaid Vouchers</div>
+                <div className="text-xl font-bold">{unpaid.length}</div>
+              </button>
+            ) : (
+              <div className="shrink-0 rounded-2xl bg-white/10 px-3 py-2 text-end">
+                <div className="text-[11px] font-semibold">Vouchers</div>
+                <div className="text-xl font-bold">{related.length}</div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {phoneAction('tel', 'Call', <Phone className="w-5 h-5" />)}
+            {isParty
+              ? action(
+                  'Message',
+                  <button type="button" aria-label="Message" onClick={sendReminder} className={live}>
+                    <MessageSquare className="w-5 h-5" />
+                  </button>
+                )
+              : phoneAction('sms', 'Message', <MessageSquare className="w-5 h-5" />)}
+            {action(
+              'Ledger',
+              <button
+                type="button"
+                aria-label="Ledger"
+                aria-pressed={view === 'ledger'}
+                onClick={() => setView(view === 'ledger' ? 'vouchers' : 'ledger')}
+                className={live}
+              >
+                <BarChart3 className="w-5 h-5" />
+              </button>
+            )}
+            {action(
+              'Transaction',
+              <>
+                <button
+                  type="button"
+                  aria-label="Transaction"
+                  onClick={() => setMenu(menu === 'new' ? '' : 'new')}
+                  className={live}
+                >
+                  <Plus className="w-6 h-6" />
+                </button>
+                {menu === 'new' && (
+                  <ScreenMenu
+                    items={transactionChoices(account.category).map((c) => ({ label: c.label, run: () => start(c) }))}
+                    onClose={() => setMenu('')}
+                    className="end-0 top-14"
+                  />
+                )}
+              </>
+            )}
           </div>
         </div>
 
+        <div className="px-3 pt-3">
+          <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3">
+            <Search className="w-4 h-4 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setView('vouchers');
+              }}
+              placeholder="Search"
+              aria-label="Search this account"
+              className="flex-1 min-w-0 h-11 bg-transparent outline-none text-sm text-slate-900"
+            />
+          </label>
+        </div>
+
         {message && (
-          <p role="status" className="m-2 rounded bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
+          <p role="status" className="mx-3 mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
             {message}
           </p>
         )}
 
-        <div className="bg-[#087C46] px-3 py-5 flex justify-around gap-2">
-          {phoneAction('tel', 'Call', <Phone className="w-5 h-5" />)}
-          {isParty
-            ? action(
-                'Message',
-                <button type="button" aria-label="Message" onClick={sendReminder} className={live}>
-                  <MessageSquare className="w-5 h-5" />
-                </button>
-              )
-            : phoneAction('sms', 'Message', <MessageSquare className="w-5 h-5" />)}
-          {action(
-            'Ledger',
-            <button
-              type="button"
-              aria-label="Ledger"
-              aria-pressed={view === 'ledger'}
-              onClick={() => setView(view === 'ledger' ? 'vouchers' : 'ledger')}
-              className={live}
-            >
-              <BarChart3 className="w-5 h-5" />
-            </button>
-          )}
-          {action(
-            'Transaction',
-            <>
-              <button
-                type="button"
-                aria-label="Transaction"
-                onClick={() => setMenu(menu === 'new' ? '' : 'new')}
-                className={live}
-              >
-                <Plus className="w-6 h-6" />
-              </button>
-              {menu === 'new' && (
-                <ScreenMenu
-                  items={transactionChoices(account.category).map((c) => ({ label: c.label, run: () => start(c) }))}
-                  onClose={() => setMenu('')}
-                  className="end-0 top-14"
-                />
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="bg-emerald-50 flex items-stretch justify-between">
-          <div className="p-3">
-            <div className="text-xs text-slate-500">{isParty ? 'Outstanding Balance' : 'Current Balance'}</div>
-            <div className="text-2xl font-bold font-mono-num text-slate-900">
-              {formatCurrency(signedBalance, currency)}
-            </div>
-            <div className="text-[11px] text-slate-500">
-              {account.balanceSide} · {account.category}
-              {account.phone ? <> · <bdi dir="ltr">{account.phone}</bdi></> : ''}
-            </div>
-          </div>
-          {isParty ? (
-            <button
-              type="button"
-              aria-pressed={unpaidOnly}
-              onClick={() => {
-                setUnpaidOnly((v) => !v);
-                setView('vouchers');
-              }}
-              className={`p-3 text-end cursor-pointer ${unpaidOnly ? 'bg-orange-100' : ''}`}
-            >
-              <div className="text-xs text-slate-500">Unpaid Vouchers</div>
-              <div className="text-2xl font-bold text-slate-900">{unpaid.length}</div>
-            </button>
-          ) : (
-            <div className="p-3 text-end">
-              <div className="text-xs text-slate-500">Vouchers</div>
-              <div className="text-2xl font-bold text-slate-900">{related.length}</div>
-            </div>
-          )}
-        </div>
-
         {view === 'ledger' ? (
-          <div className="bg-white">
+          <div className="bg-white m-3 rounded-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-200">
               <span className="text-sm font-bold text-slate-800">Account Ledger ({ledger.rows.length})</span>
               <button
@@ -558,9 +564,9 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
             </div>
           </div>
         ) : (
-          <div className="pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:content-start">
+          <div className={`p-3 pb-6 grid gap-2.5 content-start items-start ${embedded ? '' : 'lg:grid-cols-2'}`}>
             {list.length === 0 && (
-              <p className="lg:col-span-2 py-8 text-center text-sm text-slate-500">
+              <p className="col-span-full py-8 text-center text-sm text-slate-500">
                 {search ? 'Nothing matches your search' : unpaidOnly ? 'No unpaid vouchers' : 'No transactions yet'}
               </p>
             )}
@@ -578,59 +584,61 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               return (
                 <React.Fragment key={v.id}>
                   {heading && (
-                    <div className="lg:col-span-2 mx-0 mt-2 px-3 py-2 flex justify-between bg-emerald-100 border-y border-emerald-300 text-sm text-[#087C46]">
+                    <div className="col-span-full flex justify-between px-1 pt-1 text-xs font-bold text-slate-500">
                       <span>Year</span>
                       <span>{label}</span>
                     </div>
                   )}
-                  <div data-voucher={v.voucherNumber} className={`mt-2 mx-1 bg-white shadow-sm border-s-[7px] ${barColor(v)}`}>
-                    <button type="button" onClick={() => show(v)} className="w-full px-2.5 py-1.5 text-start text-sm cursor-pointer">
-                      <div className="flex justify-between gap-2 font-bold text-slate-900">
-                        <span className="truncate">{voucherLabel(v, t.vouchers)}</span>
-                        <span className="shrink-0">{v.voucherNumber}</span>
-                      </div>
-                      <div className="flex justify-between gap-2 text-slate-800">
-                        <span className="truncate">{second}</span>
-                        <span className="shrink-0">{formatDate(v.date)}</span>
-                      </div>
-                      <div className="flex justify-between gap-2 text-slate-800">
-                        <span className="truncate">{third}</span>
-                        <span className="shrink-0 font-bold font-mono-num">
-                          {formatCurrency(v.grandTotal, v.currencyCode || currency)}
+                  <div data-voucher={v.voucherNumber} className="bg-white rounded-2xl border border-slate-200 shadow-sm min-w-0">
+                    <button type="button" onClick={() => show(v)} className="w-full px-3 py-2.5 flex items-start gap-3 text-start text-sm cursor-pointer">
+                      <span className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center ${tint(v)}`}>
+                        <span className="text-base font-bold leading-none">{v.date.slice(8, 10)}</span>
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="flex justify-between gap-2 font-bold text-slate-900">
+                          <span className="truncate">{voucherLabel(v, t.vouchers)}</span>
+                          <span className="shrink-0 tabular-nums">{formatCurrency(v.grandTotal, v.currencyCode || currency)}</span>
                         </span>
-                      </div>
-                    </button>
-                    <div className="flex items-center justify-between bg-slate-100">
-                      <span className={`px-2.5 text-xs font-bold uppercase ${status?.[1] || ''}`}>{status?.[0]}</span>
-                      <div className="flex border-s border-slate-300">
-                        <button type="button" aria-label="View" title="View" onClick={() => show(v)} className={iconButton}>
-                          <Eye className="w-5 h-5" />
-                        </button>
-                        {mayCorrect && canCorrectVoucher(v) && (
-                          <button type="button" aria-label="Edit entry" title="Edit" onClick={() => edit(v)} className={iconButton}>
-                            <Pencil className="w-5 h-5" />
-                          </button>
-                        )}
-                        <button type="button" aria-label="Share" title="Share" onClick={() => show(v)} className={iconButton}>
-                          <Share2 className="w-5 h-5" />
-                        </button>
-                        <button type="button" aria-label="Print" title="Print" onClick={() => show(v, true)} className={iconButton}>
-                          <Printer className="w-5 h-5" />
-                        </button>
-                        <div className="relative border-s border-slate-300">
-                          <button
-                            type="button"
-                            aria-label="More"
-                            title="More"
-                            onClick={() => setMenu(menu === v.id ? '' : v.id)}
-                            className={iconButton}
-                          >
-                            <MoreHorizontal className="w-5 h-5" />
-                          </button>
-                          {menu === v.id && (
-                            <ScreenMenu items={voucherMenu(v)} onClose={() => setMenu('')} className="end-0 bottom-10" />
+                        <span className="flex justify-between gap-2 text-xs text-slate-600">
+                          <span className="truncate">{v.voucherNumber} · {second}</span>
+                          <span className="shrink-0">{formatDate(v.date)}</span>
+                        </span>
+                        <span className="flex justify-between gap-2 text-xs text-slate-600">
+                          <span className="truncate">{third}</span>
+                          {status && (
+                            <span className={`shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] font-bold uppercase ${status[1]}`}>{status[0]}</span>
                           )}
-                        </div>
+                        </span>
+                      </span>
+                    </button>
+                    <div className="flex items-center border-t border-slate-100">
+                      <button type="button" aria-label="View" title="View" onClick={() => show(v)} className={iconButton}>
+                        <Eye className="w-5 h-5" />
+                      </button>
+                      {mayCorrect && canCorrectVoucher(v) && (
+                        <button type="button" aria-label="Edit entry" title="Edit" onClick={() => edit(v)} className={iconButton}>
+                          <Pencil className="w-5 h-5" />
+                        </button>
+                      )}
+                      <button type="button" aria-label="Share" title="Share" onClick={() => show(v)} className={iconButton}>
+                        <Share2 className="w-5 h-5" />
+                      </button>
+                      <button type="button" aria-label="Print" title="Print" onClick={() => show(v, true)} className={iconButton}>
+                        <Printer className="w-5 h-5" />
+                      </button>
+                      <div className="relative flex-1 flex">
+                        <button
+                          type="button"
+                          aria-label="More"
+                          title="More"
+                          onClick={() => setMenu(menu === v.id ? '' : v.id)}
+                          className={iconButton}
+                        >
+                          <MoreHorizontal className="w-5 h-5" />
+                        </button>
+                        {menu === v.id && (
+                          <ScreenMenu items={voucherMenu(v)} onClose={() => setMenu('')} className="end-0 bottom-11" />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -641,7 +649,7 @@ export const AccountScreen: React.FC<{ accountId: string }> = ({ accountId }) =>
               <button
                 type="button"
                 onClick={() => setLimit((n) => n + 100)}
-                className="lg:col-span-2 w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
+                className="col-span-full w-full py-3 text-sm font-semibold text-[#087C46] cursor-pointer"
               >
                 Show more ({list.length - limit} older)
               </button>
