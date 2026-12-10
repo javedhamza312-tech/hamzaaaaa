@@ -24,6 +24,7 @@ import { WarehouseStockPanel } from './WarehouseStockPanel';
 import { BarcodeLabelsPanel } from './BarcodeLabelsPanel';
 import { ProductScreen } from './ProductScreen';
 const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
+import { takeNewItemRequest } from '../lib/firstSteps';
 import { computeWarehouseStock, defaultWarehouseName, isService, SERVICE_CATEGORY } from '../lib/accountingEngine';
 import { productLedger } from '../lib/productActivity';
 import { useBook, useFormatDate } from '../context/BookContext';
@@ -258,6 +259,13 @@ export const InventoryTab: React.FC = () => {
     () => products.find((p) => p.id === moveProductId) || null,
     [products, moveProductId]
   );
+
+  // "Add an item" on the dashboard's first steps lands straight on the new item form.
+  useEffect(() => {
+    if (takeNewItemRequest() && can('manageInventory')) openAddProduct();
+    // Once, when the tab opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openAddProduct = (prefillBarcode = '', service = false) => {
     setServiceForm(service);

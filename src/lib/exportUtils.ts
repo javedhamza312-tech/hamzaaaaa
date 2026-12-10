@@ -518,7 +518,10 @@ export async function exportInvoicePDF(
     afterTotalsY += 10;
   }
 
-  const terms = voucher.termsAndConditions || template?.termsAndConditions || business?.defaultTerms;
+  // The business's terms are about its sales: a payment, receipt or transfer does not carry them.
+  const terms = ['payment', 'receipt', 'contra', 'journal'].includes(voucher.voucherType)
+    ? ''
+    : voucher.termsAndConditions || template?.termsAndConditions || business?.defaultTerms;
   if (terms) {
     doc.setFontSize(7.5);
     doc.setFont(fontFam, 'bold');

@@ -47,6 +47,7 @@ import { DueClientsModal } from './DueClientsModal';
 import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { isManufacturing } from '../lib/manufacturing';
 import { dueClients } from '../lib/dueClients';
+import { GettingStarted } from './GettingStarted';
 import { splitLines } from '../lib/expenseLines';
 import { setVoucherPaidMark } from '../services/firestoreService';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -514,6 +515,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <HeroStat label={t.dashboard.inventoryValue} value={formatCurrency(metrics.inventoryValue, currency)} onClick={() => setActiveTab('inventory')} />
         </div>
       </div>
+      <GettingStarted />
       {overdueInstallments.rows.length > 0 && (
         <button
           type="button"
@@ -640,22 +642,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         ))}
       </section>
       </div>
-
-      {/* Empty Business Onboarding Prompt */}
-      {vouchers.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#17251D]">{t.dashboard.emptyStateTitle}</h2>
-            <p className="text-xs text-slate-600 mt-0.5">{t.dashboard.emptyStateDesc}</p>
-          </div>
-          <button
-            onClick={() => openVoucherModal('sales')}
-            className="min-h-[40px] px-4 py-2 bg-[#087C46] hover:bg-[#066237] text-white text-xs font-semibold rounded whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            + {t.dashboard.createFirstSale}
-          </button>
-        </div>
-      )}
 
       {showSummary && (
       <>
