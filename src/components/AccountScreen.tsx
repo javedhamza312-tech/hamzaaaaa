@@ -32,6 +32,7 @@ import { cancelVoucherWithReversal, deleteVoucherAndReverse } from '../services/
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
 import { useBackToClose } from '../lib/useBackToClose';
+import { StaffSalaryDetail } from './StaffSalaryDetail';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { MenuItem, ScreenMenu } from './ScreenMenu';
@@ -117,6 +118,9 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
     openAccount,
     requestAccountAction,
     openVoucherModal,
+    employees,
+    salaryPayments,
+    salarySlips,
     t,
   } = useBook();
 
@@ -152,6 +156,11 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
   const unpaid = related.filter(isUnpaid);
   const list = (unpaidOnly ? unpaid : related).filter((v) => matchesVoucher(v, search));
   const isParty = account.category === 'Customers' || account.category === 'Suppliers';
+  // The salary account is read person by person, not voucher by voucher.
+  const paysStaff =
+    account.category === 'Expense Accounts' &&
+    (/salar|wage|payroll/i.test(account.name) ||
+      related.some((v) => salaryPayments.some((p) => p.voucherId === v.id) || salarySlips.some((x) => x.paidVoucherId === v.id)));
   const phone = (account.phone || '').replace(/[^\d+]/g, '');
   // Positive is the account's normal side; a customer who paid in advance shows a minus.
   const signedBalance = isDebitNature(account.category)
@@ -426,8 +435,8 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
               </button>
             ) : (
               <div className="shrink-0 rounded-2xl bg-white/10 px-3 py-2 text-end">
-                <div className="text-[11px] font-semibold">Vouchers</div>
-                <div className="text-xl font-bold">{related.length}</div>
+                <div className="text-[11px] font-semibold">{paysStaff ? 'Staff' : 'Vouchers'}</div>
+                <div className="text-xl font-bold">{paysStaff ? employees.length : related.length}</div>
               </div>
             )}
           </div>
@@ -486,7 +495,7 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
                 setSearch(e.target.value);
                 setView('vouchers');
               }}
-              placeholder="Search"
+              placeholder={paysStaff ? 'Search staff' : 'Search'}
               aria-label="Search this account"
               className="flex-1 min-w-0 h-11 bg-transparent outline-none text-sm text-slate-900"
             />
@@ -563,6 +572,8 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
               </table>
             </div>
           </div>
+        ) : paysStaff ? (
+          <StaffSalaryDetail vouchers={related} search={search} onOpenVoucher={show} />
         ) : (
           <div className={`p-3 pb-6 grid gap-2.5 content-start items-start ${embedded ? '' : 'lg:grid-cols-2'}`}>
             {list.length === 0 && (
