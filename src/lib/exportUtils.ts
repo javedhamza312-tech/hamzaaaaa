@@ -754,32 +754,39 @@ export function buildEmailShareUrl(
 
 export async function exportReportPDF(params: {
   title: string;
+  /** The dates the report covers, e.g. "05-12-2026 To 10-12-2026". */
   subtitle: string;
   columns: string[];
   rows: (string | number)[][];
   business: BusinessProfile | null;
   summaryLines?: Array<[string, string]>;
+  /** Totals line under the table, one text per column. */
+  footer?: string[];
 }): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
-  const { title, subtitle, columns, rows, business, summaryLines } = params;
+  const { title, subtitle, columns, rows, business, summaryLines, footer } = params;
   const doc = new jsPDF({ orientation: columns.length > 6 ? 'landscape' : 'portrait' });
 
-  doc.setFillColor(8, 124, 70);
-  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 22, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text(`${business?.businessName || 'HISABPRO'} — ${title}`, 14, 10);
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  doc.text(subtitle, 14, 17);
+  doc.setFontSize(14);
+  doc.setTextColor(0, 62, 110);
+  doc.text((business?.businessName || 'HISABPRO').toUpperCase(), 14, 12);
+  doc.setFontSize(12);
+  doc.setTextColor(15, 23, 42);
+  doc.text(title.toUpperCase(), 14, 18);
+  doc.setFontSize(10);
+  doc.text(subtitle, 14, 24);
 
   autoTable(doc, {
     startY: 28,
     head: [columns],
     body: rows.map((r) => r.map((c) => String(c))),
-    headStyles: { fillColor: [8, 124, 70], textColor: 255, fontSize: 8.5 },
-    bodyStyles: { fontSize: 8, textColor: [30, 41, 59] },
+    ...(footer ? { foot: [footer.map((c, i) => (i === 0 && !c ? 'Total' : c))], showFoot: 'lastPage' as const } : {}),
+    headStyles: { fillColor: [100, 100, 100], textColor: 255, fontSize: columns.length > 9 ? 7 : 8.5, valign: 'bottom' },
+    footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontSize: columns.length > 9 ? 7 : 8 },
+    bodyStyles: { fontSize: columns.length > 9 ? 7 : 8, textColor: [30, 41, 59] },
+    styles: { cellPadding: columns.length > 9 ? 1.2 : 1.8, overflow: 'linebreak' },
+    margin: { left: 8, right: 8 },
   });
 
   if (summaryLines && summaryLines.length > 0) {
@@ -797,15 +804,28 @@ export async function exportReportPDF(params: {
   doc.save(`hisabpro_${safeName}.pdf`);
 }
 
+/** The name, report title and dates above the table, and the totals line below it. */
+function sheetLines(params: { columns: string[]; rows: (string | number)[][]; heading?: string[]; footer?: string[] }) {
+  const { columns, rows, heading, footer } = params;
+  return [
+    ...(heading?.length ? [...heading.map((h) => [h]), []] : []),
+    columns,
+    ...rows,
+    ...(footer ? [footer.map((c, i) => (i === 0 && !c ? 'Total' : c))] : []),
+  ];
+}
+
 export async function exportReportExcel(params: {
   filename: string;
   sheetName: string;
   columns: string[];
   rows: (string | number)[][];
+  heading?: string[];
+  footer?: string[];
 }): Promise<void> {
   const XLSX = await loadExcel();
-  const { filename, sheetName, columns, rows } = params;
-  const ws = XLSX.utils.aoa_to_sheet([columns, ...rows]);
+  const { filename, sheetName } = params;
+  const ws = XLSX.utils.aoa_to_sheet(sheetLines(params));
   const wb = XLSX.utils.book_new();
   // Excel refuses these characters in a sheet name, and names over 31 letters.
   XLSX.utils.book_append_sheet(wb, ws, sheetName.replace(/[:\\/?*[\]]/g, '-').slice(0, 31));
@@ -816,8 +836,10 @@ export function exportReportCSV(params: {
   filename: string;
   columns: string[];
   rows: (string | number)[][];
+  heading?: string[];
+  footer?: string[];
 }): void {
-  const { filename, columns, rows } = params;
+  const { filename } = params;
   const escapeCell = (val: string | number): string => {
     const s = String(val ?? '');
     if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
@@ -825,7 +847,7 @@ export function exportReportCSV(params: {
     }
     return s;
   };
-  const csvLines = [columns, ...rows].map((row) => row.map(escapeCell).join(','));
+  const csvLines = sheetLines(params).map((row) => row.map(escapeCell).join(','));
   const blob = new Blob([`\uFEFF${csvLines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

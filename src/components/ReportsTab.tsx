@@ -1,6 +1,8 @@
 import { BalanceSheetView } from './BalanceSheetView';
 import { DateField } from './DateField';
 import { buildBalanceSheet } from '../lib/balanceSheet';
+import { buildRegister, registerTable } from '../lib/registers';
+import { RegisterView } from './RegisterView';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -306,12 +308,30 @@ export const ReportsTab: React.FC = () => {
     expenses,
   ]);
 
+  const register = useMemo(
+    () =>
+      activeReport === 'sales_report' || activeReport === 'purchase_report'
+        ? buildRegister({
+            side: activeReport === 'sales_report' ? 'sales' : 'purchase',
+            vouchers,
+            products,
+            journalEntries,
+            accounts,
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+          })
+        : null,
+    [activeReport, vouchers, products, journalEntries, accounts, dateFrom, dateTo]
+  );
+
   const reportData = useMemo((): {
     title: string;
     columns: string[];
     rows: (string | number)[][];
     summary?: Array<[string, string]>;
     layout?: ReportLayout;
+    /** Totals line for the downloads (the screen uses layout.footer). */
+    footer?: string[];
     /** Shown instead of the table. */
     statement?: Statement;
   } | null => {
@@ -487,7 +507,19 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Product Profitability & Best Sellers',
         columns: ['Product', 'Qty Sold', 'Net Sales', 'Est. Cost', 'Gross Profit', 'Margin %'],
-        layout: { name: 0, amount: 4, numeric: [1, 2, 3, 4, 5] },
+        layout: {
+          name: 0,
+          amount: 4,
+          numeric: [1, 2, 3, 4, 5],
+          footer: [
+            '',
+            formatNumber(analytics.productStats.reduce((n, p) => n + p.qtySold, 0)),
+            formatNumber(totRev),
+            formatNumber(analytics.productStats.reduce((n, p) => n + p.estimatedCost, 0)),
+            formatNumber(totProfit),
+            totRev > 0 ? `${round2((totProfit / totRev) * 100)}%` : '-',
+          ],
+        },
         rows: analytics.productStats.map((r) => [
           r.name,
           String(r.qtySold),
@@ -509,7 +541,19 @@ export const ReportsTab: React.FC = () => {
       const totDue = list.reduce((s, r) => s + r.outstanding, 0);
       return {
         title: partySide === 'customers' ? 'Top Customers & Profitability' : 'Top Suppliers & Payables',
-        layout: { name: 0, amount: 2, numeric: [1, 2, 3, 4, 5] },
+        layout: {
+          name: 0,
+          amount: 2,
+          numeric: [1, 2, 3, 4, 5],
+          footer: [
+            '',
+            String(list.reduce((n, p) => n + p.invoiceCount, 0)),
+            formatNumber(totVol),
+            formatNumber(list.reduce((n, p) => n + p.paidAmount, 0)),
+            formatNumber(totDue),
+            ...(partySide === 'customers' ? [formatNumber(list.reduce((n, p) => n + p.estimatedProfit, 0))] : []),
+          ],
+        },
         columns: [
           partySide === 'customers' ? 'Customer' : 'Supplier',
           'Invoices / Bills',
@@ -537,7 +581,12 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Inventory Valuation (Weighted Avg vs FIFO)',
         columns: ['Product', 'Default Method', 'Qty On Hand', 'Weighted Avg Value', 'FIFO Value', 'Selected Value'],
-        layout: { name: 0, amount: 5, numeric: [2, 3, 4, 5] },
+        layout: {
+          name: 0,
+          amount: 5,
+          numeric: [2, 3, 4, 5],
+          footer: ['', '', '', formatNumber(invValuation.totalWeightedValue), formatNumber(invValuation.totalFifoValue), formatNumber(invValuation.totalSelectedValue)],
+        },
         rows: invValuation.items.map((item) => [
           item.productName,
           item.method === 'fifo' ? 'FIFO' : 'Weighted Avg',
@@ -584,7 +633,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Staff Payroll Report',
         columns: ['Month', 'Staff', 'Salary', 'Brought forward', 'Given', 'Left (+) / Advance (-)'],
-        layout: { name: 1, amount: 5, group: 0, numeric: [2, 3, 4, 5] },
+        layout: { name: 1, amount: 5, group: 0, numeric: [2, 3, 4, 5], footer: ['', '', formatNumber(rep.salary), '', formatNumber(rep.given), ''] },
         rows: rep.rows.map((r) => [monthName(r.month), r.name, formatNumber(r.salary), formatNumber(r.carry), formatNumber(r.given), formatNumber(r.balance)]),
         summary: [
           ['Total Salary', formatCurrency(rep.salary, currency)],
@@ -600,7 +649,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Piece Work Report',
         columns: ['Week', 'Pieces', 'Amount', 'Paid', 'Left (+) / Overpaid (-)'],
-        layout: { name: 0, amount: 2, numeric: [1, 2, 3, 4] },
+        layout: { name: 0, amount: 2, numeric: [1, 2, 3, 4], footer: ['', formatNumber(rep.pieces), formatNumber(rep.total), formatNumber(rep.paid), formatNumber(rep.toGive)] },
         rows: rep.rows.map((r) => [`${showDate(r.weekStart)} - ${showDate(r.weekEnd)}`, formatNumber(r.pieces), formatNumber(r.total), formatNumber(r.paid), formatNumber(r.balance)]),
         summary: [
           ['Total Pieces', formatNumber(rep.pieces)],
@@ -618,7 +667,20 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Tax Return Prep Summary (GST / VAT / Sales Tax)',
         columns: ['Tax Name', 'Rate %', 'Sales Taxable', 'Output Tax', 'Purchase Taxable', 'Input Tax', 'Net Tax'],
-        layout: { name: 0, amount: 6, numeric: [1, 2, 3, 4, 5, 6] },
+        layout: {
+          name: 0,
+          amount: 6,
+          numeric: [1, 2, 3, 4, 5, 6],
+          footer: [
+            '',
+            '',
+            formatNumber(fin.taxSummary.reduce((n, x) => n + x.salesTaxable, 0)),
+            formatNumber(totOutput),
+            formatNumber(fin.taxSummary.reduce((n, x) => n + x.purchaseTaxable, 0)),
+            formatNumber(totInput),
+            formatNumber(netPayable),
+          ],
+        },
         rows: fin.taxSummary.map((r) => [
           r.taxName,
           `${r.rate}%`,
@@ -644,7 +706,7 @@ export const ReportsTab: React.FC = () => {
       return {
         title: 'Day Book',
         columns: ['Date', 'Voucher #', 'Type', 'Party / Account', 'Amount', 'Narration'],
-        layout: { name: 3, amount: 4, numeric: [4] },
+        layout: { name: 3, amount: 4, numeric: [4], footer: ['', '', '', '', formatNumber(list.reduce((n, v) => n + (Number(v.grandTotal) || 0), 0)), ''] },
         rows: list.map((v) => [
           showDate(v.date),
           v.voucherNumber,
@@ -747,12 +809,17 @@ export const ReportsTab: React.FC = () => {
     }
 
     if (activeReport === 'sales_tax_register') {
-      const register = buildSalesTaxRegister({ vouchers, accounts, from: dateFrom, to: dateTo });
+      const register_ = buildSalesTaxRegister({ vouchers, accounts, from: dateFrom, to: dateTo });
       return {
         title: 'Sales Tax Register',
         columns: ['Date', 'Voucher #', 'Output / Input', 'Party', 'NTN', 'Value excl. Tax', 'Sales Tax', 'Total'],
-        layout: { name: 3, amount: 7, numeric: [5, 6, 7] },
-        rows: register.rows.map((r) => [
+        layout: {
+          name: 3,
+          amount: 7,
+          numeric: [5, 6, 7],
+          footer: ['', '', '', '', '', ...[5, 6, 7].map((c) => formatNumber(register_.rows.reduce((n, r) => n + (c === 5 ? r.taxableValue : c === 6 ? r.tax : r.total), 0)))],
+        },
+        rows: register_.rows.map((r) => [
           showDate(r.date),
           r.voucherNumber,
           r.side,
@@ -763,60 +830,45 @@ export const ReportsTab: React.FC = () => {
           formatNumber(r.total),
         ]),
         summary: [
-          ['Sales (excl. tax)', formatCurrency(register.outputTaxable, currency)],
-          ['Output Tax', formatCurrency(register.outputTax, currency)],
-          ['Purchases (excl. tax)', formatCurrency(register.inputTaxable, currency)],
-          ['Input Tax', formatCurrency(register.inputTax, currency)],
-          [register.netTax >= 0 ? 'Net Tax Payable' : 'Excess Input Tax', formatCurrency(Math.abs(register.netTax), currency)],
+          ['Sales (excl. tax)', formatCurrency(register_.outputTaxable, currency)],
+          ['Output Tax', formatCurrency(register_.outputTax, currency)],
+          ['Purchases (excl. tax)', formatCurrency(register_.inputTaxable, currency)],
+          ['Input Tax', formatCurrency(register_.inputTax, currency)],
+          [register_.netTax >= 0 ? 'Net Tax Payable' : 'Excess Input Tax', formatCurrency(Math.abs(register_.netTax), currency)],
         ],
       };
     }
 
-    if (activeReport === 'sales_report' || activeReport === 'purchase_report') {
-      const isSales = activeReport === 'sales_report';
-      const list = vouchers.filter(
-        (v) =>
-          !v.isDraft &&
-          v.status !== 'draft' &&
-          v.status !== 'cancelled' &&
-          (isSales
-            ? v.voucherType === 'sales' || v.voucherType === 'sales_return' || v.voucherType === 'credit_note'
-            : v.voucherType === 'purchase' || v.voucherType === 'purchase_return' || v.voucherType === 'debit_note') &&
-          inRange(v.date)
-      );
-      const isReturn = (vt: string) =>
-        vt.endsWith('return') || vt === 'credit_note' || vt === 'debit_note';
-      const totalAmt = list.reduce(
-        (s, v) => s + (isReturn(v.voucherType) ? -v.grandTotal : v.grandTotal),
-        0
-      );
-      const totalTax = list.reduce(
-        (s, v) => s + (isReturn(v.voucherType) ? -(v.taxAmount || 0) : v.taxAmount || 0),
-        0
-      );
+    if (register) {
+      const sales = activeReport === 'sales_report';
+      const table = registerTable(sales ? 'sales' : 'purchase', register, showDate, formatNumber);
+      const money = (n: number) => formatCurrency(n, currency);
       return {
-        title: isSales ? 'Sales Register' : 'Purchase Register',
-        columns: ['Date', 'Voucher #', 'Party', 'Tax', 'Total', 'Paid', 'Due'],
-        layout: { name: 2, amount: 4, numeric: [3, 4, 5, 6] },
-        rows: list.map((v) => [
-          showDate(v.date),
-          v.voucherNumber,
-          v.partyName || 'Cash',
-          formatNumber(v.taxAmount || 0),
-          formatNumber(v.grandTotal),
-          formatNumber(v.paidAmount),
-          formatNumber(v.remainingAmount),
-        ]),
-        summary: [
-          ['Net Tax', formatCurrency(totalTax, currency)],
-          ['Net Total', formatCurrency(totalAmt, currency)],
-        ],
+        title: sales ? 'Sales Register' : 'Purchase Register',
+        columns: table.columns,
+        rows: table.rows,
+        footer: table.footer,
+        summary: sales
+          ? [
+              ['Transaction Value', money(register.totals.value)],
+              ['Received', money(register.totals.paid)],
+              ['Outstanding', money(register.totals.outstanding)],
+              ['Cost', money(register.totals.cost)],
+              ['Gross Profit', money(register.totals.profit)],
+            ]
+          : [
+              ['Bills', String(register.rows.length)],
+              ['Paid', money(register.totals.paid)],
+              ['Outstanding', money(register.totals.outstanding)],
+              ['Transaction Value', money(register.totals.value)],
+            ],
       };
     }
 
     return null;
   }, [
     activeReport,
+    register,
     vouchers,
     accounts,
     journalEntries,
@@ -843,6 +895,17 @@ export const ReportsTab: React.FC = () => {
   ]);
 
   if (activeReport && reportData) {
+    const period = isBalanceSheet
+      ? dateTo
+        ? `As on ${showDate(dateTo)}`
+        : 'All entries to date'
+      : dateFrom || dateTo
+        ? dateFrom === dateTo
+          ? showDate(dateFrom)
+          : `${dateFrom ? showDate(dateFrom) : 'Start'} To ${dateTo ? showDate(dateTo) : 'Today'}`
+        : 'All dates';
+    const heading = [business?.businessName || 'HISABPRO', reportData.title.toUpperCase(), period];
+    const totals = reportData.footer || reportData.layout?.footer;
     const subtitle = `${
       isBalanceSheet
         ? dateTo
@@ -855,14 +918,20 @@ export const ReportsTab: React.FC = () => {
         <TabHeader title={reportData.title} onBack={() => setActiveReport(null)} />
 
         <div className="bg-white border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-500">{subtitle}</p>
+          <div className="min-w-0" data-testid="report-heading">
+            <p className="text-sm font-black uppercase text-[#003E6E] break-words">{business?.businessName}</p>
+            <p className="text-sm font-black uppercase text-slate-900">{reportData.title}</p>
+            <p className="text-xs font-bold text-slate-900">{period}</p>
+            <p className="text-[11px] text-slate-500">Currency: {currency}</p>
+          </div>
 
           <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-2 [&>button]:justify-center [&>button]:min-h-[40px]">
             <button
               onClick={() =>
                 exportReportPDF({
                   title: reportData.title,
-                  subtitle,
+                  subtitle: `${period} | Currency: ${currency}`,
+                  footer: totals,
                   columns: reportData.columns,
                   rows: reportData.rows,
                   business,
@@ -878,6 +947,8 @@ export const ReportsTab: React.FC = () => {
                 exportReportExcel({
                   filename: `hisabpro_${activeReport}`,
                   sheetName: reportData.title,
+                  heading,
+                  footer: totals,
                   columns: reportData.columns,
                   rows: reportData.rows,
                 })
@@ -890,6 +961,8 @@ export const ReportsTab: React.FC = () => {
               onClick={() =>
                 exportReportCSV({
                   filename: `hisabpro_${activeReport}`,
+                  heading,
+                  footer: totals,
                   columns: reportData.columns,
                   rows: reportData.rows,
                 })
@@ -968,6 +1041,18 @@ export const ReportsTab: React.FC = () => {
             })}
           </div>
           <div className="w-full sm:w-auto grid grid-cols-2 sm:flex gap-2">
+            <label className="col-span-2 flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
+              One date:
+              <DateField
+                value={dateFrom === dateTo ? dateFrom : ''}
+                onChange={(d) => {
+                  setDateFrom(d);
+                  setDateTo(d);
+                }}
+                aria-label="One date"
+                className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900"
+              />
+            </label>
             <label className="flex flex-col sm:flex-row sm:items-center gap-1 font-semibold text-slate-600 min-w-0">
               From:
               <DateField value={dateFrom} onChange={setDateFrom} aria-label="From date" className="w-full min-w-0 min-h-[36px] border border-slate-300 rounded px-2 py-1 font-normal text-slate-900" />
@@ -1135,7 +1220,11 @@ export const ReportsTab: React.FC = () => {
 
         {reportData.statement && <StatementView key={activeReport} statement={reportData.statement} currency={currency} />}
 
-        {!isBalanceSheet && !reportData.statement && (
+        {register && (
+          <RegisterView key={activeReport} side={activeReport === 'sales_report' ? 'sales' : 'purchase'} data={register} empty={t.common.noRecords} />
+        )}
+
+        {!isBalanceSheet && !reportData.statement && !register && (
           <ReportTable
             key={activeReport}
             columns={reportData.columns}
