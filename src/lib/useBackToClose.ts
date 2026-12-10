@@ -20,6 +20,10 @@ function installSwallow() {
     }
   });
 }
+// Registered as soon as the app loads, so it hears "back" before the section-level handler does.
+// Registered later, closing any screen on another section also sent the person to the Dashboard.
+installSwallow();
+
 export const undoOwnHistoryEntry = (): void => {
   installSwallow();
   ownBacks++;
