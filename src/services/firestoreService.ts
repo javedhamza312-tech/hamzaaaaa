@@ -21,7 +21,8 @@ import {
 import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
-import { paidAfterRemoving } from '../lib/settlement';
+import { isEditedOut } from '../lib/correctVoucher';
+import { CARRIED_PAYMENTS, liveSuccessor, paidOnEntry, paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
@@ -3089,10 +3090,12 @@ async function expensesOfVoucher(businessId: string, voucher: Voucher): Promise<
 export async function cancelVoucherWithReversal(
   uid: string,
   voucher: Voucher,
-  reason: string
+  reason: string,
+  /** For something that really happened later, such as a bounced cheque: the reversal is dated today. */
+  options: { datedToday?: boolean } = {}
 ): Promise<void> {
   if (voucher.status === 'cancelled') return;
-  await reverseVoucher(uid, voucher.id, { reason: sanitizeStr(reason || 'Cancelled by user', 300) });
+  await reverseVoucher(uid, voucher.id, { reason: sanitizeStr(reason || 'Cancelled by user', 300), datedToday: options.datedToday });
 }
 
 export async function deleteVoucherAndReverse(uid: string, voucher: Voucher): Promise<void> {
@@ -3103,7 +3106,7 @@ export async function deleteVoucherAndReverse(uid: string, voucher: Voucher): Pr
  * Cancels (`cancel` given) or deletes a voucher. Everything it changes is read inside the
  * transaction, so two people acting on the same records cannot reverse twice or undo each other's stock.
  */
-async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: string } | null): Promise<void> {
+async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: string; datedToday?: boolean } | null): Promise<void> {
   const actorUid = getActorUid(uid);
   const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
   try {
@@ -3122,8 +3125,8 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       const bizSnap = await tx.get(doc(db, 'businesses', uid));
       const closed = String(bizSnap.data()?.closedThroughDate || '');
       if (!draft && closed && voucher.date <= closed) throw closedPeriodError(closed, voucher.date);
-      // A reversal is dated today, unless today itself is inside the closed period.
-      const reversalDate = closed && todayISO() <= closed ? voucher.date : todayISO();
+      // A cancelled or corrected entry is reversed on its own date, so that day's and month's reports do not keep it.
+      const reversalDate = cancel?.datedToday && !(closed && todayISO() <= closed) ? todayISO() : voucher.date;
 
       const childNames = cancel
         ? draft
@@ -3138,6 +3141,16 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
 
       // Cancelling already put stock and invoice balances back; deleting must not do it again.
       const reverse = !cancelled && !draft;
+
+      // Money that was refunded has already gone back; reversing the original too would give it back twice.
+      if (reverse && childDocs('payments').some((d) => d.data().isReversed)) {
+        const refundType = voucher.voucherType === 'sales' || voucher.voucherType === 'receipt' ? 'payment' : 'receipt';
+        const linked = await queryVoucherDocs(uid, 'vouchers', voucher.linkedVoucherId || voucherId, 'linkedVoucherId');
+        const refund = linked.map((d) => d.data() as Voucher).find((v) => v.voucherType === refundType && v.status !== 'cancelled');
+        if (refund) {
+          throw new Error(`This payment was refunded (#${refund.voucherNumber}). Cancel or delete the refund first, then this entry.`);
+        }
+      }
       const stockMoves = reverse
         ? childDocs('stockMovements')
             .map((d) => d.data() as StockMovement)
@@ -3178,16 +3191,27 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       if (reverse && voucher.linkedVoucherId) {
         const linkedRef = doc(db, 'businesses', uid, 'vouchers', voucher.linkedVoucherId);
         const linkedSnap = await tx.get(linkedRef);
-        const linked = linkedSnap.exists()
+        let linked = linkedSnap.exists()
           ? { ...(linkedSnap.data() as Voucher), id: voucher.linkedVoucherId }
           : null;
+        let targetRef = linkedRef;
+        // The invoice was edited after this was recorded: the balance now sits on its corrected copy.
+        if (linked && isEditedOut(linked)) {
+          const copies = await vouchersForNumberCheck(uid, linked.voucherNumber);
+          const next = liveSuccessor(linked, copies);
+          if (next) {
+            targetRef = doc(db, 'businesses', uid, 'vouchers', next.id);
+            const nextSnap = await tx.get(targetRef);
+            linked = nextSnap.exists() ? { ...(nextSnap.data() as Voucher), id: next.id } : null;
+          }
+        }
         if (linked && linked.status !== 'cancelled') {
           const [others, direct] = await Promise.all([
             queryVoucherDocs(uid, 'vouchers', linked.id, 'linkedVoucherId'),
             queryVoucherDocs(uid, 'payments', linked.id),
           ]);
           linkedUpdate = {
-            ref: linkedRef,
+            ref: targetRef,
             total: linked.grandTotal,
             paid: paidAfterRemoving(
               linked,
@@ -3321,6 +3345,59 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       `businesses/${uid}/vouchers/${voucherId}`
     );
   }
+}
+
+/**
+ * An edited invoice is a new entry. Receipts, notes and advances recorded against the old one are still in the books,
+ * so the corrected invoice keeps them as paid. Nothing is posted to the ledger here.
+ */
+export async function keepEarlierSettlements(uid: string, old: Voucher, saved: Voucher): Promise<Voucher> {
+  if ((saved.voucherType !== 'sales' && saved.voucherType !== 'purchase') || saved.isDraft) return saved;
+  if (!saved.partyAccountId || saved.partyAccountId !== old.partyAccountId) return saved;
+  const elsewhere = round2((old.paidAmount || 0) - paidOnEntry(old));
+  if (elsewhere <= 0) return saved;
+
+  const actorUid = getActorUid(uid);
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', saved.id);
+  const paymentId = generateSafeId('pmt');
+  let result = saved;
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(voucherRef);
+      if (!snap.exists()) return;
+      const live = snap.data() as Voucher;
+      const amount = round2(Math.min(elsewhere, live.remainingAmount));
+      if (amount <= 0) return;
+      const paidAmount = round2(live.paidAmount + amount);
+      const remainingAmount = round2(Math.max(0, live.grandTotal - paidAmount));
+      const status: Voucher['status'] = remainingAmount <= 0.001 ? 'paid' : 'partial';
+      tx.update(voucherRef, { paidAmount, remainingAmount, status, workflowStatus: status, updatedAt: serverTimestamp() });
+      tx.set(doc(db, 'businesses', uid, 'payments', paymentId), {
+        id: paymentId,
+        userId: actorUid,
+        businessId: uid,
+        voucherId: saved.id,
+        linkedVoucherId: saved.id,
+        voucherNumber: live.voucherNumber,
+        partyAccountId: live.partyAccountId,
+        partyName: sanitizeStr(live.partyName, 120),
+        date: live.date,
+        amount,
+        paymentMethod: 'Other',
+        paymentAccountId: '',
+        paymentAccountName: CARRIED_PAYMENTS,
+        recordType: 'advance_applied',
+        isReversed: false,
+        reference: '',
+        notes: sanitizeStr(`Payments recorded before #${live.voucherNumber} was edited`, 300),
+        createdAt: serverTimestamp(),
+      });
+      result = { ...saved, paidAmount, remainingAmount, status, workflowStatus: status };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${saved.id}`);
+  }
+  return result;
 }
 
 /**
@@ -4201,18 +4278,24 @@ export async function convertPurchaseOrderToPurchaseBill(
 export function computeNextRunDate(
   currentIso: string,
   frequency: RecurringFrequency,
-  customIntervalDays?: number
+  customIntervalDays?: number,
+  /** The day of the month the schedule started on, to return to it after a shorter month. */
+  anchorDay = 0
 ): string {
   const parts = currentIso.split('-').map(Number);
   const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+  const months = frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : frequency === 'half_yearly' ? 6 : frequency === 'yearly' ? 12 : 0;
 
   if (frequency === 'daily') d.setDate(d.getDate() + 1);
   else if (frequency === 'weekly') d.setDate(d.getDate() + 7);
-  else if (frequency === 'monthly') d.setMonth(d.getMonth() + 1);
-  else if (frequency === 'quarterly') d.setMonth(d.getMonth() + 3);
-  else if (frequency === 'half_yearly') d.setMonth(d.getMonth() + 6);
-  else if (frequency === 'yearly') d.setFullYear(d.getFullYear() + 1);
-  else d.setDate(d.getDate() + Math.max(1, Number(customIntervalDays) || 30));
+  else if (months) {
+    const day = d.getDate();
+    const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() === day;
+    const wanted = endOfMonth && anchorDay > day ? anchorDay : day;
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(wanted, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  } else d.setDate(d.getDate() + Math.max(1, Number(customIntervalDays) || 30));
 
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -4697,7 +4780,10 @@ export async function generateInvoiceFromRecurringRule(
     runDateOverride?: string;
   }
 ): Promise<Voucher> {
-  const { accounts, products, business, runDateOverride } = params;
+  const { accounts, products, runDateOverride } = params;
+  // Read now: another schedule may have just used the next invoice number.
+  const liveSnap = await getDoc(doc(db, 'businesses', uid));
+  const business = liveSnap.exists() ? (liveSnap.data() as BusinessProfile) : params.business;
   const runDate = runDateOverride || rule.nextRunDate || todayISO();
   const idempotencyKey = `rec_${rule.id}_${runDate}`;
 
@@ -4705,10 +4791,9 @@ export async function generateInvoiceFromRecurringRule(
   const salesAcc = accounts.find((a) => a.systemCode === 'SALES_MAIN') || accounts.find((a) => a.category === 'Income Accounts') || null;
   const cashAcc = accounts.find((a) => a.systemCode === 'CASH_MAIN') || accounts.find((a) => a.category === 'Cash-in-hand') || null;
 
-  const invNumber = formatDocSequenceNumber(business, 'sales');
   const dueDate = computeNextRunDate(runDate, 'weekly'); // default net-7 due date
-
-  const created = await postVoucher(uid, {
+  const firstSeq = Number(business.sequences?.sales) || 1;
+  const post = (invNumber: string) => postVoucher(uid, {
     voucherType: 'sales',
     voucherNumber: invNumber,
     date: runDate,
@@ -4745,7 +4830,17 @@ export async function generateInvoiceFromRecurringRule(
     idempotencyKey,
   });
 
-  const nextDate = computeNextRunDate(runDate, rule.frequency, rule.customIntervalDays);
+  // A number typed by hand earlier may be in the way; take the next free one.
+  let created: Voucher | null = null;
+  for (let step = 0; !created; step++) {
+    try {
+      created = await post(formatDocSequenceNumber(business, 'sales', firstSeq + step));
+    } catch (error) {
+      if (step >= 50 || !(error instanceof Error) || !error.message.startsWith('Duplicate ')) throw error;
+    }
+  }
+
+  const nextDate = computeNextRunDate(runDate, rule.frequency, rule.customIntervalDays, Number(rule.startDate?.slice(8, 10)) || 0);
   const completed = Boolean(rule.endDate && nextDate > rule.endDate);
 
   try {
