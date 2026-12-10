@@ -551,39 +551,42 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
 
   return (
     <div className="space-y-3 max-w-3xl mx-auto">
-      <TabHeader
-        title={sectionTitle[section]}
-        onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
-        hero={
-          section === 'menu' ? (
-            <button
-              type="button"
-              onClick={() => setSection('subscription')}
-              data-testid="more-account-card"
-              className="w-full rounded-2xl bg-white/10 hover:bg-white/20 px-3 py-3 flex flex-wrap items-center gap-3 text-start cursor-pointer"
-            >
-              <span className="w-11 h-11 rounded-2xl bg-white text-[#087C46] text-lg font-bold flex items-center justify-center shrink-0">
-                {Array.from(business?.businessName || 'H')[0]?.toUpperCase()}
-              </span>
-              <span className="flex-1 min-w-0">
-                <span dir="auto" className="block text-sm font-bold truncate">{business?.businessName}</span>
-                <span className="block text-[11px] text-emerald-100 truncate">{user?.email}</span>
-              </span>
-              <span
-                className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${
-                  moreAccess.reason === 'trial' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-[#087C46]'
-                }`}
+      {/* Payroll and piece work draw their own header, with their totals in it. */}
+      {section !== 'payroll' && section !== 'pieceWork' && (
+        <TabHeader
+          title={sectionTitle[section]}
+          onBack={section === 'menu' ? undefined : () => setSection(SECTION_PARENT[section])}
+          hero={
+            section === 'menu' ? (
+              <button
+                type="button"
+                onClick={() => setSection('subscription')}
+                data-testid="more-account-card"
+                className="w-full rounded-2xl bg-white/10 hover:bg-white/20 px-3 py-3 flex flex-wrap items-center gap-3 text-start cursor-pointer"
               >
-                {moreAccess.reason === 'trial'
-                  ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
-                  : moreAccess.reason === 'paid'
-                    ? `Subscribed until ${moreAccess.paidUntil}`
-                    : 'Full access'}
-              </span>
-            </button>
-          ) : null
-        }
-      />
+                <span className="w-11 h-11 rounded-2xl bg-white text-[#087C46] text-lg font-bold flex items-center justify-center shrink-0">
+                  {Array.from(business?.businessName || 'H')[0]?.toUpperCase()}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span dir="auto" className="block text-sm font-bold truncate">{business?.businessName}</span>
+                  <span className="block text-[11px] text-emerald-100 truncate">{user?.email}</span>
+                </span>
+                <span
+                  className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${
+                    moreAccess.reason === 'trial' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-[#087C46]'
+                  }`}
+                >
+                  {moreAccess.reason === 'trial'
+                    ? `Free trial: ${moreAccess.daysLeft} day${moreAccess.daysLeft > 1 ? 's' : ''} left`
+                    : moreAccess.reason === 'paid'
+                      ? `Subscribed until ${moreAccess.paidUntil}`
+                      : 'Full access'}
+                </span>
+              </button>
+            ) : null
+          }
+        />
+      )}
       {section === 'menu' && <MoreList rows={menuRows} />}
 
       {section === 'language' && (
@@ -630,8 +633,8 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {section === 'misc' && <MiscSettings />}
       {section === 'budgets' && <BudgetsPanel />}
       {section === 'installments' && <InstallmentsPanel />}
-      {section === 'payroll' && <PayrollPanel />}
-      {section === 'pieceWork' && <PieceWorkPanel />}
+      {section === 'payroll' && <PayrollPanel title={sectionTitle.payroll} onBack={() => setSection(SECTION_PARENT.payroll)} />}
+      {section === 'pieceWork' && <PieceWorkPanel title={sectionTitle.pieceWork} onBack={() => setSection(SECTION_PARENT.pieceWork)} />}
       {section === 'business' && (
         <MoreList rows={[row('misc', <MessageSquare className="w-5 h-5" />, 'bg-[#087C46]')]} />
       )}
