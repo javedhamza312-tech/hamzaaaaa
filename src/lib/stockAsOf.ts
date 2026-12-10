@@ -1,7 +1,7 @@
 /** Stock quantity and average cost as they stood at the end of a past day. */
 import type { Product, StockMovement } from '../types/accounting';
 import { round2 } from '../types/accounting';
-import { noteUnitCost } from './costing';
+import { noteIssueCost, noteUnitCost } from './costing';
 import { averageCost } from './manufacturing';
 import { movementDelta } from './productActivity';
 
@@ -24,8 +24,11 @@ export function productsAsOf(
     (m.notes || '').startsWith('Manufactured ') && movementDelta(m) > 0 ? Number(m.rate) || 0 : noteUnitCost(m.notes);
   // A cancellation takes back the cost of the entry it reverses.
   const originals = new Map<string, number>();
+  // What goods left at: noted on a sale, and the rate of a material used in manufacturing.
+  const issuedCost = (m: StockMovement) =>
+    noteIssueCost(m.notes) ?? ((m.notes || '').startsWith('Used in ') ? Number(m.rate) || 0 : null);
   for (const m of movements) {
-    const cost = m.voucherId ? ownCost(m) : null;
+    const cost = m.voucherId && !(m.notes || '').startsWith(CANCELLED) ? ownCost(m) ?? issuedCost(m) : null;
     if (cost !== null) originals.set(`${m.voucherId}|${m.productId}`, cost);
   }
   const costOf = (m: StockMovement) =>

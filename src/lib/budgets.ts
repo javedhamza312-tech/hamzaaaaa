@@ -1,5 +1,6 @@
 import type { Account, JournalEntry } from '../types/accounting';
 import { addMoney, subMoney } from '../types/accounting';
+import { isYearClose } from './accountingEngine';
 
 /** Monthly spending limits, one per expense account (account id -> limit). Saved per business. */
 export interface BudgetSettings {
@@ -52,7 +53,7 @@ export function computeBudgetLines(params: {
   const { accounts, journalEntries, limits, month } = params;
   const spentBy = new Map<string, number>();
   for (const e of journalEntries) {
-    if (e.date.slice(0, 7) !== month || !(e.accountId in limits)) continue;
+    if (e.date.slice(0, 7) !== month || !(e.accountId in limits) || isYearClose(e)) continue;
     spentBy.set(e.accountId, addMoney(spentBy.get(e.accountId) || 0, subMoney(e.debit || 0, e.credit || 0)));
   }
   const lines: BudgetLine[] = [];

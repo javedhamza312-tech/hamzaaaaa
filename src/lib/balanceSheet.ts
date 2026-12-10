@@ -96,7 +96,7 @@ export function buildBalanceSheet(params: {
   const equity = [
     group('capital', 'Capital Accounts', lines((b) => b.category === 'Capital Accounts')),
     group('profit', 'Profit & Loss', [
-      { name: fin.netProfit >= 0 ? 'Net Profit (to date)' : 'Net Loss (to date)', amount: fin.netProfit },
+      { name: fin.unclosedProfit >= 0 ? 'Net Profit (to date)' : 'Net Loss (to date)', amount: fin.unclosedProfit },
     ]),
     group('opening', 'Opening Balances', [
       { name: 'Opening Balance Equity', amount: round2(openingSigned + fin.openingStockValue) },

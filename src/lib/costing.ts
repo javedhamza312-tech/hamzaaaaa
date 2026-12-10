@@ -7,6 +7,8 @@ import type { Voucher } from '../types/accounting';
 import { averageCost } from './manufacturing';
 
 const COST_MARK = ' | cost ';
+/** The average cost goods left (or came back) at on a sale or sales return. It does not revise the average itself. */
+const ISSUE_MARK = ' | issued ';
 const round4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 
 export const changesItemCost = (voucherType: Voucher['voucherType']) =>
@@ -27,17 +29,25 @@ export const withCostNote = (note: string, unitCost: number) => `${note}${COST_M
 
 /** The note the person typed, without the cost mark added behind it. */
 export function stripCostNote(notes: string | undefined): string {
-  const text = notes || '';
-  const at = text.lastIndexOf(COST_MARK);
-  return at < 0 ? text : text.slice(0, at);
+  let text = notes || '';
+  for (const mark of [COST_MARK, ISSUE_MARK]) {
+    const at = text.lastIndexOf(mark);
+    if (at >= 0) text = text.slice(0, at);
+  }
+  return text;
 }
 
-export function noteUnitCost(notes: string | undefined): number | null {
-  const at = (notes || '').lastIndexOf(COST_MARK);
+export const withIssueNote = (note: string, unitCost: number) => `${note}${ISSUE_MARK}${round4(Math.max(0, unitCost))}`;
+
+function markedCost(notes: string | undefined, mark: string): number | null {
+  const at = (notes || '').lastIndexOf(mark);
   if (at < 0) return null;
-  const value = Number((notes as string).slice(at + COST_MARK.length));
+  const value = Number((notes as string).slice(at + mark.length));
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
+
+export const noteUnitCost = (notes: string | undefined) => markedCost(notes, COST_MARK);
+export const noteIssueCost = (notes: string | undefined) => markedCost(notes, ISSUE_MARK);
 
 /** Applies stock changes (positive in, negative out), each at its own unit cost, to the average. */
 export function reviseCost(stock: number, rate: number, changes: { quantity: number; unitCost: number }[]): number {

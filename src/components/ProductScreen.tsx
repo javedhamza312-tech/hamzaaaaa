@@ -6,6 +6,7 @@ import { computeInventoryValuation, formatCurrency, formatNumber, isService } fr
 import { exportInvoicePDF, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { isManufacturing, voucherLabel } from '../lib/manufacturing';
 import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
+import { stripCostNote } from '../lib/costing';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { ProductEntry, productEntries, productLedger } from '../lib/productActivity';
 import { useBackToClose } from '../lib/useBackToClose';
@@ -234,7 +235,7 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
         </div>
         <div className="flex justify-between gap-2 text-slate-800">
           <span className="truncate">
-            {entry.rate > 0 ? `@ ${formatCurrency(entry.rate, v?.currencyCode || currency)}` : m?.notes || ''}
+            {entry.rate > 0 ? `@ ${formatCurrency(entry.rate, v?.currencyCode || currency)}` : stripCostNote(m?.notes)}
           </span>
           <span
             className={`shrink-0 font-bold font-mono-num ${
