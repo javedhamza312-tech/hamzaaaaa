@@ -22,12 +22,17 @@ const loading = (
 export default function Root() {
   // A device that has signed in before goes straight to the app (it shows the sign-in page itself if the session ended).
   const [enterApp, setEnterApp] = useState(hasSignedInBefore);
-  const onSignedIn = useCallback(() => setEnterApp(true), []);
   // Fetch the app and the first screen it shows (the dashboard) together, so nothing is left to download after sign-in.
   const warmUp = useCallback(() => {
     void loadApp().catch(() => undefined);
     void import('./components/DashboardTab').catch(() => undefined);
   }, []);
+  // A sign-in that completes on page load (redirect, restored session) has not warmed up yet: ask for both files now,
+  // not for the dashboard only after the data is ready.
+  const onSignedIn = useCallback(() => {
+    warmUp();
+    setEnterApp(true);
+  }, [warmUp]);
   return (
     <ErrorBoundary>
       <Suspense fallback={loading}>

@@ -9,6 +9,12 @@ export const hasOpenScreen = (): boolean => openScreens > 0;
 let ownBacks = 0;
 let nextToken = 1;
 let swallowInstalled = false;
+const waiting: Array<() => void> = [];
+/** Runs now, or once the history.back() of a closing screen has finished, so it cannot undo an address change. */
+export const afterOwnBacks = (run: () => void): void => {
+  if (ownBacks === 0) run();
+  else waiting.push(run);
+};
 function installSwallow() {
   if (swallowInstalled || typeof window === 'undefined') return;
   swallowInstalled = true;
@@ -17,6 +23,7 @@ function installSwallow() {
     if (ownBacks > 0) {
       ownBacks--;
       e.stopImmediatePropagation();
+      if (ownBacks === 0) waiting.splice(0).forEach((run) => run());
     }
   });
 }
@@ -48,4 +55,10 @@ export function useBackToClose(close: () => void) {
       if (window.history.state?.hpScreen === token) undoOwnHistoryEntry();
     };
   }, []);
+}
+
+/** The same for a form written inside another screen: it is put in the form and is there only while the form is open. */
+export function BackCloses({ close }: { close: () => void }): null {
+  useBackToClose(close);
+  return null;
 }

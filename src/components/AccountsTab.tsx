@@ -47,6 +47,7 @@ import {
 import { NumericInput } from './NumericInput';
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { ENTRY_INPUT, EntryAddCard, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { BackCloses } from '../lib/useBackToClose';
 import { HeroStat, LIST_ROW_LAZY, TabHeader } from './TabHeader';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { isReversibleCheque } from '../lib/cheques';
@@ -1185,6 +1186,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
 
       {/* Add / Edit Account */}
       {formOpen && (
+        <>
+        <BackCloses close={() => setFormOpen(false)} />
         <EntryScreen
           title={editingAccount ? 'Edit Account' : 'Add New Account'}
           onClose={() => setFormOpen(false)}
@@ -1303,6 +1306,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
             </EntrySection>
           </form>
         </EntryScreen>
+        </>
       )}
 
       {contactSheetOpen && (

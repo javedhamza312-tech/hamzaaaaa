@@ -1,6 +1,7 @@
 import type { Voucher } from '../types/accounting';
 import { fromMinor, toMinor } from '../types/accounting';
 import { EDIT_REASON } from './correctVoucher';
+import { savedAt, UNKNOWN_TIME } from './entryOrder';
 
 /** A staff member. The salary here is the usual monthly amount; each month's slip can differ. */
 export interface Employee {
@@ -184,6 +185,19 @@ export interface EmployeeMonth {
   weeks: WeekLine[];
 }
 
+/**
+ * The month the record of a staff member who left was last saved. No leaving date is stored, so salary without a
+ * slip is owed only up to this month AND up to the last month that has a slip or a payment: correcting a phone
+ * number long after someone left must not add months of salary.
+ */
+export function leftMonth(employee: Pick<Employee, 'status' | 'updatedAt'>): string {
+  if (employee.status !== 'left') return '';
+  const at = savedAt(employee.updatedAt);
+  if (at === UNKNOWN_TIME) return '';
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 type VoucherLookup = Map<string, Voucher>;
 const lookupOf = (vouchers: Voucher[]): VoucherLookup => new Map(vouchers.map((v) => [v.id, v]));
 
@@ -238,7 +252,7 @@ export function employeeMonth(params: {
   vouchers: Voucher[];
   voucherMap?: VoucherLookup;
   /** When given, a month without a slip counts the monthly salary (from the first month this person has any record), so a salary that was never "prepared" still shows. */
-  employee?: Pick<Employee, 'monthlySalary' | 'status' | 'joinDate'>;
+  employee?: Pick<Employee, 'monthlySalary' | 'status' | 'joinDate' | 'updatedAt'>;
 }): EmployeeMonth {
   const { employeeId, month, slips, payments, vouchers, employee } = params;
   const byId = params.voucherMap || lookupOf(vouchers);
@@ -253,10 +267,13 @@ export function employeeMonth(params: {
     else paysByMonth.set(p.month, [p]);
   }
   const start = [...slipByMonth.keys(), ...paysByMonth.keys(), month].sort()[0];
+  const lastRecord = [...slipByMonth.keys(), ...paysByMonth.keys()].sort().pop() || '';
+  const marked = employee ? leftMonth(employee) : '';
+  const lastOwed = marked && marked < lastRecord ? marked : marked && lastRecord;
   const netOf = (m: string): number => {
     const slip = slipByMonth.get(m);
     if (slip) return slip.net;
-    if (employee && employee.status === 'active' && m >= start && (!employee.joinDate || employee.joinDate.slice(0, 7) <= m)) return employee.monthlySalary;
+    if (employee && (employee.status === 'active' || m <= lastOwed) && m >= start && (!employee.joinDate || employee.joinDate.slice(0, 7) <= m)) return employee.monthlySalary;
     return 0;
   };
   const givenOf = (m: string): number => {

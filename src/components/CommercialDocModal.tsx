@@ -10,6 +10,7 @@ import { useBook } from '../context/BookContext';
 import { formatNumber } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportCommercialDocPDF } from '../lib/exportUtils';
+import { computeInvoiceTotals, savedInvoiceDiscount } from '../lib/invoiceTotals';
 import {
   convertCommercialDocToSalesInvoice,
   convertEstimateToQuotation,
@@ -21,7 +22,6 @@ import {
   CommercialDocStatus,
   CommercialDocType,
   CommercialDocument,
-  TaxBreakdownItem,
   VoucherLineItem,
   round2,
   todayISO,
@@ -37,6 +37,7 @@ import {
   EntrySection,
   EntryTotal,
 } from './EntryScreen';
+import { useBackToClose } from '../lib/useBackToClose';
 
 const DOC_LABELS: Record<CommercialDocType, string> = {
   proforma: 'Proforma Invoice',
@@ -116,6 +117,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
   defaultNumber,
   onClose,
 }) => {
+  useBackToClose(onClose);
   const { offerMessage } = useBook();
   const currency = business?.currency || 'PKR';
   const isPurchaseOrder = docType === 'purchase_order';
@@ -178,7 +180,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
   );
   const [discountInput, setDiscountInput] = useState(
     editDoc?.discountType === 'fixed'
-      ? String(editDoc.discountAmount || 0)
+      ? String(savedInvoiceDiscount(editDoc))
       : String(editDoc?.discountPercent || 0)
   );
   const [otherChargesInput, setOtherChargesInput] = useState(
@@ -256,60 +258,38 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
     );
   }, [products, productSearch]);
 
+  // Tax is charged on what is left after both discounts, the same way as on an invoice.
   const totals = useMemo(() => {
-    const subtotal = round2(items.reduce((s, r) => s + r.quantity * r.rate, 0));
-    const itemDisc = round2(items.reduce((s, r) => s + r.discountAmount, 0));
-    const netAfterItemDisc = round2(Math.max(0, subtotal - itemDisc));
-
-    let invDisc = 0;
-    let invDiscPct = 0;
-    if (discountType === 'percent') {
-      invDiscPct = round2(Math.min(100, Math.max(0, Number(discountInput) || 0)));
-      invDisc = round2((netAfterItemDisc * invDiscPct) / 100);
-    } else {
-      invDisc = round2(Math.min(netAfterItemDisc, Math.max(0, Number(discountInput) || 0)));
-      invDiscPct = netAfterItemDisc > 0 ? round2((invDisc / netAfterItemDisc) * 100) : 0;
-    }
-
-    const totalDiscount = round2(itemDisc + invDisc);
-    const taxableAmount = round2(Math.max(0, subtotal - totalDiscount));
-    const taxAmount = round2(items.reduce((s, r) => s + r.taxAmount, 0));
-    const otherCharges = round2(Math.max(0, Number(otherChargesInput) || 0));
-    const grandTotal = round2(taxableAmount + taxAmount + otherCharges);
-
-    const breakdownMap = new Map<string, TaxBreakdownItem>();
-    for (const r of items) {
-      if (r.taxRate > 0 && r.taxAmount > 0) {
-        const key = `${r.taxName}_${r.taxRate}`;
-        const prev = breakdownMap.get(key);
-        const rowTaxable = round2(Math.max(0, r.quantity * r.rate - r.discountAmount));
-        if (prev) {
-          prev.taxableAmount = round2(prev.taxableAmount + rowTaxable);
-          prev.taxAmount = round2(prev.taxAmount + r.taxAmount);
-        } else {
-          breakdownMap.set(key, {
-            taxRateId: r.taxRateId || '',
-            taxName: r.taxName || `Tax ${r.taxRate}%`,
-            rate: r.taxRate,
-            taxMode: 'exclusive',
-            taxableAmount: rowTaxable,
-            taxAmount: r.taxAmount,
-          });
-        }
-      }
-    }
-
+    const calc = computeInvoiceTotals({
+      items,
+      applyDiscount: true,
+      discountType,
+      discountPercentInput: discountInput,
+      discountFixedInput: discountInput,
+      taxEnabled: true,
+      taxScope: 'item',
+      taxMode: 'exclusive',
+      customTaxRateInput: '0',
+      selectedTaxIds: [],
+      activeTaxes: [],
+      otherChargesList: [{ label: 'Other', category: 'custom', amount: Number(otherChargesInput) || 0 }],
+      partySelectionMode: 'cash',
+      partyAccountId: '',
+      paidAmountInput: '',
+    });
     return {
-      subtotal,
-      itemDisc,
-      invDisc,
-      invDiscPct,
-      totalDiscount,
-      taxableAmount,
-      taxAmount,
-      otherCharges,
-      grandTotal,
-      taxBreakdown: Array.from(breakdownMap.values()),
+      subtotal: calc.grossSubtotal,
+      itemDisc: calc.itemDiscountTotal,
+      invDisc: calc.invoiceDiscountAmount,
+      invDiscPct: calc.invoiceDiscountPercent,
+      totalDiscount: calc.totalDiscount,
+      taxableAmount: calc.taxableAmount,
+      taxAmount: calc.taxAmount,
+      otherCharges: calc.otherCharges,
+      grandTotal: calc.grandTotal,
+      taxBreakdown: calc.taxBreakdown,
+      // A document line shows its goods with their tax.
+      items: calc.computedItems.map((r) => ({ ...r, lineTotal: round2(r.lineTotal + r.taxAmount) })),
     };
   }, [items, discountType, discountInput, otherChargesInput]);
 
@@ -331,7 +311,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
   const buildPayloadAndSave = async (): Promise<CommercialDocument | null> => {
     if (!uid || !business) return null;
     setError(null);
-    const validItems = items.filter((it) => it.name.trim() && it.quantity > 0);
+    const validItems = totals.items.filter((it) => it.name.trim() && it.quantity > 0);
     if (validItems.length === 0) {
       setError('Add at least one item or service with quantity > 0.');
       return null;
@@ -397,7 +377,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
       if (!saved) return;
       if (downloadPdf) {
         const tpl = invoiceTemplates.find((t) => t.id === templateId) || null;
-        exportCommercialDocPDF(saved, business, tpl);
+        exportCommercialDocPDF(saved, business, tpl).catch(() => window.alert('The document was saved, but the PDF could not be made. Open it in Transactions and try again.'));
       }
       offerMessage({ document: saved });
       onClose();
@@ -469,6 +449,9 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
     }
   };
 
+  // Older versions let "converted" be picked by hand; without a voucher behind it the document is not converted.
+  const isConverted = editDoc?.status === 'converted' && Boolean(editDoc.convertedVoucherNumber || editDoc.convertedVoucherId);
+
   const partyLabel = isPurchaseOrder ? 'Supplier' : 'Customer';
   const totalLabel = currency === 'PKR' ? 'Total (Rs=)' : `Total (${currency}=)`;
   const convertButton =
@@ -493,7 +476,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
       error={error}
       bottomBar={
         <>
-          {docType === 'estimate' && editDoc?.status !== 'converted' && (
+          {docType === 'estimate' && !isConverted && (
             <button
               type="button"
               disabled={saving}
@@ -503,7 +486,7 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
               <ArrowRightCircle className="w-3.5 h-3.5" /> Convert → Quotation
             </button>
           )}
-          {editDoc?.status !== 'converted' && (
+          {!isConverted && (
             <button
               type="button"
               disabled={saving}
@@ -546,7 +529,14 @@ const CommercialDocModalInner: React.FC<InnerProps> = ({
         <EntryRow label="Status">
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value as CommercialDocStatus)}
+            onChange={(e) => {
+              if (e.target.value === 'converted' && editDoc?.status !== 'converted') {
+                setError(`To convert, use the "Convert → ${isPurchaseOrder ? 'Purchase Bill' : 'Sales Invoice'}" button. Choosing the status alone creates nothing.`);
+                return;
+              }
+              setError(null);
+              setStatus(e.target.value as CommercialDocStatus);
+            }}
             aria-label="Status"
             className={`${ENTRY_INPUT} capitalize`}
           >

@@ -21,8 +21,8 @@ import {
 import { User } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, handleFirestoreError, OperationType } from '../lib/firebase';
-import { isEditedOut } from '../lib/correctVoucher';
-import { CARRIED_PAYMENTS, liveSuccessor, paidOnEntry, paidAfterRemoving } from '../lib/settlement';
+import { EDIT_REASON, isEditedOut } from '../lib/correctVoucher';
+import { CARRIED_PAYMENTS, cashRefundLines, liveSuccessor, paidOnEntry, paidAfterRemoving } from '../lib/settlement';
 import { MAX_TEMPLATE_LENGTH, TEMPLATE_KEYS, type MessageSettings } from '../lib/messageTemplates';
 import { cleanLimits } from '../lib/budgets';
 import { validatePlan, type InstallmentLine, type InstallmentPlan } from '../lib/installments';
@@ -1094,8 +1094,14 @@ export async function acceptBusinessInvitation(
   }
 
   try {
-    const bizSnap = await getDoc(doc(db, 'businesses', invite.businessId));
-    const bizData = (bizSnap.exists() ? bizSnap.data() : {}) as Partial<BusinessProfile>;
+    // Someone who is not yet a member may not read the business; the defaults below are used then.
+    let bizData: Partial<BusinessProfile> = {};
+    try {
+      const bizSnap = await getDoc(doc(db, 'businesses', invite.businessId));
+      if (bizSnap.exists()) bizData = bizSnap.data() as Partial<BusinessProfile>;
+    } catch {
+      // Permission denied before joining.
+    }
     const batch = writeBatch(db);
 
     batch.set(doc(db, 'businesses', invite.businessId, 'members', user.uid), {
@@ -1245,6 +1251,27 @@ export async function removeTeamMember(businessId: string, member: BusinessMembe
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${businessId}/members/${member.uid}`);
+  }
+  // Invitations still waiting for this email would let the removed person join again. The rules only allow
+  // listing invitations one owns or sent, so both are asked for.
+  try {
+    const actorUid = getActorUid(businessId);
+    const email = (member.email || '').toLowerCase();
+    const found = await Promise.all(
+      (['ownerId', 'invitedBy'] as const).map((field) =>
+        getDocs(query(collection(db, 'businessInvites'), where(field, '==', actorUid), where('inviteeEmail', '==', email)))
+      )
+    );
+    const pending = new Set<string>();
+    for (const snap of found) {
+      for (const d of snap.docs) {
+        const invite = d.data() as { businessId?: string; status?: string };
+        if (invite.businessId === businessId && invite.status === 'pending') pending.add(d.id);
+      }
+    }
+    await Promise.all([...pending].map((id) => revokeBusinessInvitation(id)));
+  } catch (error) {
+    console.warn('[Team] pending invitations of the removed member were not revoked', error);
   }
 }
 
@@ -2267,6 +2294,8 @@ export async function postVoucher(
     allowClosedPeriod?: boolean;
     /** The vouchers the screen already has, for the duplicate number check. */
     knownVouchers?: Voucher[];
+    /** The posted entry being edited: cancelled and reversed in the same transaction that posts this one. */
+    replaces?: Voucher;
   }
 ): Promise<Voucher> {
   const {
@@ -2323,13 +2352,15 @@ export async function postVoucher(
     isDraft = false,
     workflowStatus,
     existingDraftId,
-    returnStock = true,
+    returnStock: returnStockAsked = true,
     templateId,
     termsAndConditions,
     idempotencyKey,
     warehouseName,
     allowClosedPeriod = false,
   } = params;
+  let returnStock = returnStockAsked;
+  const replaces = isDraft ? undefined : params.replaces;
 
   const cleanVoucherNumber = sanitizeStr(voucherNumber, 50);
   if (!cleanVoucherNumber) {
@@ -2363,12 +2394,23 @@ export async function postVoucher(
   const hasDuplicate = sameNumber.some(
     (v) =>
       v.id !== existingDraftId &&
+      v.id !== replaces?.id &&
       v.voucherType === voucherType &&
       v.status !== 'cancelled' &&
       (v.voucherNumber || '').trim().toLowerCase() === cleanVoucherNumber.toLowerCase()
   );
   if (hasDuplicate) {
     throw new Error(`Duplicate ${voucherType} number "${cleanVoucherNumber}" already exists.`);
+  }
+
+  // Older versions moved a return's stock even with "Return goods to stock" off. Editing such a record must
+  // not take that stock out again, so the corrected copy says what really happened: the goods came back.
+  if (!returnStock && replaces?.returnStock === false && (voucherType === 'sales_return' || voucherType === 'purchase_return')) {
+    try {
+      returnStock = (await queryVoucherDocs(uid, 'stockMovements', replaces.id)).length > 0;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `businesses/${uid}/stockMovements`);
+    }
   }
 
   const isTradeDoc = ['sales', 'purchase', 'sales_return', 'purchase_return', 'credit_note', 'debit_note'].includes(
@@ -2609,9 +2651,11 @@ export async function postVoucher(
     narration: sanitizeStr(narration, 400),
   };
 
+  // Returns and notes move goods only when "Return goods to stock" is on.
   const shouldMoveStock =
-    ['sales', 'purchase', 'sales_return', 'purchase_return'].includes(voucherType) ||
-    ((voucherType === 'credit_note' || voucherType === 'debit_note') && Boolean(returnStock));
+    voucherType === 'sales' ||
+    voucherType === 'purchase' ||
+    (['sales_return', 'purchase_return', 'credit_note', 'debit_note'].includes(voucherType) && Boolean(returnStock));
 
   // Accounts the transaction will verify live (exist, active, same business) before posting.
   const isSalesSideDoc = voucherType === 'sales' || voucherType === 'sales_return' || voucherType === 'credit_note';
@@ -2626,11 +2670,20 @@ export async function postVoucher(
 
   let finalJournalLines: JournalLineInput[] = journalLines;
   let alreadyPosted: Voucher | null = null;
+  // Money received on the old invoice through separate entries, which the edited one keeps as paid.
+  let carried = 0;
+  const settledWith = (extra: number) => {
+    const paid = round2(actualPaid + extra);
+    const rest = round2(Math.max(0, grandTotal - paid));
+    const next: 'paid' | 'partial' = rest <= 0.001 ? 'paid' : 'partial';
+    return { paidAmount: paid, remainingAmount: rest, status: next, workflowStatus: next };
+  };
 
   try {
     await runTransaction(db, async (tx) => {
       finalJournalLines = journalLines;
       alreadyPosted = null;
+      carried = 0;
       // PHASE 1: ALL READS BEFORE WRITES — sent together, one round trip instead of one each.
       const businessRef = doc(db, 'businesses', uid);
       const productIdsToRead =
@@ -2687,6 +2740,17 @@ export async function postVoucher(
         if (snap.exists()) liveProductsMap.set(productIdsToRead[i], snap.data() as Product);
       });
 
+      // Editing a posted entry: read the old one's reversal now. The new one is worked out as if it had already
+      // happened, and both are written together, so a failure leaves the old entry exactly as it was.
+      const reversal = replaces ? await readReversal(tx, uid, replaces.id, { reason: EDIT_REASON }) : null;
+      if (replaces && !reversal) {
+        throw new Error('This entry was already edited or cancelled. Close this screen and open it again.');
+      }
+      reversal?.products.forEach(({ currentStock, purchaseRate }, id) => {
+        const live = liveProductsMap.get(id);
+        if (live) liveProductsMap.set(id, { ...live, currentStock, ...(purchaseRate !== undefined ? { purchaseRate } : {}) });
+      });
+
       // Purchases move the item's average cost (not for bills in another currency).
       const reviseItemCost =
         !isDraft &&
@@ -2696,7 +2760,12 @@ export async function postVoucher(
         (!exchangeRate || Number(exchangeRate) === 1) &&
         (await mayChangeItemCost(tx, uid, businessSnap.data()));
 
-      const liveLinkedVoucher: Voucher | null = linkedSnap?.exists() ? (linkedSnap.data() as Voucher) : null;
+      let liveLinkedVoucher: Voucher | null = linkedSnap?.exists() ? (linkedSnap.data() as Voucher) : null;
+      if (liveLinkedVoucher && reversal?.linked && reversal.linked.id === liveLinkedVoucher.id) {
+        liveLinkedVoucher = { ...liveLinkedVoucher, ...reversal.linked.update };
+      }
+      const writtenProducts = new Set<string>();
+      let writtenLinked: string | undefined;
 
       if (!isDraft && shouldMoveStock) {
         const missingProduct = (items || []).find((it) => it.productId && !liveProductsMap.has(it.productId));
@@ -2720,6 +2789,12 @@ export async function postVoucher(
       }
 
       // PHASE 2: ATOMIC WRITES
+      const old = reversal?.voucher;
+      if (old && (voucherType === 'sales' || voucherType === 'purchase') && partyAccount && partyAccount.id === old.partyAccountId) {
+        const elsewhere = round2((old.paidAmount || 0) - paidOnEntry(old));
+        carried = round2(Math.max(0, Math.min(elsewhere, remainingAmount)));
+      }
+
       if (existingDraftSnapExists) {
         const { userId: _omitCreatorUid, ...draftUpdates } = baseVoucherFields;
         tx.update(voucherRef, {
@@ -2730,6 +2805,7 @@ export async function postVoucher(
       } else {
         tx.set(voucherRef, {
           ...baseVoucherFields,
+          ...(carried > 0 ? settledWith(carried) : {}),
           journalLines: finalJournalLines.slice(0, 50),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -2829,6 +2905,30 @@ export async function postVoucher(
           });
         }
 
+        if (carried > 0) {
+          const carriedId = generateSafeId('pmt');
+          tx.set(doc(db, 'businesses', uid, 'payments', carriedId), {
+            id: carriedId,
+            userId: actorUid,
+            businessId: uid,
+            voucherId,
+            linkedVoucherId: voucherId,
+            voucherNumber: cleanVoucherNumber,
+            partyAccountId: partyAccount?.id || '',
+            partyName: sanitizeStr(baseVoucherFields.partyName, 120),
+            date,
+            amount: carried,
+            paymentMethod: 'Other',
+            paymentAccountId: '',
+            paymentAccountName: CARRIED_PAYMENTS,
+            recordType: 'advance_applied',
+            isReversed: false,
+            reference: '',
+            notes: sanitizeStr(`Payments recorded before #${cleanVoucherNumber} was edited`, 300),
+            createdAt: serverTimestamp(),
+          });
+        }
+
         for (const jl of finalJournalLines) {
           const jId = generateSafeId('jr');
           const isChequeLine =
@@ -2923,11 +3023,15 @@ export async function postVoucher(
             const prod = liveProductsMap.get(prodId);
             if (!prod) continue;
             const changes = costChanges.get(prodId);
+            const reversedCost = reversal?.products.get(prodId)?.purchaseRate;
+            writtenProducts.add(prodId);
             tx.update(doc(db, 'businesses', uid, 'products', prodId), {
               currentStock: round2((Number(prod.currentStock) || 0) + delta),
               ...(changes
                 ? { purchaseRate: reviseCost(Number(prod.currentStock), Number(prod.purchaseRate), changes) }
-                : {}),
+                : reversedCost !== undefined
+                  ? { purchaseRate: reversedCost }
+                  : {}),
               updatedAt: serverTimestamp(),
             });
           }
@@ -2940,6 +3044,7 @@ export async function postVoucher(
             const newStatus: Voucher['status'] =
               newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
 
+            writtenLinked = liveLinkedVoucher.id;
             tx.update(doc(db, 'businesses', uid, 'vouchers', liveLinkedVoucher.id), {
               paidAmount: newPaid,
               remainingAmount: newRem,
@@ -2959,6 +3064,7 @@ export async function postVoucher(
             const newRem = round2(Math.max(0, liveLinkedVoucher.remainingAmount - creditOffset));
             const newStatus: Voucher['status'] =
               newRem <= 0.001 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
+            writtenLinked = liveLinkedVoucher.id;
             tx.update(doc(db, 'businesses', uid, 'vouchers', liveLinkedVoucher.id), {
               paidAmount: newPaid,
               remainingAmount: newRem,
@@ -2991,6 +3097,9 @@ export async function postVoucher(
         }
       }
 
+      // Each document is written once: what was written above already includes the reversal.
+      reversal?.write(writtenProducts, writtenLinked);
+
       const logId = generateSafeId('log');
       tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
         id: logId,
@@ -3019,7 +3128,11 @@ export async function postVoucher(
   if (priorPosting) {
     return priorPosting;
   }
-  return { ...baseVoucherFields, journalLines: finalJournalLines.slice(0, 50) } as unknown as Voucher;
+  return {
+    ...baseVoucherFields,
+    ...(carried > 0 ? settledWith(carried) : {}),
+    journalLines: finalJournalLines.slice(0, 50),
+  } as unknown as Voucher;
 }
 
 export async function updateVoucherWorkflowStatus(
@@ -3108,237 +3221,268 @@ export async function deleteVoucherAndReverse(uid: string, voucher: Voucher): Pr
   await reverseVoucher(uid, voucher.id, null);
 }
 
+/** Everything cancelling or deleting one voucher reads, inside a transaction, and the writes it then makes. */
+async function readReversal(
+  tx: Transaction,
+  uid: string,
+  voucherId: string,
+  cancel: { reason: string; datedToday?: boolean } | null
+) {
+  const actorUid = getActorUid(uid);
+  const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
+  // PHASE 1: ALL READS BEFORE WRITES
+  const snap = await tx.get(voucherRef);
+  if (!snap.exists()) {
+    if (cancel) throw new Error('This voucher was already deleted. Refresh and check.');
+    return null;
+  }
+  const voucher = { ...(snap.data() as Voucher), id: voucherId };
+  const cancelled = voucher.status === 'cancelled';
+  if (cancel && cancelled) return null;
+  const draft = voucher.status === 'draft' || Boolean(voucher.isDraft);
+
+  const bizSnap = await tx.get(doc(db, 'businesses', uid));
+  const closed = String(bizSnap.data()?.closedThroughDate || '');
+  if (!draft && closed && voucher.date <= closed) throw closedPeriodError(closed, voucher.date);
+  // A cancelled or corrected entry is reversed on its own date, so that day's and month's reports do not keep it.
+  const reversalDate = cancel?.datedToday && !(closed && todayISO() <= closed) ? todayISO() : voucher.date;
+
+  const childNames = cancel
+    ? draft
+      ? []
+      : ['stockMovements', 'journalEntries', 'payments']
+    : ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'];
+  const [expenses, ...children] = await Promise.all([
+    expensesOfVoucher(uid, voucher),
+    ...childNames.map((name) => queryVoucherDocs(uid, name, voucherId)),
+  ]);
+  const childDocs = (name: string) => children[childNames.indexOf(name)] || [];
+
+  // Cancelling already put stock and invoice balances back; deleting must not do it again.
+  const reverse = !cancelled && !draft;
+
+  // Money that was refunded has already gone back; reversing the original too would give it back twice.
+  if (reverse && childDocs('payments').some((d) => d.data().isReversed)) {
+    const refundType = voucher.voucherType === 'sales' || voucher.voucherType === 'receipt' ? 'payment' : 'receipt';
+    const linked = await queryVoucherDocs(uid, 'vouchers', voucher.linkedVoucherId || voucherId, 'linkedVoucherId');
+    const refund = linked.map((d) => d.data() as Voucher).find((v) => v.voucherType === refundType && v.status !== 'cancelled');
+    if (refund) {
+      throw new Error(`This payment was refunded (#${refund.voucherNumber}). Cancel or delete the refund first, then this entry.`);
+    }
+  }
+  const stockMoves = reverse
+    ? childDocs('stockMovements')
+        .map((d) => d.data() as StockMovement)
+        .map((mv) => {
+          let delta = 0;
+          // Manufacturing records plain in/out: materials come back, finished goods leave.
+          const mfg = isManufacturing(voucher);
+          if (mv.movementType === 'sale' || mv.movementType === 'purchase_return' || (mfg && mv.movementType === 'out')) {
+            delta = Math.abs(mv.quantity);
+          } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return' || (mfg && mv.movementType === 'in')) {
+            delta = -Math.abs(mv.quantity);
+          } else if (!mfg && voucher.voucherType === 'journal') {
+            // A manual Stock In / Out / Damaged / Adjustment / Count: put its change back.
+            if (mv.movementType === 'in') delta = -Math.abs(mv.quantity);
+            else if (mv.movementType === 'out' || mv.movementType === 'damaged') delta = Math.abs(mv.quantity);
+            else if (mv.movementType === 'adjustment' || mv.movementType === 'count') delta = -(Number(mv.quantity) || 0);
+          }
+          return { mv, delta };
+        })
+        .filter((m) => m.delta !== 0)
+    : [];
+
+  const deltas = new Map<string, number>();
+  stockMoves.forEach(({ mv, delta }) =>
+    deltas.set(mv.productId, round2((deltas.get(mv.productId) || 0) + delta))
+  );
+  const productSnaps = await Promise.all(
+    Array.from(deltas.keys()).map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))
+  );
+
+  // The unit cost each movement brought in or took out, when it changed the average.
+  const movedCost = (mv: StockMovement) =>
+    isManufacturing(voucher) ? Number(mv.rate) || 0 : noteUnitCost(mv.notes) ?? noteIssueCost(mv.notes);
+  const restoreCost =
+    stockMoves.some(({ mv }) => movedCost(mv) !== null) && (await mayChangeItemCost(tx, uid, bizSnap.data()));
+
+  let linkedUpdate: { ref: ReturnType<typeof doc>; paid: number; total: number } | null = null;
+  if (reverse && voucher.linkedVoucherId) {
+    const linkedRef = doc(db, 'businesses', uid, 'vouchers', voucher.linkedVoucherId);
+    const linkedSnap = await tx.get(linkedRef);
+    let linked = linkedSnap.exists()
+      ? { ...(linkedSnap.data() as Voucher), id: voucher.linkedVoucherId }
+      : null;
+    let targetRef = linkedRef;
+    // The invoice was edited after this was recorded: the balance now sits on its corrected copy.
+    if (linked && isEditedOut(linked)) {
+      const copies = await vouchersForNumberCheck(uid, linked.voucherNumber);
+      const next = liveSuccessor(linked, copies);
+      if (next) {
+        targetRef = doc(db, 'businesses', uid, 'vouchers', next.id);
+        const nextSnap = await tx.get(targetRef);
+        linked = nextSnap.exists() ? { ...(nextSnap.data() as Voucher), id: next.id } : null;
+      }
+    }
+    if (linked && linked.status !== 'cancelled') {
+      const [others, direct] = await Promise.all([
+        queryVoucherDocs(uid, 'vouchers', linked.id, 'linkedVoucherId'),
+        queryVoucherDocs(uid, 'payments', linked.id),
+      ]);
+      linkedUpdate = {
+        ref: targetRef,
+        total: linked.grandTotal,
+        paid: paidAfterRemoving(
+          linked,
+          voucher,
+          others.map((d) => ({ ...(d.data() as Voucher), id: d.id })),
+          direct.map((d) => d.data() as PaymentRecord)
+        ),
+      };
+    }
+  }
+
+  // Money records of a cancelled voucher must not be refundable a second time.
+  const paymentsToMark =
+    cancel && !draft ? childDocs('payments').filter((d) => !d.data().isReversed) : [];
+  const markPayments = paymentsToMark.length > 0 && (await mayMarkPaymentReversed(tx, uid, bizSnap.data()));
+
+  // Where each product ends up once this entry is taken back.
+  const products = new Map<string, { ref: ReturnType<typeof doc>; currentStock: number; purchaseRate?: number }>();
+  productSnaps.forEach((product) => {
+    if (!product.exists()) return;
+    const live = product.data() as Product;
+    // Take goods back out (or put returns back) at the cost they moved with.
+    const changes = restoreCost
+      ? stockMoves.flatMap(({ mv, delta }) => {
+          const unitCost = movedCost(mv);
+          return mv.productId === product.id && unitCost !== null ? [{ quantity: delta, unitCost }] : [];
+        })
+      : [];
+    products.set(product.id, {
+      ref: product.ref,
+      currentStock: round2((Number(live.currentStock) || 0) + (deltas.get(product.id) || 0)),
+      ...(changes.length
+        ? { purchaseRate: reviseCost(Number(live.currentStock), Number(live.purchaseRate), changes) }
+        : {}),
+    });
+  });
+
+  let linked: {
+    id: string;
+    ref: ReturnType<typeof doc>;
+    update: Pick<Voucher, 'paidAmount' | 'remainingAmount' | 'status' | 'workflowStatus'>;
+  } | null = null;
+  if (linkedUpdate) {
+    const remaining = round2(Math.max(0, linkedUpdate.total - linkedUpdate.paid));
+    const status: Voucher['status'] = remaining <= 0.001 ? 'paid' : linkedUpdate.paid > 0 ? 'partial' : 'unpaid';
+    linked = {
+      id: linkedUpdate.ref.id,
+      ref: linkedUpdate.ref,
+      update: {
+        paidAmount: linkedUpdate.paid,
+        remainingAmount: remaining,
+        status,
+        workflowStatus: status === 'paid' ? 'paid' : status === 'partial' ? 'partial' : 'issued',
+      },
+    };
+  }
+
+  // PHASE 2: ATOMIC WRITES
+  const write = (skipProducts?: Set<string>, skipVoucherId?: string) => {
+    if (cancel) {
+      if (markPayments) paymentsToMark.forEach((d) => tx.update(d.ref, { isReversed: true }));
+      childDocs('journalEntries').forEach((d) => {
+        const je = d.data() as JournalEntry;
+        const revId = generateSafeId('jr');
+        tx.set(doc(db, 'businesses', uid, 'journalEntries', revId), {
+          id: revId,
+          userId: actorUid,
+          businessId: uid,
+          voucherId,
+          voucherNumber: voucher.voucherNumber,
+          voucherType: voucher.voucherType,
+          date: reversalDate,
+          accountId: je.accountId,
+          accountName: sanitizeStr(je.accountName, 120),
+          accountCategory: je.accountCategory,
+          debit: round2(je.credit || 0),
+          credit: round2(je.debit || 0),
+          narration: sanitizeStr(`REVERSAL #${voucher.voucherNumber}: ${cancel.reason}`, 300),
+          createdAt: serverTimestamp(),
+        });
+      });
+      stockMoves.forEach(({ mv, delta }) => {
+        const revMvId = generateSafeId('stk');
+        tx.set(doc(db, 'businesses', uid, 'stockMovements', revMvId), {
+          id: revMvId,
+          userId: actorUid,
+          businessId: uid,
+          productId: mv.productId,
+          productName: sanitizeStr(mv.productName, 120),
+          movementType: delta > 0 ? 'in' : 'out',
+          quantity: round2(Math.abs(mv.quantity)),
+          rate: round2(mv.rate),
+          voucherId,
+          voucherNumber: voucher.voucherNumber,
+          fromLocation: '',
+          toLocation: sanitizeStr(mv.toLocation || 'Main Warehouse', 80),
+          date: reversalDate,
+          notes: sanitizeStr(`Cancelled #${voucher.voucherNumber}: ${cancel.reason}`, 300),
+          createdAt: serverTimestamp(),
+        });
+      });
+      tx.update(voucherRef, {
+        status: 'cancelled',
+        workflowStatus: 'cancelled',
+        remainingAmount: 0,
+        cancelledReason: cancel.reason,
+        updatedAt: serverTimestamp(),
+      });
+      // A cancelled expense stops counting, and keeps its voucher id so the screens can leave it out.
+      expenses.forEach((expense) => tx.update(expense.ref, { status: 'rejected', updatedAt: serverTimestamp() }));
+    } else {
+      children.forEach((docs) => docs.forEach((d) => tx.delete(d.ref)));
+      expenses.forEach((expense) => tx.delete(expense.ref));
+      tx.delete(voucherRef);
+    }
+
+    products.forEach(({ ref, ...after }, id) => {
+      if (!skipProducts?.has(id)) tx.update(ref, { ...after, updatedAt: serverTimestamp() });
+    });
+
+    if (linked && linked.id !== skipVoucherId) {
+      tx.update(linked.ref, { ...linked.update, updatedAt: serverTimestamp() });
+    }
+
+    const logId = generateSafeId('log');
+    tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
+      id: logId,
+      userId: actorUid,
+      businessId: uid,
+      action: `${cancel ? 'CANCEL' : 'DELETE'}_${voucher.voucherType.toUpperCase()}`,
+      entityType: 'Voucher',
+      entityId: voucherId,
+      summary: sanitizeStr(
+        cancel
+          ? `Cancelled & reversed #${voucher.voucherNumber}: ${cancel.reason}`
+          : `Deleted & reversed ${voucher.voucherType} #${voucher.voucherNumber}`,
+        300
+      ),
+      createdAt: serverTimestamp(),
+    });
+  };
+  return { voucher, products, linked, write };
+}
+
 /**
  * Cancels (`cancel` given) or deletes a voucher. Everything it changes is read inside the
  * transaction, so two people acting on the same records cannot reverse twice or undo each other's stock.
  */
 async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: string; datedToday?: boolean } | null): Promise<void> {
-  const actorUid = getActorUid(uid);
-  const voucherRef = doc(db, 'businesses', uid, 'vouchers', voucherId);
   try {
     await runTransaction(db, async (tx) => {
-      // PHASE 1: ALL READS BEFORE WRITES
-      const snap = await tx.get(voucherRef);
-      if (!snap.exists()) {
-        if (cancel) throw new Error('This voucher was already deleted. Refresh and check.');
-        return;
-      }
-      const voucher = { ...(snap.data() as Voucher), id: voucherId };
-      const cancelled = voucher.status === 'cancelled';
-      if (cancel && cancelled) return;
-      const draft = voucher.status === 'draft' || Boolean(voucher.isDraft);
-
-      const bizSnap = await tx.get(doc(db, 'businesses', uid));
-      const closed = String(bizSnap.data()?.closedThroughDate || '');
-      if (!draft && closed && voucher.date <= closed) throw closedPeriodError(closed, voucher.date);
-      // A cancelled or corrected entry is reversed on its own date, so that day's and month's reports do not keep it.
-      const reversalDate = cancel?.datedToday && !(closed && todayISO() <= closed) ? todayISO() : voucher.date;
-
-      const childNames = cancel
-        ? draft
-          ? []
-          : ['stockMovements', 'journalEntries', 'payments']
-        : ['stockMovements', 'journalEntries', 'invoiceItems', 'invoiceTaxes', 'payments'];
-      const [expenses, ...children] = await Promise.all([
-        expensesOfVoucher(uid, voucher),
-        ...childNames.map((name) => queryVoucherDocs(uid, name, voucherId)),
-      ]);
-      const childDocs = (name: string) => children[childNames.indexOf(name)] || [];
-
-      // Cancelling already put stock and invoice balances back; deleting must not do it again.
-      const reverse = !cancelled && !draft;
-
-      // Money that was refunded has already gone back; reversing the original too would give it back twice.
-      if (reverse && childDocs('payments').some((d) => d.data().isReversed)) {
-        const refundType = voucher.voucherType === 'sales' || voucher.voucherType === 'receipt' ? 'payment' : 'receipt';
-        const linked = await queryVoucherDocs(uid, 'vouchers', voucher.linkedVoucherId || voucherId, 'linkedVoucherId');
-        const refund = linked.map((d) => d.data() as Voucher).find((v) => v.voucherType === refundType && v.status !== 'cancelled');
-        if (refund) {
-          throw new Error(`This payment was refunded (#${refund.voucherNumber}). Cancel or delete the refund first, then this entry.`);
-        }
-      }
-      const stockMoves = reverse
-        ? childDocs('stockMovements')
-            .map((d) => d.data() as StockMovement)
-            .map((mv) => {
-              let delta = 0;
-              // Manufacturing records plain in/out: materials come back, finished goods leave.
-              const mfg = isManufacturing(voucher);
-              if (mv.movementType === 'sale' || mv.movementType === 'purchase_return' || (mfg && mv.movementType === 'out')) {
-                delta = Math.abs(mv.quantity);
-              } else if (mv.movementType === 'purchase' || mv.movementType === 'sales_return' || (mfg && mv.movementType === 'in')) {
-                delta = -Math.abs(mv.quantity);
-              } else if (!mfg && voucher.voucherType === 'journal') {
-                // A manual Stock In / Out / Damaged / Adjustment / Count: put its change back.
-                if (mv.movementType === 'in') delta = -Math.abs(mv.quantity);
-                else if (mv.movementType === 'out' || mv.movementType === 'damaged') delta = Math.abs(mv.quantity);
-                else if (mv.movementType === 'adjustment' || mv.movementType === 'count') delta = -(Number(mv.quantity) || 0);
-              }
-              return { mv, delta };
-            })
-            .filter((m) => m.delta !== 0)
-        : [];
-
-      const deltas = new Map<string, number>();
-      stockMoves.forEach(({ mv, delta }) =>
-        deltas.set(mv.productId, round2((deltas.get(mv.productId) || 0) + delta))
-      );
-      const productSnaps = await Promise.all(
-        Array.from(deltas.keys()).map((id) => tx.get(doc(db, 'businesses', uid, 'products', id)))
-      );
-
-      // The unit cost each movement brought in or took out, when it changed the average.
-      const movedCost = (mv: StockMovement) =>
-        isManufacturing(voucher) ? Number(mv.rate) || 0 : noteUnitCost(mv.notes) ?? noteIssueCost(mv.notes);
-      const restoreCost =
-        stockMoves.some(({ mv }) => movedCost(mv) !== null) && (await mayChangeItemCost(tx, uid, bizSnap.data()));
-
-      let linkedUpdate: { ref: ReturnType<typeof doc>; paid: number; total: number } | null = null;
-      if (reverse && voucher.linkedVoucherId) {
-        const linkedRef = doc(db, 'businesses', uid, 'vouchers', voucher.linkedVoucherId);
-        const linkedSnap = await tx.get(linkedRef);
-        let linked = linkedSnap.exists()
-          ? { ...(linkedSnap.data() as Voucher), id: voucher.linkedVoucherId }
-          : null;
-        let targetRef = linkedRef;
-        // The invoice was edited after this was recorded: the balance now sits on its corrected copy.
-        if (linked && isEditedOut(linked)) {
-          const copies = await vouchersForNumberCheck(uid, linked.voucherNumber);
-          const next = liveSuccessor(linked, copies);
-          if (next) {
-            targetRef = doc(db, 'businesses', uid, 'vouchers', next.id);
-            const nextSnap = await tx.get(targetRef);
-            linked = nextSnap.exists() ? { ...(nextSnap.data() as Voucher), id: next.id } : null;
-          }
-        }
-        if (linked && linked.status !== 'cancelled') {
-          const [others, direct] = await Promise.all([
-            queryVoucherDocs(uid, 'vouchers', linked.id, 'linkedVoucherId'),
-            queryVoucherDocs(uid, 'payments', linked.id),
-          ]);
-          linkedUpdate = {
-            ref: targetRef,
-            total: linked.grandTotal,
-            paid: paidAfterRemoving(
-              linked,
-              voucher,
-              others.map((d) => ({ ...(d.data() as Voucher), id: d.id })),
-              direct.map((d) => d.data() as PaymentRecord)
-            ),
-          };
-        }
-      }
-
-      // Money records of a cancelled voucher must not be refundable a second time.
-      const paymentsToMark =
-        cancel && !draft ? childDocs('payments').filter((d) => !d.data().isReversed) : [];
-      const markPayments = paymentsToMark.length > 0 && (await mayMarkPaymentReversed(tx, uid, bizSnap.data()));
-
-      // PHASE 2: ATOMIC WRITES
-      if (cancel) {
-        if (markPayments) paymentsToMark.forEach((d) => tx.update(d.ref, { isReversed: true }));
-        childDocs('journalEntries').forEach((d) => {
-          const je = d.data() as JournalEntry;
-          const revId = generateSafeId('jr');
-          tx.set(doc(db, 'businesses', uid, 'journalEntries', revId), {
-            id: revId,
-            userId: actorUid,
-            businessId: uid,
-            voucherId,
-            voucherNumber: voucher.voucherNumber,
-            voucherType: voucher.voucherType,
-            date: reversalDate,
-            accountId: je.accountId,
-            accountName: sanitizeStr(je.accountName, 120),
-            accountCategory: je.accountCategory,
-            debit: round2(je.credit || 0),
-            credit: round2(je.debit || 0),
-            narration: sanitizeStr(`REVERSAL #${voucher.voucherNumber}: ${cancel.reason}`, 300),
-            createdAt: serverTimestamp(),
-          });
-        });
-        stockMoves.forEach(({ mv, delta }) => {
-          const revMvId = generateSafeId('stk');
-          tx.set(doc(db, 'businesses', uid, 'stockMovements', revMvId), {
-            id: revMvId,
-            userId: actorUid,
-            businessId: uid,
-            productId: mv.productId,
-            productName: sanitizeStr(mv.productName, 120),
-            movementType: delta > 0 ? 'in' : 'out',
-            quantity: round2(Math.abs(mv.quantity)),
-            rate: round2(mv.rate),
-            voucherId,
-            voucherNumber: voucher.voucherNumber,
-            fromLocation: '',
-            toLocation: sanitizeStr(mv.toLocation || 'Main Warehouse', 80),
-            date: reversalDate,
-            notes: sanitizeStr(`Cancelled #${voucher.voucherNumber}: ${cancel.reason}`, 300),
-            createdAt: serverTimestamp(),
-          });
-        });
-        tx.update(voucherRef, {
-          status: 'cancelled',
-          workflowStatus: 'cancelled',
-          remainingAmount: 0,
-          cancelledReason: cancel.reason,
-          updatedAt: serverTimestamp(),
-        });
-        // A cancelled expense stops counting, and keeps its voucher id so the screens can leave it out.
-        expenses.forEach((expense) => tx.update(expense.ref, { status: 'rejected', updatedAt: serverTimestamp() }));
-      } else {
-        children.forEach((docs) => docs.forEach((d) => tx.delete(d.ref)));
-        expenses.forEach((expense) => tx.delete(expense.ref));
-        tx.delete(voucherRef);
-      }
-
-      productSnaps.forEach((product) => {
-        if (!product.exists()) return;
-        const live = product.data() as Product;
-        // Take goods back out (or put returns back) at the cost they moved with.
-        const changes = restoreCost
-          ? stockMoves.flatMap(({ mv, delta }) => {
-              const unitCost = movedCost(mv);
-              return mv.productId === product.id && unitCost !== null ? [{ quantity: delta, unitCost }] : [];
-            })
-          : [];
-        tx.update(product.ref, {
-          currentStock: round2((Number(live.currentStock) || 0) + (deltas.get(product.id) || 0)),
-          ...(changes.length
-            ? { purchaseRate: reviseCost(Number(live.currentStock), Number(live.purchaseRate), changes) }
-            : {}),
-          updatedAt: serverTimestamp(),
-        });
-      });
-
-      if (linkedUpdate) {
-        const remaining = round2(Math.max(0, linkedUpdate.total - linkedUpdate.paid));
-        const status: Voucher['status'] = remaining <= 0.001 ? 'paid' : linkedUpdate.paid > 0 ? 'partial' : 'unpaid';
-        tx.update(linkedUpdate.ref, {
-          paidAmount: linkedUpdate.paid,
-          remainingAmount: remaining,
-          status,
-          workflowStatus: status === 'paid' ? 'paid' : status === 'partial' ? 'partial' : 'issued',
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      const logId = generateSafeId('log');
-      tx.set(doc(db, 'businesses', uid, 'auditLogs', logId), {
-        id: logId,
-        userId: actorUid,
-        businessId: uid,
-        action: `${cancel ? 'CANCEL' : 'DELETE'}_${voucher.voucherType.toUpperCase()}`,
-        entityType: 'Voucher',
-        entityId: voucherId,
-        summary: sanitizeStr(
-          cancel
-            ? `Cancelled & reversed #${voucher.voucherNumber}: ${cancel.reason}`
-            : `Deleted & reversed ${voucher.voucherType} #${voucher.voucherNumber}`,
-          300
-        ),
-        createdAt: serverTimestamp(),
-      });
+      (await readReversal(tx, uid, voucherId, cancel))?.write();
     });
   } catch (error) {
     // Business-rule errors thrown inside the transaction carry a readable message; keep it.
@@ -3349,59 +3493,6 @@ async function reverseVoucher(uid: string, voucherId: string, cancel: { reason: 
       `businesses/${uid}/vouchers/${voucherId}`
     );
   }
-}
-
-/**
- * An edited invoice is a new entry. Receipts, notes and advances recorded against the old one are still in the books,
- * so the corrected invoice keeps them as paid. Nothing is posted to the ledger here.
- */
-export async function keepEarlierSettlements(uid: string, old: Voucher, saved: Voucher): Promise<Voucher> {
-  if ((saved.voucherType !== 'sales' && saved.voucherType !== 'purchase') || saved.isDraft) return saved;
-  if (!saved.partyAccountId || saved.partyAccountId !== old.partyAccountId) return saved;
-  const elsewhere = round2((old.paidAmount || 0) - paidOnEntry(old));
-  if (elsewhere <= 0) return saved;
-
-  const actorUid = getActorUid(uid);
-  const voucherRef = doc(db, 'businesses', uid, 'vouchers', saved.id);
-  const paymentId = generateSafeId('pmt');
-  let result = saved;
-  try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(voucherRef);
-      if (!snap.exists()) return;
-      const live = snap.data() as Voucher;
-      const amount = round2(Math.min(elsewhere, live.remainingAmount));
-      if (amount <= 0) return;
-      const paidAmount = round2(live.paidAmount + amount);
-      const remainingAmount = round2(Math.max(0, live.grandTotal - paidAmount));
-      const status: Voucher['status'] = remainingAmount <= 0.001 ? 'paid' : 'partial';
-      tx.update(voucherRef, { paidAmount, remainingAmount, status, workflowStatus: status, updatedAt: serverTimestamp() });
-      tx.set(doc(db, 'businesses', uid, 'payments', paymentId), {
-        id: paymentId,
-        userId: actorUid,
-        businessId: uid,
-        voucherId: saved.id,
-        linkedVoucherId: saved.id,
-        voucherNumber: live.voucherNumber,
-        partyAccountId: live.partyAccountId,
-        partyName: sanitizeStr(live.partyName, 120),
-        date: live.date,
-        amount,
-        paymentMethod: 'Other',
-        paymentAccountId: '',
-        paymentAccountName: CARRIED_PAYMENTS,
-        recordType: 'advance_applied',
-        isReversed: false,
-        reference: '',
-        notes: sanitizeStr(`Payments recorded before #${live.voucherNumber} was edited`, 300),
-        createdAt: serverTimestamp(),
-      });
-      result = { ...saved, paidAmount, remainingAmount, status, workflowStatus: status };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/vouchers/${saved.id}`);
-  }
-  return result;
 }
 
 /**
@@ -3545,12 +3636,6 @@ export async function recordInvoicePayment(
   if (invoice.status === 'draft' || invoice.status === 'cancelled') {
     throw new Error('Cannot record payment against a Draft or Cancelled invoice.');
   }
-  if (!allowAdvance && cleanAmt > invoice.remainingAmount + 0.01) {
-    throw new Error(
-      `Payment amount exceeds remaining invoice balance (${round2(invoice.remainingAmount)}). Enable Advance Credit to record overpayment.`
-    );
-  }
-
   const isSalesSide = invoice.voucherType === 'sales';
   const partyAcc =
     accounts.find((a) => a.id === invoice.partyAccountId) ||
@@ -3576,8 +3661,6 @@ export async function recordInvoicePayment(
     narration: notes || `Payment for #${invoice.voucherNumber}`,
   });
 
-  const allocatedAmt = round2(Math.min(invoice.remainingAmount, cleanAmt));
-  const isAdvance = cleanAmt > invoice.remainingAmount + 0.01;
   const resolvedMethod = resolvePaymentMethod(paymentMethod, paymentAccount);
 
   const actorUid = getActorUid(uid);
@@ -3595,7 +3678,7 @@ export async function recordInvoicePayment(
     paymentMethod: resolvedMethod,
     paymentAccountId: paymentAccount.id,
     paymentAccountName: sanitizeStr(paymentAccount.name, 120),
-    recordType: isAdvance ? 'advance' : 'payment',
+    recordType: 'payment',
     isReversed: false,
     reference: sanitizeStr(reference, 100),
     notes: sanitizeStr(notes || `Payment for #${invoice.voucherNumber}`, 300),
@@ -3609,6 +3692,16 @@ export async function recordInvoicePayment(
       const [bizSnap, invSnap] = await Promise.all([tx.get(bizRef), tx.get(invRef)]);
       if (!invSnap.exists()) throw new Error('Target invoice not found.');
       const liveInv = invSnap.data() as Voucher;
+      // The screen's copy may be old: another payment can have been recorded meanwhile.
+      if (liveInv.status === 'draft' || liveInv.status === 'cancelled') {
+        throw new Error('Cannot record payment against a Draft or Cancelled invoice.');
+      }
+      const due = round2(Number(liveInv.remainingAmount) || 0);
+      if (!allowAdvance && cleanAmt > due + 0.01) {
+        throw new Error(`Payment amount exceeds remaining invoice balance (${due}). Enable Advance Credit to record overpayment.`);
+      }
+      const allocatedAmt = round2(Math.min(due, cleanAmt));
+      paymentPayload.recordType = cleanAmt > due + 0.01 ? 'advance' : 'payment';
 
       const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
       const receiptNo = formatDocSequenceNumber(liveBiz, voucherType);
@@ -3711,6 +3804,7 @@ export async function recordInvoicePayment(
 
     return paymentPayload;
   } catch (error) {
+    if (error instanceof Error && !(error as { code?: string }).code) throw error;
     handleFirestoreError(error, OperationType.WRITE, `businesses/${uid}/payments/${paymentId}`);
   }
 }
@@ -3737,8 +3831,10 @@ export async function refundPaymentRecord(
     accounts.find((a) => a.id === payment.paymentAccountId) ||
     accounts.find((a) => a.systemCode === 'CASH_MAIN') ||
     accounts[0];
-  const partyAcc =
-    accounts.find((a) => a.id === (payment.partyAccountId || invoice.partyAccountId)) || cashAcc;
+  const partyId = payment.partyAccountId || invoice.partyAccountId || '';
+  const partyAcc = partyId ? accounts.find((a) => a.id === partyId) : null;
+  if (partyId && !partyAcc) throw new Error('The customer or supplier account of this payment was not found. Refresh and try again.');
+  const partyName = partyAcc?.name || invoice.partyName || (invoice.voucherType === 'sales' ? 'Cash Sale' : 'Cash Purchase');
 
   const isSalesSide = invoice.voucherType === 'sales';
   const refundVoucherType: VoucherType = isSalesSide ? 'payment' : 'receipt';
@@ -3748,19 +3844,25 @@ export async function refundPaymentRecord(
 
   // For customer refund: Debit Customer, Credit Cash/Bank (Payment voucher).
   // For supplier refund back: Debit Cash/Bank, Credit Supplier (Receipt voucher).
-  const journalLines = buildVoucherJournalLines({
-    voucherType: refundVoucherType,
-    accounts,
-    partyAccount: partyAcc,
-    paymentAccount: cashAcc,
-    subtotal: 0,
-    discountAmount: 0,
-    taxAmount: 0,
-    otherCharges: 0,
-    grandTotal: refundAmt,
-    paidAmount: refundAmt,
-    narration: reason || `Refund of payment for #${invoice.voucherNumber}`,
-  });
+  // A cash sale or purchase has no customer or supplier: the sale or purchase itself is turned back.
+  const refundLines = (source: Voucher) => {
+    const narration = reason || `Refund of payment for #${invoice.voucherNumber}`;
+    return partyAcc
+      ? buildVoucherJournalLines({
+          voucherType: refundVoucherType,
+          accounts,
+          partyAccount: partyAcc,
+          paymentAccount: cashAcc,
+          subtotal: 0,
+          discountAmount: 0,
+          taxAmount: 0,
+          otherCharges: 0,
+          grandTotal: refundAmt,
+          paidAmount: refundAmt,
+          narration,
+        })
+      : cashRefundLines(source, refundAmt, accounts, cashAcc, narration);
+  };
 
   try {
     await runTransaction(db, async (tx) => {
@@ -3770,6 +3872,10 @@ export async function refundPaymentRecord(
       const invSnap = await tx.get(invRef);
       if (!invSnap.exists()) throw new Error('Linked invoice not found.');
       const liveInv = invSnap.data() as Voucher;
+      // Another device may have refunded this payment since the screen loaded.
+      const paymentSnap = await tx.get(doc(db, 'businesses', uid, 'payments', payment.id));
+      if (!paymentSnap.exists()) throw new Error('This payment no longer exists. Refresh and check.');
+      if (paymentSnap.data().isReversed) throw new Error('This payment has already been reversed/refunded.');
       // Cancelling a voucher already took its money back; refunding it too would do that twice.
       const source = payment.voucherId
         ? await tx.get(doc(db, 'businesses', uid, 'vouchers', payment.voucherId))
@@ -3780,6 +3886,7 @@ export async function refundPaymentRecord(
 
       const liveBiz = bizSnap.exists() ? (bizSnap.data() as BusinessProfile) : business;
       const vNo = formatDocSequenceNumber(liveBiz, refundVoucherType);
+      const journalLines = refundLines(liveInv);
 
       const actorUid = getActorUid(uid);
       tx.set(doc(db, 'businesses', uid, 'vouchers', refundVoucherId), {
@@ -3791,8 +3898,8 @@ export async function refundPaymentRecord(
         date: todayISO(),
         dueDate: '',
         poNumber: '',
-        partyAccountId: partyAcc.id,
-        partyName: sanitizeStr(partyAcc.name, 120),
+        partyAccountId: partyAcc?.id || '',
+        partyName: sanitizeStr(partyName, 120),
         primaryAccountId: '',
         primaryAccountName: '',
         paymentAccountId: cashAcc.id,
@@ -3829,8 +3936,8 @@ export async function refundPaymentRecord(
         voucherId: refundVoucherId,
         linkedVoucherId: invoice.id,
         voucherNumber: invoice.voucherNumber,
-        partyAccountId: partyAcc.id,
-        partyName: sanitizeStr(partyAcc.name, 120),
+        partyAccountId: partyAcc?.id || '',
+        partyName: sanitizeStr(partyName, 120),
         date: todayISO(),
         amount: refundAmt,
         paymentMethod: payment.paymentMethod,
@@ -3863,7 +3970,8 @@ export async function refundPaymentRecord(
         });
       }
 
-      if (liveInv.status !== 'cancelled') {
+      // A cash sale given back is turned back in the books; nobody is left owing for it.
+      if (partyAcc && liveInv.status !== 'cancelled') {
         const newPaid = round2(Math.max(0, liveInv.paidAmount - refundAmt));
         const newRem = round2(Math.max(0, liveInv.grandTotal - newPaid));
         const newStatus: Voucher['status'] =

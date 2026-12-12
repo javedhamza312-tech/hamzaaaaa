@@ -29,6 +29,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { useSubPage } from '../lib/useSubPage';
 import { HeroStat, LIST_ROW_LAZY, ListHeading, TabHeader } from './TabHeader';
 import { PopupHeader } from './EntryScreen';
 import { formatCurrency, formatNumber } from '../lib/accountingEngine';
@@ -41,7 +42,6 @@ import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDu
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import {
   exportCommercialDocPDF,
-  exportInvoicePDF,
   exportReportCSV,
   exportReportExcel,
   exportReportPDF,
@@ -67,6 +67,7 @@ import {
   Voucher,
   todayISO,
 } from '../types/accounting';
+import { printInvoicePdf, saveInvoicePdf } from './AddInvoiceScreen';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { InvoiceTemplatesPanel } from './InvoiceTemplatesPanel';
 import { PartialPaymentModal } from './PartialPaymentModal';
@@ -130,7 +131,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     t,
   } = useBook();
 
-  const [subTab, setSubTab] = useState<SubTab>('invoices');
+  const [subTab, setSubTab] = useSubPage<SubTab>('transactions', 'invoices');
   // Phones keep the long list of "create" buttons behind the "+" of the header.
   const [createOpen, setCreateOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -564,19 +565,25 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
     }
   };
 
+  // Older versions let "converted" be picked by hand; without a voucher behind it the document is not converted.
+  const isConverted = (cdoc: CommercialDocument) =>
+    cdoc.status === 'converted' && Boolean(cdoc.convertedVoucherNumber || cdoc.convertedVoucherId);
+
   const commercialStatus = (cdoc: CommercialDocument) => (
     <select
         value={cdoc.status}
-        disabled={cdoc.status === 'converted'}
-        onChange={(e) =>
-          activeBusinessId &&
-          updateCommercialDocStatus(
-            activeBusinessId,
-            cdoc.docType,
-            cdoc.id,
-            e.target.value as CommercialDocStatus
-          )
-        }
+        disabled={isConverted(cdoc)}
+        onChange={(e) => {
+          if (e.target.value === 'converted') {
+            window.alert(
+              `To convert #${cdoc.docNumber}, use the "${cdoc.docType === 'purchase_order' ? '→ Purchase Bill' : '→ Sales Inv'}" button. Choosing the status alone creates nothing.`
+            );
+            return;
+          }
+          if (activeBusinessId) {
+            void updateCommercialDocStatus(activeBusinessId, cdoc.docType, cdoc.id, e.target.value as CommercialDocStatus);
+          }
+        }}
         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200 ${statusBadgeClass(cdoc.status)}`}
       >
         <option value="draft">Draft</option>
@@ -588,12 +595,13 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         <option value="partial_delivered">Partial Delivered</option>
         <option value="delivered">Delivered</option>
         <option value="converted">Converted</option>
+        {cdoc.status === 'cancelled' && <option value="cancelled">Cancelled</option>}
       </select>
   );
 
   const commercialActions = (cdoc: CommercialDocument) => (
     <>
-      {cdoc.docType === 'estimate' && cdoc.status !== 'converted' && (
+      {cdoc.docType === 'estimate' && !isConverted(cdoc) && (
         <button
           type="button"
           disabled={busyId === cdoc.id}
@@ -603,7 +611,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
           → Quote
         </button>
       )}
-      {cdoc.status !== 'converted' && (
+      {!isConverted(cdoc) && (
         <button
           type="button"
           disabled={busyId === cdoc.id}
@@ -630,7 +638,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
         onClick={() => {
           const tpl =
             invoiceTemplates.find((t) => t.id === cdoc.templateId) || null;
-          exportCommercialDocPDF(cdoc, business, tpl);
+          exportCommercialDocPDF(cdoc, business, tpl).catch(() => window.alert('The PDF could not be made. Check your internet connection and try again.'));
         }}
         title="Export PDF"
         className="p-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -1064,7 +1072,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                 onClick={() =>
                                   isManufacturing(v)
                                     ? exportManufacturingPDF(v, business, formatDate(v.date))
-                                    : exportInvoicePDF(v, business, relatedPayments, tpl)
+                                    : saveInvoicePdf(v, business, relatedPayments, tpl)
                                 }
                                 title="Download PDF"
                                 className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
@@ -1692,7 +1700,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     );
                     const tpl =
                       invoiceTemplates.find((tp) => tp.id === selectedVoucher.templateId) || null;
-                    exportInvoicePDF(selectedVoucher, business, relPmts, tpl);
+                    void saveInvoicePdf(selectedVoucher, business, relPmts, tpl);
                   }}
                   className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
@@ -1708,8 +1716,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                     );
                     const tpl =
                       invoiceTemplates.find((tp) => tp.id === selectedVoucher.templateId) || null;
-                    exportInvoicePDF(selectedVoucher, business, relPmts, tpl);
-                    window.print();
+                    void printInvoicePdf(selectedVoucher, business, relPmts, tpl);
                   }}
                   className="px-2.5 py-1.5 bg-[#087C46] text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >

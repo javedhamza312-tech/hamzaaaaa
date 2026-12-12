@@ -1,6 +1,7 @@
 import type { Voucher } from '../types/accounting';
 import { fromMinor, toMinor } from '../types/accounting';
 import { recurringOccurrenceDate } from './accountingEngine';
+import { savedAt, UNKNOWN_TIME } from './entryOrder';
 
 /** One due date of a plan and the amount due on it. */
 export interface InstallmentLine {
@@ -73,17 +74,82 @@ export interface PlanProgress {
   complete: boolean;
 }
 
-/** Receipts that count for a plan: posted (not cancelled, not draft) receipts from its customer since its start date. */
-export function planReceipts(plan: Pick<InstallmentPlan, 'partyAccountId' | 'startDate'>, vouchers: Voucher[]): Voucher[] {
-  return vouchers.filter(
-    (v) =>
-      v.voucherType === 'receipt' &&
-      v.partyAccountId === plan.partyAccountId &&
-      v.status !== 'cancelled' &&
-      v.status !== 'draft' &&
-      !v.isDraft &&
-      v.date >= plan.startDate
+type PlanKey = Pick<InstallmentPlan, 'partyAccountId' | 'startDate'> & Partial<Pick<InstallmentPlan, 'id'>>;
+
+const isPosted = (v: Voucher) => v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft;
+
+const byEntry = (a: Voucher, b: Voucher) =>
+  a.date.localeCompare(b.date) || savedAt(a.createdAt) - savedAt(b.createdAt) || a.id.localeCompare(b.id);
+
+/** The receipts of a customer since a date, each with what is left of it after refunds. */
+function netReceipts(partyAccountId: string, startDate: string, vouchers: Voucher[]): Voucher[] {
+  const receipts = vouchers.filter(
+    (v) => v.voucherType === 'receipt' && v.partyAccountId === partyAccountId && isPosted(v) && v.date >= startDate
   );
+  const newestFirst = [...receipts].sort(byEntry).reverse();
+  const left = new Map(receipts.map((r) => [r.id, toMinor(r.grandTotal)]));
+  const refunded = new Set<string>();
+  // A refund is a payment linked to the receipt, or to the invoice the receipt paid.
+  for (const p of vouchers) {
+    if (p.voucherType !== 'payment' || p.partyAccountId !== partyAccountId || !isPosted(p) || !p.linkedVoucherId) continue;
+    let back = toMinor(p.grandTotal);
+    for (const r of newestFirst) {
+      if (back <= 0) break;
+      if (r.id !== p.linkedVoucherId && r.linkedVoucherId !== p.linkedVoucherId) continue;
+      const part = Math.min(back, left.get(r.id)!);
+      left.set(r.id, left.get(r.id)! - part);
+      if (part > 0) refunded.add(r.id);
+      back -= part;
+    }
+  }
+  return receipts
+    .filter((r) => !(refunded.has(r.id) && left.get(r.id)! <= 0))
+    .map((r) => (refunded.has(r.id) ? { ...r, grandTotal: fromMinor(left.get(r.id)!) } : r));
+}
+
+/** A closed plan takes nothing received after the day it was closed ('' when it is open or the day is unknown). */
+function closedOn(plan: InstallmentPlan): string {
+  const at = plan.status === 'closed' ? savedAt(plan.updatedAt) : UNKNOWN_TIME;
+  return at === UNKNOWN_TIME ? '' : new Date(at).toISOString().slice(0, 10);
+}
+
+/**
+ * The money that counts for a plan: posted (not cancelled, not draft) receipts from its customer since its start
+ * date, less refunds. With `allPlans`, a customer's money is shared between their plans, oldest first, so one
+ * receipt is never counted twice; `grandTotal` of each returned receipt is then the part that counts for this plan.
+ */
+export function planReceipts(plan: PlanKey, vouchers: Voucher[], allPlans: InstallmentPlan[] = []): Voucher[] {
+  const siblings = allPlans.filter((p) => p.partyAccountId === plan.partyAccountId);
+  if (siblings.length < 2 || !siblings.some((p) => p.id === plan.id)) {
+    return netReceipts(plan.partyAccountId, plan.startDate, vouchers);
+  }
+  const ordered = [...siblings].sort(
+    (a, b) => a.startDate.localeCompare(b.startDate) || savedAt(a.createdAt) - savedAt(b.createdAt) || a.id.localeCompare(b.id)
+  );
+  const room = new Map(ordered.map((p) => [p.id, toMinor(p.totalAmount)]));
+  const eligible = new Map(
+    ordered.map((p) => [p.id, new Set(netReceipts(p.partyAccountId, p.startDate, vouchers).map((r) => r.id))])
+  );
+  const mine: Voucher[] = [];
+  for (const receipt of netReceipts(plan.partyAccountId, ordered[0].startDate, vouchers).sort(byEntry)) {
+    const open = ordered.filter((p) => {
+      const closed = closedOn(p);
+      return eligible.get(p.id)!.has(receipt.id) && !(closed && receipt.date > closed);
+    });
+    if (open.length === 0) continue;
+    let money = toMinor(receipt.grandTotal);
+    let share = 0;
+    for (const p of open) {
+      const part = Math.min(money, room.get(p.id)!);
+      room.set(p.id, room.get(p.id)! - part);
+      money -= part;
+      if (p.id === plan.id) share += part;
+    }
+    // Money beyond every plan shows as extra on the newest one.
+    if (open[open.length - 1].id === plan.id) share += money;
+    if (share > 0) mine.push({ ...receipt, grandTotal: fromMinor(share) });
+  }
+  return mine;
 }
 
 /** Pays the instalments in order, oldest due date first, from the money received; the state is judged on `today`. */

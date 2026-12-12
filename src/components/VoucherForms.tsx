@@ -5,11 +5,10 @@ import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { exportInvoicePDF } from '../lib/exportUtils';
-import { EDIT_REASON } from '../lib/correctVoucher';
+import { computeReturnTotals, returnLimitError, savedInvoiceDiscount } from '../lib/invoiceTotals';
 import { liveSuccessor, paidOnEntry } from '../lib/settlement';
 import { splitLabel, splitLines } from '../lib/expenseLines';
-import { cancelVoucherWithReversal, createAccount, keepEarlierSettlements, postVoucher } from '../services/firestoreService';
+import { createAccount, postVoucher } from '../services/firestoreService';
 import {
   Account,
   JournalLineInput,
@@ -30,7 +29,7 @@ import {
   sortPurchaseAccounts,
 } from '../lib/chartOfAccounts';
 
-import { AddInvoiceScreen } from './AddInvoiceScreen';
+import { AddInvoiceScreen, printInvoicePdf, saveInvoicePdf } from './AddInvoiceScreen';
 import { NumericInput } from './NumericInput';
 import {
   ENTRY_CHIP,
@@ -350,9 +349,15 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     if (acc?.category === 'Cash-in-hand' && paymentMethod !== 'Cash') setPaymentMethod('Cash');
   };
 
-  const [extraDiscount, setExtraDiscount] = useState(
-    seedVoucher?.invoiceDiscountAmount ? String(seedVoucher.invoiceDiscountAmount) : ''
-  );
+  const [extraDiscount, setExtraDiscount] = useState(() => {
+    if (!seedVoucher) return '';
+    let saved = savedInvoiceDiscount(seedVoucher);
+    // A return against an invoice works its share of the invoice discount out again; only the rest was typed here.
+    const source = isReturnOrNote ? allVouchers.find((v) => v.id === seedVoucher.linkedVoucherId) : undefined;
+    const original = source ? liveSuccessor(source, allVouchers) : null;
+    if (original) saved = round2(saved - computeReturnTotals(original, seedVoucher.items || [], 0, 0).invoiceDiscount);
+    return saved > 0 ? String(saved) : '';
+  });
   const [otherChargeLabel, setOtherChargeLabel] = useState(
     seedVoucher?.otherChargeLabel || 'Delivery / Other Charge'
   );
@@ -365,7 +370,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
       ? amountSeed.paidAmount
         ? String((prefill?.replaces ? paidOnEntry(amountSeed) : amountSeed.paidAmount) || '')
         : ''
-      : prefill?.linkedVoucher
+      : // A credit or debit note pays no money back by itself.
+        prefill?.linkedVoucher && !isReturnOrNote
         ? String(prefill.linkedVoucher.remainingAmount)
         : ''
   );
@@ -490,21 +496,31 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     });
   };
 
+  // The invoice a return or note is made against; it decides the tax and discount that come back.
+  const returnedFrom = useMemo(() => {
+    const chosen = isReturnOrNote ? allVouchers.find((v) => v.id === linkedVoucherId) : undefined;
+    return chosen ? liveSuccessor(chosen, allVouchers) : null;
+  }, [isReturnOrNote, allVouchers, linkedVoucherId]);
+
   const invoiceTotals = useMemo(() => {
-    const subtotal = round2(items.reduce((s, r) => s + r.quantity * r.rate, 0));
-    const itemDisc = round2(items.reduce((s, r) => s + r.discountAmount, 0));
-    const invDisc = round2(Math.max(0, Number(extraDiscount) || 0));
+    const typedDiscount = round2(Math.max(0, Number(extraDiscount) || 0));
+    const linked = returnedFrom
+      ? computeReturnTotals(returnedFrom, items, typedDiscount, Number(otherCharges) || 0)
+      : null;
+    const subtotal = linked?.subtotal ?? round2(items.reduce((s, r) => s + r.quantity * r.rate, 0));
+    const itemDisc = linked?.itemDiscount ?? round2(items.reduce((s, r) => s + r.discountAmount, 0));
+    const invDisc = linked?.invoiceDiscount ?? typedDiscount;
     const discountAmount = round2(itemDisc + invDisc);
-    const taxAmount = round2(items.reduce((s, r) => s + r.taxAmount, 0));
+    const taxAmount = linked?.taxAmount ?? round2(items.reduce((s, r) => s + r.taxAmount, 0));
     const other = round2(Math.max(0, Number(otherCharges) || 0));
-    const grandTotal = round2(Math.max(0, subtotal - discountAmount + taxAmount + other));
+    const grandTotal = linked?.grandTotal ?? round2(Math.max(0, subtotal - discountAmount + taxAmount + other));
     // The entered amount is never silently overwritten: an overpayment is reported, not trimmed.
     const enteredPaid = round2(Math.max(0, Number(paidAmountInput) || 0));
     const paid = partyAccountId ? enteredPaid : grandTotal;
     const overpaidBy = partyAccountId ? round2(Math.max(0, enteredPaid - grandTotal)) : 0;
     const remaining = round2(Math.max(0, grandTotal - paid));
-    return { subtotal, discountAmount, taxAmount, other, grandTotal, paid, remaining, overpaidBy };
-  }, [items, extraDiscount, otherCharges, paidAmountInput, partyAccountId]);
+    return { subtotal, itemDisc, invDisc, discountAmount, taxAmount, other, grandTotal, paid, remaining, overpaidBy, linked };
+  }, [items, extraDiscount, otherCharges, paidAmountInput, partyAccountId, returnedFrom]);
 
   const journalTotals = useMemo(() => {
     const dr = round2(journalLines.reduce((s, l) => s + (Number(l.debit) || 0), 0));
@@ -626,6 +642,17 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           );
           return;
         }
+        if (!saveAsDraft && isReturnOrNote && linkedVoucher) {
+          const over = returnLimitError(linkedVoucher, allVouchers, validItems, invoiceTotals.grandTotal, returnStock, prefill?.replaces?.id);
+          if (over) {
+            setError(
+              over.kind === 'amount'
+                ? `Returns and notes of ${formatCurrency(over.already, currency)} were already made against this ${isSalesSide ? 'invoice' : 'bill'}. Together with this one they would be more than its total (${formatCurrency(linkedVoucher.grandTotal, currency)}).`
+                : `Only ${over.left} of "${over.name}" can still be returned; the rest already came back.`
+            );
+            return;
+          }
+        }
         if (!saveAsDraft && invoiceTotals.overpaidBy > 0) {
           setError(
             `Paid amount (${formatCurrency(Number(paidAmountInput) || 0, currency)}) is more than the total (${formatCurrency(
@@ -724,11 +751,10 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           ? chequeNumber.trim()
           : '';
 
-      // Editing a posted entry: the old one is cancelled and reversed first, then the corrected one is posted.
-      if (prefill?.replaces && !saveAsDraft) {
-        await cancelVoucherWithReversal(uid, prefill.replaces, EDIT_REASON);
-      }
-      let saved = await postVoucher(uid, {
+      const linkedTax = isInvoiceForm ? invoiceTotals.linked : null;
+      // Editing a posted entry: the old one is cancelled and reversed in the same step that posts the corrected one.
+      const saved = await postVoucher(uid, {
+        replaces: prefill?.replaces,
         voucherType: type,
         voucherNumber,
         date,
@@ -739,11 +765,23 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         paymentAccount,
         linkedVoucher,
         linkedInvoiceNumber: linkedVoucher?.voucherNumber || '',
-        items: validItems,
+        items: linkedTax ? linkedTax.computedItems.filter((r) => r.name.trim() && r.quantity > 0) : validItems,
         manualLines: type === 'journal' ? journalLines : splitDebits,
         partyLabel: partyLabelText,
         subtotal: finalSubtotal,
         discountAmount: finalDiscount,
+        ...(isInvoiceForm
+          ? {
+              itemDiscountTotal: invoiceTotals.itemDisc,
+              invoiceDiscountAmount: invoiceTotals.invDisc,
+              taxEnabled: finalTax > 0,
+              taxScope: linkedTax?.taxScope ?? ('item' as const),
+              taxMode: linkedTax?.taxMode ?? ('exclusive' as const),
+              ...(linkedTax
+                ? { taxRatePercent: linkedTax.taxRatePercent, taxableAmount: linkedTax.taxableAmount, taxBreakdown: linkedTax.taxBreakdown }
+                : {}),
+            }
+          : {}),
         taxAmount: finalTax,
         otherCharges: finalOther,
         otherChargeLabel: finalOther > 0 ? otherChargeLabel : '',
@@ -764,19 +802,16 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         // One key per opened form: a double-click or retry can never post the voucher twice.
         idempotencyKey: prefill?.editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
-      if (prefill?.replaces && !saveAsDraft) saved = await keepEarlierSettlements(uid, prefill.replaces, saved);
-
       if (!saveAsDraft) {
         prefill?.onSaved?.(saved);
         offerMessage({ voucher: saved });
       }
 
       if (afterAction === 'pdf') {
-        exportInvoicePDF(saved, business);
+        await saveInvoicePdf(saved, business);
         onClose();
       } else if (afterAction === 'print') {
-        exportInvoicePDF(saved, business);
-        window.print();
+        await printInvoicePdf(saved, business);
         onClose();
       } else {
         onClose();

@@ -3,6 +3,8 @@
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/delete-account", "destination": "/delete-account.html" },
     { "source": "/portal/:token", "destination": "/index.html" },
+    { "source": "/(dashboard|accounts|transactions|inventory|reports|more)", "destination": "/index.html" },
+    { "source": "/(dashboard|accounts|transactions|inventory|reports|more)/:path*", "destination": "/index.html" },
     {
       "source": "/__/auth/:path*",
       "destination": "https://quantum-sublime-hflln.firebaseapp.com/__/auth/:path*"

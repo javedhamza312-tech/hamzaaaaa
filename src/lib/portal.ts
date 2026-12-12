@@ -97,7 +97,7 @@ export function buildPortalSnapshot(params: {
     .filter((p) => p.partyAccountId === account.id && p.status === 'active')
     .slice(0, MAX_PORTAL_PLANS)
     .map((p) => {
-      const progress = computeProgress(p, planReceipts(p, vouchers).map((v) => v.grandTotal), today);
+      const progress = computeProgress(p, planReceipts(p, vouchers, params.plans).map((v) => v.grandTotal), today);
       return { title: (p.title || '').slice(0, 120), lines: progress.lines.map((l) => ({ dueDate: l.dueDate, amount: l.amount, paid: l.paid })) };
     });
 

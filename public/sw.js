@@ -2,6 +2,8 @@
 // picked up immediately; the cache is only used when offline. Accounting data is handled by
 // Firestore's own offline cache and is never stored here.
 const CACHE = 'hisabpro-shell-v1';
+// The addresses that all serve the app itself, with their sub-pages (see src/lib/routing.ts).
+const APP_PAGE = /^\/((dashboard|accounts|transactions|inventory|reports|more)(\/.*)?)?$/;
 
 // The build writes /asset-list.json (every script and style file of this release). Keeping them all on the
 // device means the app opens even with no internet, the first time or the hundredth.
@@ -67,7 +69,7 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           // Only the app itself is kept as the offline page, not the privacy or other static pages.
-          if (response.ok && url.pathname === '/') {
+          if (response.ok && APP_PAGE.test(url.pathname)) {
             const copy = response.clone();
             caches.open(CACHE).then((c) => c.put('/', copy));
           }

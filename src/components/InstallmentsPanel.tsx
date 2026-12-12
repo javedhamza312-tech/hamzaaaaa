@@ -21,6 +21,7 @@ import { deleteInstallmentPlan, saveInstallmentPlan } from '../services/firestor
 import { toMinor, todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { BackCloses } from '../lib/useBackToClose';
 import { NumericInput } from './NumericInput';
 import { TabHeader } from './TabHeader';
 
@@ -128,7 +129,7 @@ export const InstallmentsPanel: React.FC<{ title: string; onBack: () => void }> 
       installmentPlans
         .map((plan) => ({
           plan,
-          progress: computeProgress(plan, planReceipts(plan, vouchers).map((v) => v.grandTotal), today),
+          progress: computeProgress(plan, planReceipts(plan, vouchers, installmentPlans).map((v) => v.grandTotal), today),
         }))
         .sort(
           (a, b) =>
@@ -316,6 +317,8 @@ export const InstallmentsPanel: React.FC<{ title: string; onBack: () => void }> 
       })}
 
       {creating && (
+        <>
+        <BackCloses close={() => setCreating(false)} />
         <EntryScreen
           title={ur ? 'نئی قسطیں' : 'New Instalment Plan'}
           onClose={() => setCreating(false)}
@@ -402,6 +405,7 @@ export const InstallmentsPanel: React.FC<{ title: string; onBack: () => void }> 
             )}
           </EntrySection>
         </EntryScreen>
+        </>
       )}
     </div>
   );

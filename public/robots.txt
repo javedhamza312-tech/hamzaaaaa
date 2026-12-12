@@ -1,2 +1,4 @@
 User-agent: *
 Disallow: /portal/
+
+Sitemap: https://hisabpro-global.vercel.app/sitemap.xml

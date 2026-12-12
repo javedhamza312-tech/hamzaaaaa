@@ -50,6 +50,7 @@ import { isManufacturing } from '../lib/manufacturing';
 import { dueClients } from '../lib/dueClients';
 import { GettingStarted } from './GettingStarted';
 import { splitLines } from '../lib/expenseLines';
+import { reportVouchers } from '../lib/settlement';
 import { setVoucherPaidMark } from '../services/firestoreService';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 const ManufacturingJournal = React.lazy(() => import('./ManufacturingJournal'));
@@ -136,7 +137,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const overdueInstallments = useMemo(() => {
     const rows = installmentPlans
       .filter((p) => p.status === 'active')
-      .map((p) => ({ plan: p, progress: computeProgress(p, planReceipts(p, vouchers).map((v) => v.grandTotal), today) }))
+      .map((p) => ({ plan: p, progress: computeProgress(p, planReceipts(p, vouchers, installmentPlans).map((v) => v.grandTotal), today) }))
       .filter((r) => r.progress.overdueCount > 0);
     return { rows, amount: rows.reduce((sum, r) => sum + r.progress.overdueAmount, 0) };
   }, [installmentPlans, vouchers, today]);
@@ -193,7 +194,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const supplierTotal = sumCat('Suppliers');
 
     const postedOnly = vouchers.filter((v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft);
-    const filteredPosted = filteredVouchers.filter(
+    const filteredPosted = reportVouchers(filteredVouchers, vouchers).filter(
       (v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft
     );
 
@@ -252,7 +253,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const inventoryValue = computeInventoryValuation(
       products.filter((p) => !isService(p)),
       stockMovements,
-      inventoryValuationMethod
+      inventoryValuationMethod,
+      vouchers
     ).totalSelectedValue;
     const lowStockCount = products.filter((p) => !isService(p) && p.currentStock <= p.minStock).length;
 
@@ -291,8 +293,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Real Daily / Weekly / Monthly performance strip from real database vouchers
   const periodPerformance = useMemo(() => {
+    const seen = reportVouchers(vouchers);
+    const originals = new Map(vouchers.map((v) => [v.id, v.voucherType]));
     const calcWindow = (fromDate: string, toDate: string) => {
-      const slice = vouchers.filter(
+      const slice = seen.filter(
         (v) =>
           v.status !== 'draft' &&
           v.status !== 'cancelled' &&
@@ -327,7 +331,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       const collected = round2(
         slice
           .filter((v) => v.voucherType === 'sales' || v.voucherType === 'receipt')
-          .reduce((s, v) => s + (v.voucherType === 'receipt' ? v.grandTotal : v.paidAmount), 0)
+          .reduce((s, v) => s + (v.voucherType === 'receipt' ? v.grandTotal : v.paidAmount), 0) -
+          // Cash given back on a cash sale was not collected after all.
+          slice
+            .filter((v) => v.voucherType === 'sales_return' && originals.get(v.id) === 'payment')
+            .reduce((s, v) => s + v.grandTotal, 0)
       );
       return { sales, spend, collected, count: slice.length };
     };
@@ -341,6 +349,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Real Sales & Expense Chart Series from real vouchers & journalEntries
   const chartSeries = useMemo(() => {
+    const seen = reportVouchers(vouchers);
     const expenseAccountIds = new Set(
       accounts.filter((a) => a.category === 'Expense Accounts').map((a) => a.id)
     );
@@ -350,10 +359,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       for (let i = 6; i >= 0; i--) {
         const d = addDaysISO(today, -i);
         const daySales = round2(
-          vouchers
+          seen
             .filter((v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft && v.date === d && v.voucherType === 'sales')
             .reduce((s, v) => s + v.grandTotal, 0) -
-            vouchers
+            seen
               .filter((v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft && v.date === d && (v.voucherType === 'sales_return' || v.voucherType === 'credit_note'))
               .reduce((s, v) => s + v.grandTotal, 0)
         );
@@ -379,10 +388,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
       const label = dt.toLocaleString('en-US', { month: 'short' });
       const mSales = round2(
-        vouchers
+        seen
           .filter((v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft && v.date.startsWith(ym) && v.voucherType === 'sales')
           .reduce((s, v) => s + v.grandTotal, 0) -
-          vouchers
+          seen
             .filter((v) => v.status !== 'draft' && v.status !== 'cancelled' && !v.isDraft && v.date.startsWith(ym) && (v.voucherType === 'sales_return' || v.voucherType === 'credit_note'))
             .reduce((s, v) => s + v.grandTotal, 0)
       );

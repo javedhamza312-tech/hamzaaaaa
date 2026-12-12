@@ -62,13 +62,17 @@ export function payrollReport(params: {
   let salary = 0;
   let given = 0;
   for (const month of months) {
-    const ids = new Set<string>();
-    for (const e of employees) if (e.status === 'active') ids.add(e.id);
-    for (const s of slips) if (s.month === month) ids.add(s.employeeId);
-    for (const p of payments) if (p.month === month) ids.add(p.employeeId);
+    const recorded = new Set<string>();
+    for (const s of slips) if (s.month === month) recorded.add(s.employeeId);
+    for (const p of payments) if (p.month === month) recorded.add(p.employeeId);
+    const ids = new Set<string>(recorded);
+    // Staff who left are looked at too: they stay on the report while salary is still owed to them.
+    for (const e of employees) ids.add(e.id);
     for (const id of ids) {
       const m = employeeMonth({ employeeId: id, month, slips, payments, vouchers, voucherMap, employee: employees.find((e) => e.id === id) });
       if (m.net === 0 && m.given === 0 && m.carry === 0) continue;
+      const left = employees.find((e) => e.id === id)?.status === 'left';
+      if (left && !recorded.has(id) && m.balance <= 0) continue;
       rows.push({ employeeId: id, name: names.get(id) || id, month, salary: m.net, carry: m.carry, given: m.given, balance: m.balance });
       salary += toMinor(m.net);
       given += toMinor(m.given);
@@ -100,7 +104,7 @@ export interface PieceReport {
   pieces: number;
   total: number;
   paid: number;
-  /** Still to give, over the weeks that are owed something. */
+  /** Still to give over these weeks, after taking off what was overpaid. */
   toGive: number;
 }
 
@@ -114,12 +118,14 @@ export function pieceReport(params: { records: PieceRecord[]; vouchers: Voucher[
   let pieces = 0;
   let total = 0;
   let paid = 0;
-  let toGive = 0;
+  let left = 0;
   for (const r of rows) {
     pieces += toMinor(r.pieces);
     total += toMinor(r.total);
     paid += toMinor(r.paid);
-    if (r.balance > 0) toGive += toMinor(r.balance);
+    left += toMinor(r.balance);
   }
+  // Money overpaid in one week has already been given towards the others.
+  const toGive = Math.max(0, left);
   return { rows, pieces: fromMinor(pieces), total: fromMinor(total), paid: fromMinor(paid), toGive: fromMinor(toGive) };
 }

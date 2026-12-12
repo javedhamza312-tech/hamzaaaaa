@@ -1,3 +1,4 @@
+import { tabFromPath } from '../lib/routing';
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
 import type { Employee, SalaryPayment, SalarySlip } from '../lib/payroll';
@@ -253,7 +254,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
-  const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<MainTab>(() => tabFromPath(window.location.pathname) ?? 'dashboard');
   const [activeAccountId, setActiveAccountId] = useState('');
   const [messageSettings, setMessageSettings] = useState<MessageSettings>(DEFAULT_MESSAGE_SETTINGS);
   const [budgetSettings, setBudgetSettings] = useState<BudgetSettings>(DEFAULT_BUDGET_SETTINGS);
