@@ -7,7 +7,7 @@ import {
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-coa',
-  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 },
+  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) },
 });
 
 const A = 'owner_a', B = 'owner_b', SP = 'sales_person';

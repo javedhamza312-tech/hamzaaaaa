@@ -9,7 +9,7 @@ const defs = [
   ),
 ].map((m) => ({ code: m[1], id: m[2], name: m[4], accountCode: m[5], category: m[6], openingType: m[7], groupName: m[8] }));
 if (defs.length !== 21) throw new Error(`Could not parse SYSTEM_ACCOUNT_DEFINITIONS (${defs.length})`);
-const env = await initializeTestEnvironment({ projectId: 'demo-coabatch', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 } });
+const env = await initializeTestEnvironment({ projectId: 'demo-coabatch', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) } });
 await env.withSecurityRulesDisabled(async (ctx) => { const db = ctx.firestore();
   for (const b of ['biz_o', 'biz_m']) await setDoc(doc(db, 'businesses', b), { businessId: b, ownerId: 'owner_x', userId: 'owner_x', businessName: b, currency: 'PKR', language: 'en', initialized: true });
   await setDoc(doc(db, 'businesses/biz_m/members/admin_x'), { uid: 'admin_x', userId: 'admin_x', businessId: 'biz_m', role: 'Admin', status: 'active', permissions: {} });

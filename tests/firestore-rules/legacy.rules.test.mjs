@@ -8,7 +8,7 @@ import { doc, setDoc, getDoc, updateDoc, getDocs, writeBatch, collection, query,
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-legacy',
-  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 },
+  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) },
 });
 const O = 'owner_uid_1', ADM = 'admin_1', SP = 'sales_1';
 const accPath = `businesses/${O}/accounts`;

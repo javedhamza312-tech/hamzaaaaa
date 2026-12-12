@@ -49,6 +49,33 @@ service cloud.firestore {
       return date > businessDoc(businessId).get('closedThroughDate', '');
     }
 
+    // hasPerm(exportBackup) reading the member once: the rules that use it are close to the expression budget.
+    function mayRestore(businessId) {
+      return memberHasAnyPerm(memberDoc(businessId), ['exportBackup']) || isDirectBusinessOwner(businessId);
+    }
+
+    // Closed year on vouchers. Drafts and cancelled entries are not in the books, so they stay free.
+    // exportBackup covers restoring a backup.
+    function mayAddVoucher(businessId) {
+      return incoming().status in ['draft', 'cancelled']
+        || isOpenDate(businessId, incoming().date)
+        || mayRestore(businessId);
+    }
+
+    // A change of status must not issue a draft into a closed year, cancel an entry of a closed year, or
+    // turn an issued entry back into a draft (which could then be rewritten). Paid marks stay free.
+    function keepsClosedYear(businessId) {
+      return existing().get('status', '') == 'draft'
+        ? (incoming().status in ['draft', 'cancelled']
+          || isOpenDate(businessId, incoming().date)
+          || !incoming().diff(existing()).affectedKeys().hasAny(['date', 'grandTotal', 'items', 'journalLines', 'isDraft']))
+        : (incoming().status == existing().get('status', '')
+          || (incoming().status != 'draft'
+            && (incoming().status != 'cancelled'
+              || existing().get('isDraft', false) == true
+              || isOpenDate(businessId, existing().get('date', '9999-99-99')))));
+    }
+
     function memberExists(businessId) {
       return exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid));
     }
@@ -61,13 +88,12 @@ service cloud.firestore {
       return isSignedIn() && memberExists(businessId) && memberData(businessId).status == 'active';
     }
 
+    // The owner named on the business: ownerId, or userId on old records without one.
     function isDirectBusinessOwner(businessId) {
       return isVerified() && (
         request.auth.uid == businessId ||
-        (parentBusinessExists(businessId) && (
-          ('ownerId' in businessDoc(businessId) && businessDoc(businessId).ownerId == request.auth.uid) ||
-          (!('ownerId' in businessDoc(businessId)) && businessDoc(businessId).userId == request.auth.uid)
-        ))
+        (parentBusinessExists(businessId)
+          && businessDoc(businessId).get('ownerId', businessDoc(businessId).get('userId', '')) == request.auth.uid)
       );
     }
 
@@ -123,6 +149,56 @@ service cloud.firestore {
     function canManageChartOfAccounts(businessId) {
       return isVerified() && (isDirectBusinessOwner(businessId)
         || memberHasAnyPerm(memberDoc(businessId), ['manageAccounts']));
+    }
+
+    // The same people as hasPerm() for any of the four posting permissions, reading the member once. Vouchers
+    // and journal lines are close to the 1000-expression budget; four hasPerm() calls do not leave room.
+    function memberPostsBooks(m) {
+      return m != null
+        && m.data.status == 'active'
+        && (m.data.role in ['Owner', 'Admin']
+          || m.data.permissions.get('createInvoices', false) == true
+          || m.data.permissions.get('recordPayments', false) == true
+          || m.data.permissions.get('postJournals', false) == true
+          || m.data.permissions.get('manageExpenses', false) == true);
+    }
+
+    function mayPostBooks(businessId) {
+      return isVerified() && (isDirectBusinessOwner(businessId) || memberPostsBooks(memberDoc(businessId)));
+    }
+
+    // Who may change an existing voucher, reading the member once: createInvoices for a draft; recordPayments,
+    // approveInvoices or deleteInvoices for payment, status and due-date changes. Two separate reads ran a
+    // Salesperson or Manager issuing or cancelling a draft out of the expression budget.
+    function memberChangesVoucher(m, draft, payOnly) {
+      return m != null
+        && m.data.status == 'active'
+        && ((m.data.role in ['Owner', 'Admin'] && (draft || payOnly))
+          || (draft && m.data.permissions.get('createInvoices', false) == true)
+          || (payOnly && (m.data.permissions.get('recordPayments', false) == true
+            || m.data.permissions.get('approveInvoices', false) == true
+            || m.data.permissions.get('deleteInvoices', false) == true)));
+    }
+
+    function mayChangeVoucher(businessId, draft, payOnly) {
+      return isVerified() && (memberChangesVoucher(memberDoc(businessId), draft, payOnly)
+        || ((draft || payOnly) && isDirectBusinessOwner(businessId)));
+    }
+
+    // Stock and location: createInvoices or manageInventory. Anything else: manageInventory. One read of the
+    // member: two hasPerm() calls ran a bill that also changes the item cost out of the expression budget.
+    function mayChangeProduct(businessId, changed) {
+      return changed.hasOnly([
+          'businessId', 'name', 'sku', 'barcode', 'category', 'unit',
+          'secondaryUnit', 'conversionFactor', 'variant', 'imageUrl',
+          'purchaseRate', 'saleRate', 'wholesaleRate', 'taxRateId', 'openingStock', 'currentStock',
+          'minStock', 'maxStock', 'batchNumber', 'expiryDate', 'serialNumbers', 'valuationMethod',
+          'location', 'updatedAt'
+        ])
+        && isVerified()
+        && (memberHasAnyPerm(memberDoc(businessId), changed.hasOnly(['currentStock', 'location', 'updatedAt'])
+            ? ['createInvoices', 'manageInventory'] : ['manageInventory'])
+          || isDirectBusinessOwner(businessId));
     }
 
     function hasListTenantScope(businessId) {
@@ -944,6 +1020,9 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // Cheap forms, like isValidBusinessProfile: with one isValidOptStr / isValidReqStr per field, a team member's
+    // payment record and a cheque line's update went over the 1000-expression limit. Concatenating the optional
+    // texts proves each one is text; the sizes keep every limit.
     function isValidPaymentRecord(data, businessId, paymentId) {
       return data.keys().hasAll(['id', 'userId', 'voucherId', 'voucherNumber', 'date', 'amount', 'paymentMethod', 'createdAt'])
         && data.keys().hasOnly([
@@ -954,21 +1033,24 @@ service cloud.firestore {
         ])
         && data.id == paymentId
         && isValidId(data.userId)
-        && (!('businessId' in data) || data.businessId == businessId)
+        && data.get('businessId', businessId) == businessId
         && isValidId(data.voucherId)
-        && isValidOptStr(data, 'linkedVoucherId', 128)
-        && isValidReqStr(data, 'voucherNumber', 1, 50)
-        && isValidOptStr(data, 'partyAccountId', 128)
-        && isValidOptStr(data, 'partyName', 120)
-        && isValidReqStr(data, 'date', 10, 10)
+        && data.voucherNumber is string && data.voucherNumber.size() >= 1 && data.voucherNumber.size() <= 50
+        && data.date is string && data.date.size() == 10
         && data.amount is number && data.amount > 0
         && data.paymentMethod in ['Cash', 'Bank', 'Bank Transfer', 'Card', 'Cheque', 'Online Payment', 'Other']
-        && isValidOptStr(data, 'paymentAccountId', 128)
-        && isValidOptStr(data, 'paymentAccountName', 120)
-        && (!('recordType' in data) || (data.recordType in ['payment', 'refund', 'advance', 'advance_applied']))
-        && (!('isReversed' in data) || (data.isReversed is bool))
-        && isValidOptStr(data, 'reference', 100)
-        && isValidOptStr(data, 'notes', 300)
+        && data.get('recordType', 'payment') in ['payment', 'refund', 'advance', 'advance_applied']
+        && data.get('isReversed', false) is bool
+        && ('' + data.get('linkedVoucherId', '') + data.get('partyAccountId', '') + data.get('partyName', '')
+          + data.get('paymentAccountId', '') + data.get('paymentAccountName', '') + data.get('reference', '')
+          + data.get('notes', '')) is string
+        && data.get('linkedVoucherId', '').size() <= 128
+        && data.get('partyAccountId', '').size() <= 128
+        && data.get('partyName', '').size() <= 120
+        && data.get('paymentAccountId', '').size() <= 128
+        && data.get('paymentAccountName', '').size() <= 120
+        && data.get('reference', '').size() <= 100
+        && data.get('notes', '').size() <= 300
         && data.createdAt is timestamp;
     }
 
@@ -982,22 +1064,24 @@ service cloud.firestore {
         ])
         && data.id == entryId
         && isValidId(data.userId)
-        && (!('businessId' in data) || data.businessId == businessId)
+        && data.get('businessId', businessId) == businessId
         && isValidId(data.voucherId)
-        && isValidReqStr(data, 'voucherNumber', 1, 50)
-        && isValidReqStr(data, 'voucherType', 1, 30)
-        && isValidReqStr(data, 'date', 10, 10)
-        && isValidReqStr(data, 'accountId', 1, 128)
-        && isValidReqStr(data, 'accountName', 1, 120)
-        && isValidReqStr(data, 'accountCategory', 1, 50)
+        && data.voucherNumber is string && data.voucherNumber.size() >= 1 && data.voucherNumber.size() <= 50
+        && data.voucherType is string && data.voucherType.size() >= 1 && data.voucherType.size() <= 30
+        && data.date is string && data.date.size() == 10
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
+        && data.accountCategory is string && data.accountCategory.size() >= 1 && data.accountCategory.size() <= 50
         && data.debit is number && data.debit >= 0
         && data.credit is number && data.credit >= 0
-        && (!('reconciled' in data) || (data.reconciled is bool))
-        && isValidOptStr(data, 'reconciledDate', 10)
-        && isValidOptStr(data, 'chequeNumber', 60)
-        && isValidOptStr(data, 'chequeDate', 10)
-        && (!('chequeStatus' in data) || (data.chequeStatus in ['pending', 'cleared', 'bounced']))
-        && isValidOptStr(data, 'narration', 300)
+        && data.get('reconciled', false) is bool
+        && data.get('chequeStatus', 'pending') in ['pending', 'cleared', 'bounced']
+        && ('' + data.get('reconciledDate', '') + data.get('chequeNumber', '') + data.get('chequeDate', '')
+          + data.get('narration', '')) is string
+        && data.get('reconciledDate', '').size() <= 10
+        && data.get('chequeNumber', '').size() <= 60
+        && data.get('chequeDate', '').size() <= 10
+        && data.get('narration', '').size() <= 300
         && data.createdAt is timestamp;
     }
 
@@ -1298,7 +1382,9 @@ service cloud.firestore {
               && incoming().role == get(/databases/$(database)/documents/businessInvites/$(incoming().inviteId)).data.role
               && incoming().permissions == get(/databases/$(database)/documents/businessInvites/$(incoming().inviteId)).data.permissions
               && incoming().role != 'Owner'
-              && incoming().status == 'active')
+              && incoming().status == 'active'
+              // The same write must use the invitation up, or a removed member could join again with it.
+              && getAfter(/databases/$(database)/documents/businessInvites/$(incoming().inviteId)).data.status == 'accepted')
           );
         allow update: if isValidId(businessId) && isValidId(memberUid) && isVerified()
           && parentBusinessExists(businessId)
@@ -1463,6 +1549,9 @@ service cloud.firestore {
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidExpenseRecord(incoming(), businessId, expenseId)
+          // A paid expense is in the books. Waiting and rejected ones are not.
+          && (incoming().get('status', '') != 'paid' || isOpenDate(businessId, incoming().date)
+            || mayRestore(businessId))
           && incoming().createdBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -1481,10 +1570,13 @@ service cloud.firestore {
             'paymentAccountId', 'paymentAccountName', 'category', 'date', 'amount',
             'vendorName', 'department', 'employeeName', 'status', 'isRecurring', 'frequency',
             'reference', 'receiptUrl', 'notes', 'updatedAt'
-          ]);
+          ])
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['amount', 'date', 'expenseAccountId', 'paymentAccountId'])
+            || (isOpenDate(businessId, existing().get('date', '9999-99-99')) && isOpenDate(businessId, incoming().date)));
         allow delete: if isValidId(businessId) && isValidId(expenseId)
           && hasPerm(businessId, 'manageExpenses') && hasPerm(businessId, 'deleteInvoices')
-          && parentBusinessExists(businessId);
+          && parentBusinessExists(businessId)
+          && isOpenDate(businessId, existing().get('date', '9999-99-99'));
       }
 
       match /taxProfiles/{taxProfileId} {
@@ -1573,17 +1665,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && (
-            (hasPerm(businessId, 'createInvoices') && incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'location', 'updatedAt'])) ||
-            (hasPerm(businessId, 'manageInventory') && incoming().diff(existing()).affectedKeys().hasOnly([
-              'businessId', 'name', 'sku', 'barcode', 'category', 'unit',
-              'secondaryUnit', 'conversionFactor', 'variant', 'imageUrl',
-              'purchaseRate', 'saleRate', 'wholesaleRate', 'taxRateId', 'openingStock', 'currentStock',
-              'minStock', 'maxStock', 'batchNumber', 'expiryDate', 'serialNumbers', 'valuationMethod',
-              'location', 'updatedAt'
-            ])) ||
-            (isDirectBusinessOwner(businessId) && !('businessId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['businessId', 'updatedAt']))
-          );
+          && mayChangeProduct(businessId, incoming().diff(existing()).affectedKeys());
         allow delete: if isValidId(businessId) && isValidId(productId)
           && hasPerm(businessId, 'manageInventory') && parentBusinessExists(businessId);
       }
@@ -1592,10 +1674,11 @@ service cloud.firestore {
         allow get: if isValidId(businessId) && isValidId(voucherId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
         allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
         allow create: if isValidId(businessId) && isValidId(voucherId)
-          && (hasPerm(businessId, 'createInvoices') || hasPerm(businessId, 'postJournals') || hasPerm(businessId, 'recordPayments') || hasPerm(businessId, 'manageExpenses'))
+          && mayPostBooks(businessId)
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidVoucher(incoming(), businessId, voucherId)
+          && mayAddVoucher(businessId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isValidId(businessId) && isValidId(voucherId)
@@ -1606,10 +1689,11 @@ service cloud.firestore {
           && incoming().voucherType == existing().voucherType
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
+          && keepsClosedYear(businessId)
           && (
-            ((hasPerm(businessId, 'recordPayments') || hasPerm(businessId, 'approveInvoices') || hasPerm(businessId, 'deleteInvoices'))
-              && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'workflowStatus', 'cancelledReason', 'chequeStatus', 'fxGainLoss', 'dueDate', 'updatedAt'])) ||
-            (hasPerm(businessId, 'createInvoices') && existing().status == 'draft') ||
+            // A draft: createInvoices. Payment, status and due-date changes: recordPayments, approveInvoices or deleteInvoices.
+            mayChangeVoucher(businessId, existing().status == 'draft',
+              incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'workflowStatus', 'cancelledReason', 'chequeStatus', 'fxGainLoss', 'dueDate', 'updatedAt'])) ||
             (isDirectBusinessOwner(businessId) && !('businessId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['businessId', 'updatedAt']))
           );
         allow delete: if isValidId(businessId) && isValidId(voucherId)
@@ -2036,7 +2120,9 @@ service cloud.firestore {
         allow get: if isValidId(businessId) && isValidId(paymentId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
         allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
         allow create: if isValidId(businessId) && isValidId(paymentId)
-          && (hasPerm(businessId, 'recordPayments') || hasPerm(businessId, 'createInvoices'))
+          // hasPerm(recordPayments) || hasPerm(createInvoices), reading the member once (expression budget).
+          && isVerified()
+          && (isDirectBusinessOwner(businessId) || memberHasAnyPerm(memberDoc(businessId), ['recordPayments', 'createInvoices']))
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidPaymentRecord(incoming(), businessId, paymentId)
@@ -2056,7 +2142,7 @@ service cloud.firestore {
         allow get: if isValidId(businessId) && isValidId(entryId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
         allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
         allow create: if isValidId(businessId) && isValidId(entryId)
-          && (hasPerm(businessId, 'createInvoices') || hasPerm(businessId, 'postJournals') || hasPerm(businessId, 'recordPayments') || hasPerm(businessId, 'manageExpenses'))
+          && mayPostBooks(businessId)
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidJournalEntry(incoming(), businessId, entryId)
@@ -2069,6 +2155,12 @@ service cloud.firestore {
           ]
           && ((incoming().debit > 0 && incoming().credit == 0) || (incoming().credit > 0 && incoming().debit == 0))
           && existsAfter(/databases/$(database)/documents/businesses/$(businessId)/vouchers/$(incoming().voucherId))
+          // Written together with its voucher, so no line can be slipped onto an entry the person cannot
+          // change. Restoring a backup writes the lines after the vouchers.
+          // (The owner is checked first and cheaply: a restore batch has many lines.)
+          && (businessDoc(businessId).get('ownerId', '') == request.auth.uid
+          || getAfter(/databases/$(database)/documents/businesses/$(businessId)/vouchers/$(incoming().voucherId)).data.get('updatedAt', 0) == request.time
+            || mayRestore(businessId))
           && isOpenDate(businessId, incoming().date)
           && incoming().createdAt == request.time;
         allow update: if isValidId(businessId) && isValidId(entryId)
@@ -2078,7 +2170,9 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && (
-            ((hasPerm(businessId, 'manageAccounts') || hasPerm(businessId, 'postJournals') || isDirectBusinessOwner(businessId))
+            // hasPerm(manageAccounts) || hasPerm(postJournals), reading the member once (expression budget).
+            (isVerified()
+              && (isDirectBusinessOwner(businessId) || memberHasAnyPerm(memberDoc(businessId), ['manageAccounts', 'postJournals']))
               && incoming().diff(existing()).affectedKeys().hasOnly(['reconciled', 'reconciledDate', 'chequeStatus'])) ||
             (isDirectBusinessOwner(businessId) && !('businessId' in existing())
               && incoming().diff(existing()).affectedKeys().hasOnly(['businessId'])
@@ -2093,11 +2187,15 @@ service cloud.firestore {
         allow get: if isValidId(businessId) && isValidId(movementId) && isReadMemberOrOwner(businessId) && parentBusinessExists(businessId);
         allow list: if isReadMemberOrOwner(businessId) && hasListTenantScope(businessId);
         allow create: if isValidId(businessId) && isValidId(movementId)
-          && (hasPerm(businessId, 'manageInventory') || hasPerm(businessId, 'createInvoices'))
+          // hasPerm(manageInventory) || hasPerm(createInvoices), reading the member once (expression budget).
+          && isVerified()
+          && (isDirectBusinessOwner(businessId) || memberHasAnyPerm(memberDoc(businessId), ['manageInventory', 'createInvoices']))
           && parentBusinessExists(businessId)
           && hasCreateTenantStamp(businessId)
           && isValidStockMovement(incoming(), businessId, movementId)
           && existsAfter(/databases/$(database)/documents/businesses/$(businessId)/products/$(incoming().productId))
+          && (incoming().get('voucherNumber', '') == 'OPENING' || isOpenDate(businessId, incoming().date)
+            || mayRestore(businessId))
           && incoming().createdAt == request.time;
         allow update: if isValidId(businessId) && isValidId(movementId)
           && isDirectBusinessOwner(businessId)
@@ -2105,7 +2203,8 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['businessId'])
           && incoming().businessId == businessId;
         allow delete: if isValidId(businessId) && isValidId(movementId)
-          && (hasPerm(businessId, 'deleteInvoices') || hasPerm(businessId, 'manageInventory')) && parentBusinessExists(businessId);
+          && (hasPerm(businessId, 'deleteInvoices') || hasPerm(businessId, 'manageInventory')) && parentBusinessExists(businessId)
+          && (existing().get('voucherNumber', '') == 'OPENING' || isOpenDate(businessId, existing().get('date', '9999-99-99')));
       }
 
       match /auditLogs/{logId} {

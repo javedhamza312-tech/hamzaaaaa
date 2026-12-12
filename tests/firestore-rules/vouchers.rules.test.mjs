@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-const env = await initializeTestEnvironment({ projectId: 'demo-neg', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 } });
+const env = await initializeTestEnvironment({ projectId: 'demo-neg', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) } });
 const A = 'owner_a', B = 'owner_b', M = 'cashier_a', V = 'viewer_a';
 await env.withSecurityRulesDisabled(async (ctx) => { const db = ctx.firestore();
   for (const [biz, o] of [['biz_a', A], ['biz_b', B]]) await setDoc(doc(db, 'businesses', biz), { businessId: biz, ownerId: o, userId: o, businessName: biz, currency: 'PKR', language: 'en', initialized: true, sequences: { sales: 1 }, createdAt: new Date(), updatedAt: new Date() });
