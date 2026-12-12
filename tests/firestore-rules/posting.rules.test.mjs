@@ -8,7 +8,7 @@ import { doc, setDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/fi
 const rulesFile = process.argv[2] || new URL('../../firestore.rules', import.meta.url);
 const env = await initializeTestEnvironment({
   projectId: 'demo-posting-' + Math.random().toString(36).slice(2, 8),
-  firestore: { rules: fs.readFileSync(rulesFile, 'utf8'), host: '127.0.0.1', port: 8089 },
+  firestore: { rules: fs.readFileSync(rulesFile, 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) },
 });
 const A = 'owner_a', M = 'cashier_a', PH = 'phone_cashier_a';
 const BIZ = 'biz_a';
@@ -94,7 +94,13 @@ for (const [uid, who] of [[A, 'owner'], [M, 'cashier'], [PH, 'phone cashier']]) 
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'businesses', BIZ, 'vouchers', solo), { ...p.voucher, createdAt: new Date(), updatedAt: new Date() }); });
   await attempt(`${who}: invoiceItem alone`, () => setDoc(doc(db, 'businesses', BIZ, 'invoiceItems', p.item.id), p.item));
   await attempt(`${who}: payment alone`, () => setDoc(doc(db, 'businesses', BIZ, 'payments', p.payment.id), p.payment));
-  await attempt(`${who}: journalEntry alone`, () => setDoc(doc(db, 'businesses', BIZ, 'journalEntries', `jr_${solo}_1`), p.je(1, 'sys_inventory_main', 'Assets', 500, 0)));
+  // A journal line is only accepted in the same write as its voucher.
+  await attempt(`${who}: journalEntry with its voucher`, () => {
+    const b = writeBatch(db);
+    b.update(doc(db, 'businesses', BIZ, 'vouchers', solo), { updatedAt: serverTimestamp() });
+    b.set(doc(db, 'businesses', BIZ, 'journalEntries', `jr_${solo}_1`), p.je(1, 'sys_inventory_main', 'Assets', 500, 0));
+    return b.commit();
+  });
   await attempt(`${who}: stockMovement alone`, () => setDoc(doc(db, 'businesses', BIZ, 'stockMovements', p.mv.id), p.mv));
   await attempt(`${who}: product stock update alone`, () => updateDoc(doc(db, 'businesses', BIZ, 'products', 'p1'), { currentStock: 15, updatedAt: serverTimestamp() }));
   await attempt(`${who}: business sequence update alone`, () => updateDoc(doc(db, 'businesses', BIZ), { sequences: { sales: 1, purchase: 2 }, updatedAt: serverTimestamp() }));

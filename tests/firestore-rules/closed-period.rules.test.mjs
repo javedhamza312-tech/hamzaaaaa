@@ -5,7 +5,7 @@ import { doc, setDoc, updateDoc, writeBatch, deleteDoc, serverTimestamp } from '
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-closed',
-  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 },
+  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) },
 });
 const O = 'owner_c', B = 'biz_c', OLD = '2026-06-01', NEW = '2026-07-01';
 const base = `businesses/${B}`;

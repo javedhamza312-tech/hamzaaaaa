@@ -6,7 +6,7 @@ import { doc, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-expense',
-  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8089 },
+  firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.RULES_PORT || 8089) },
 });
 const O = 'owner_e', CS = 'cashier_e', SP = 'sales_e', B = 'biz_e';
 await env.withSecurityRulesDisabled(async (ctx) => {
