@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { MessageCircle, MessageSquare, Share2 } from 'lucide-react';
+import { BackCloses } from '../lib/useBackToClose';
+import { FileDown, MessageCircle, MessageSquare, Share2 } from 'lucide-react';
 import { PendingMessage, useBook, useFormatDate } from '../context/BookContext';
 import {
   documentTemplateKey,
@@ -17,7 +18,7 @@ import {
  * with the message ready, and the user presses send there.
  */
 export const SendMessagePrompt: React.FC<{ pending: PendingMessage }> = ({ pending }) => {
-  const { business, accounts, accountsWithBalances, messageSettings, closeMessage } = useBook();
+  const { business, accounts, accountsWithBalances, messageSettings, closeMessage, payments, invoiceTemplates } = useBook();
   const formatDate = useFormatDate();
   const ur = business?.language === 'ur';
   const [edited, setEdited] = useState<string | null>(null);
@@ -52,6 +53,29 @@ export const SendMessagePrompt: React.FC<{ pending: PendingMessage }> = ({ pendi
     closeMessage();
   };
 
+  // The bill itself as a file, where the device can share files. The message goes with it as its caption.
+  const canSharePdf =
+    'voucher' in pending &&
+    Boolean(navigator.canShare?.({ files: [new File(['%PDF'], 'bill.pdf', { type: 'application/pdf' })] }));
+  const sharePdf = async () => {
+    if (!('voucher' in pending)) return;
+    const { voucher } = pending;
+    const template = invoiceTemplates.find((t) => t.id === (voucher.templateId || business?.defaultTemplateId));
+    const paid = payments.filter((p) => p.voucherId === voucher.id || p.linkedVoucherId === voucher.id);
+    // Loaded on demand, so the PDF code is not part of the app's first download.
+    const { exportInvoicePDF } = await import('../lib/exportUtils');
+    await exportInvoicePDF(voucher, business, paid, template, async (file) => {
+      try {
+        await navigator.share({ files: [file], title: voucher.voucherNumber, text });
+      } catch (error) {
+        // Closing the share sheet keeps this box open; if the phone refuses the file, it is downloaded.
+        if ((error as { name?: string })?.name === 'AbortError') return;
+        await exportInvoicePDF(voucher, business, paid, template);
+      }
+      closeMessage();
+    });
+  };
+
   const modes: { mode: MessageMode; label: string; icon: React.ReactNode }[] = [
     { mode: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle className="w-4 h-4" /> },
     { mode: 'sms', label: 'SMS', icon: <MessageSquare className="w-4 h-4" /> },
@@ -66,6 +90,7 @@ export const SendMessagePrompt: React.FC<{ pending: PendingMessage }> = ({ pendi
 
   return (
     <div className="fixed inset-0 z-[75] bg-black/50 flex items-end sm:items-center justify-center p-3 no-print">
+      <BackCloses close={closeMessage} />
       <div role="dialog" aria-label="Send message" className="bg-white rounded-xl w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="p-4 space-y-2">
           <h3 className="text-base font-bold text-slate-900">
@@ -97,6 +122,16 @@ export const SendMessagePrompt: React.FC<{ pending: PendingMessage }> = ({ pendi
               </button>
             ))}
           </div>
+          {canSharePdf && (
+            <button
+              type="button"
+              onClick={() => void sharePdf().catch(() => window.alert('The PDF could not be made. Please try again.'))}
+              className="w-full min-h-[44px] rounded-md text-sm font-bold flex items-center justify-center gap-1.5 border border-slate-300 text-slate-700 cursor-pointer"
+            >
+              <FileDown className="w-4 h-4" />
+              {ur ? 'پی ڈی ایف شیئر کریں' : 'Share PDF'}
+            </button>
+          )}
           <button type="button" onClick={closeMessage} className="w-full min-h-[40px] text-sm font-semibold text-slate-600 cursor-pointer">
             {ur ? 'ابھی نہیں' : 'Not now'}
           </button>

@@ -1,4 +1,5 @@
 import { tabFromPath } from '../lib/routing';
+import { startBrandingSync } from '../lib/brandingSync';
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
 import type { Employee, SalaryPayment, SalarySlip } from '../lib/payroll';
@@ -605,6 +606,16 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => hasMemberPermission(currentMember, 'viewAuditLogs', isLegacyOrDirectOwner),
     [currentMember, isLegacyOrDirectOwner]
   );
+
+  // Logo, stamp and signature follow the business to every device.
+  const canManageBusiness = useMemo(
+    () => hasMemberPermission(currentMember, 'manageBusiness', isLegacyOrDirectOwner),
+    [currentMember, isLegacyOrDirectOwner]
+  );
+  useEffect(() => {
+    if (!user || !readyForListeners || !activeBusinessId) return;
+    return startBrandingSync(activeBusinessId, canManageBusiness);
+  }, [user, readyForListeners, activeBusinessId, canManageBusiness]);
 
   // Active business subcollections listeners
   useEffect(() => {

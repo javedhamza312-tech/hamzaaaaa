@@ -16,6 +16,7 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../lib/firebase';
 import { ROLE_PERMISSION_PRESETS } from '../lib/rbac';
+import { getBusinessLogo, getBusinessSignature, getBusinessStamp, getSignatoryName } from '../lib/brandingStorage';
 import {
   BackupSnapshotMeta,
   MigrationReport,
@@ -49,7 +50,25 @@ const SUBCOLLECTIONS_TO_BACKUP = [
   'stockMovements',
   'auditLogs',
   'members',
+  'installmentPlans',
+  'employees',
+  'salaryPayments',
+  'salarySlips',
+  'pieceRecords',
+  // Older record layouts the security rules still allow; normally empty.
+  'invoices',
+  'transactions',
 ] as const;
+
+/**
+ * Some roles may not see these; the file then lists them under "notIncluded". portalLinks is left out on
+ * purpose: it only holds the secret addresses of customer statement pages.
+ */
+const MAY_BE_HIDDEN: ReadonlySet<string> = new Set([
+  'auditLogs', 'members', 'installmentPlans', 'employees', 'salaryPayments', 'salarySlips', 'pieceRecords', 'invoices', 'transactions',
+]);
+/** Settings documents. They can only be read one by one, not listed. */
+const PREFERENCE_DOCS = ['messaging', 'budgets', 'branding'];
 
 const SUBCOLLECTIONS_TO_BACKFILL = [
   'accounts',
@@ -199,6 +218,7 @@ export async function exportFullBusinessBackupJson(
 
   const counts: Record<string, number> = {};
   const collectionsObj = snapshot.collections as Record<string, unknown[]>;
+  const notIncluded: string[] = [];
 
   // All collections are requested together; one slow request after another made this take very long.
   const results = await Promise.all(
@@ -207,9 +227,10 @@ export async function exportFullBusinessBackupJson(
         const docs = await fetchTenantDocs(businessId, subCol, user.uid, getDocsFromServer);
         return docs.map((d) => d.data);
       } catch (error) {
-        // Team logs and member lists may be hidden from some roles; anything else must not be skipped.
-        const hidden = (error as { code?: string }).code === 'permission-denied' && (subCol === 'auditLogs' || subCol === 'members');
+        // Some records may be hidden from some roles; anything else must not be skipped.
+        const hidden = (error as { code?: string }).code === 'permission-denied' && MAY_BE_HIDDEN.has(subCol);
         if (!hidden) throw new Error(`Backup stopped: could not read "${subCol}". Check your internet and try again.`);
+        notIncluded.push(subCol);
         return [];
       }
     })
@@ -218,6 +239,31 @@ export async function exportFullBusinessBackupJson(
     collectionsObj[subCol] = results[index];
     counts[subCol] = results[index].length;
   });
+
+  const preferences = await Promise.all(
+    PREFERENCE_DOCS.map(async (id) => {
+      try {
+        const snap = await getDocFromServer(doc(db, 'businesses', businessId, 'preferences', id));
+        return snap.exists() ? { ...snap.data(), id } : null;
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'permission-denied') {
+          throw new Error('Backup stopped: could not read "preferences". Check your internet and try again.');
+        }
+        notIncluded.push(`preferences/${id}`);
+        return null;
+      }
+    })
+  );
+  collectionsObj.preferences = preferences.filter(Boolean);
+  counts.preferences = collectionsObj.preferences.length;
+  if (notIncluded.length) snapshot.notIncluded = notIncluded;
+  // Logo, stamp and signature as this device has them (the app reads them from the device).
+  snapshot.deviceBranding = {
+    logo: getBusinessLogo(businessId),
+    stamp: getBusinessStamp(businessId),
+    signature: getBusinessSignature(businessId),
+    signatoryName: getSignatoryName(businessId),
+  };
 
   const backupId = generateSafeId('bkp');
   const backupPayload = {

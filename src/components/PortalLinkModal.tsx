@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { Copy, MessageCircle } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -14,6 +15,7 @@ export const PortalLinkModal: React.FC<{ account: Account; onClose: () => void }
   const { activeBusinessId, business, journalEntries, vouchers, installmentPlans } = useBook();
   const formatDate = useFormatDate();
   const ur = business?.language === 'ur';
+  useBackToClose(onClose);
   const [link, setLink] = useState<PortalLinkInfo | null | undefined>(undefined);
   const [validDays, setValidDays] = useState<number>(90);
   const [busy, setBusy] = useState(false);

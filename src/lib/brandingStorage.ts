@@ -3,18 +3,75 @@ const SIG_KEY_PREFIX = 'hisabpro_biz_sig_';
 const SIG_NAME_PREFIX = 'hisabpro_biz_signame_';
 const STAMP_KEY_PREFIX = 'hisabpro_biz_stamp_';
 
+/** The items that follow the business across devices (see brandingSync). */
+const SYNCED = { logo: LOGO_KEY_PREFIX, stamp: STAMP_KEY_PREFIX, signature: SIG_KEY_PREFIX, signatory: SIG_NAME_PREFIX };
+type SyncedField = keyof typeof SYNCED;
+const CHANGED_AT_PREFIX = 'hisabpro_biz_at_';
+/** Fired when this device changes an item (detail: business id). */
+export const BRANDING_CHANGED = 'hp-branding-changed';
+/** Fired when another device's change has been copied to this one. */
+export const BRANDING_PULLED = 'hp-branding-pulled';
+/** Larger pictures stay on the device only. */
+const SYNC_MAX_LENGTH = 200000;
+
+const atKey = (field: SyncedField, uid: string) => `${CHANGED_AT_PREFIX}${field}_${uid}`;
+/** 0 for pictures saved before the sync existed. */
+const changedAt = (field: SyncedField, uid: string) => Number(localStorage.getItem(atKey(field, uid))) || 0;
+
+function writeItem(field: SyncedField, uid: string, value: string): void {
+  if (!uid || typeof window === 'undefined') return;
+  const key = `${SYNCED[field]}${uid}`;
+  // Saving the same thing again is not a change.
+  if ((localStorage.getItem(key) || '') === value) return;
+  if (!value) localStorage.removeItem(key);
+  else localStorage.setItem(key, value);
+  localStorage.setItem(atKey(field, uid), String(Date.now()));
+  window.dispatchEvent(new CustomEvent(BRANDING_CHANGED, { detail: uid }));
+}
+
+/** What this device has that the business's copy lacks or holds an older version of; null when nothing. */
+export function brandingToUpload(uid: string, cloud: Record<string, unknown>): Record<string, string | number> | null {
+  const patch: Record<string, string | number> = {};
+  for (const field of Object.keys(SYNCED) as SyncedField[]) {
+    const value = localStorage.getItem(`${SYNCED[field]}${uid}`) || '';
+    const at = changedAt(field, uid);
+    const missing = typeof cloud[field] !== 'string';
+    const newer = missing ? Boolean(value) || at > 0 : at > (Number(cloud[`${field}At`]) || 0);
+    if (!newer || value.length > SYNC_MAX_LENGTH) continue;
+    patch[field] = value;
+    patch[`${field}At`] = at;
+  }
+  return Object.keys(patch).length ? patch : null;
+}
+
+/** Copies the business's items to this device, except where this device's change is newer. */
+export function applyCloudBranding(uid: string, cloud: Record<string, unknown>): void {
+  let pulled = false;
+  for (const field of Object.keys(SYNCED) as SyncedField[]) {
+    const value = cloud[field];
+    const at = Number(cloud[`${field}At`]) || 0;
+    if (typeof value !== 'string' || changedAt(field, uid) > at) continue;
+    const key = `${SYNCED[field]}${uid}`;
+    if ((localStorage.getItem(key) || '') === value) continue;
+    try {
+      if (!value) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      localStorage.setItem(atKey(field, uid), String(at));
+      pulled = true;
+    } catch {
+      // Storage is full or blocked: the item is simply not copied.
+    }
+  }
+  if (pulled) window.dispatchEvent(new CustomEvent(BRANDING_PULLED, { detail: uid }));
+}
+
 export function getBusinessLogo(uid: string): string {
   if (!uid || typeof window === 'undefined') return '';
   return localStorage.getItem(`${LOGO_KEY_PREFIX}${uid}`) || '';
 }
 
 export function setBusinessLogo(uid: string, dataUrl: string): void {
-  if (!uid || typeof window === 'undefined') return;
-  if (!dataUrl) {
-    localStorage.removeItem(`${LOGO_KEY_PREFIX}${uid}`);
-  } else {
-    localStorage.setItem(`${LOGO_KEY_PREFIX}${uid}`, dataUrl);
-  }
+  writeItem('logo', uid, dataUrl);
 }
 
 export function getBusinessSignature(uid: string): string {
@@ -23,12 +80,7 @@ export function getBusinessSignature(uid: string): string {
 }
 
 export function setBusinessSignature(uid: string, dataUrl: string): void {
-  if (!uid || typeof window === 'undefined') return;
-  if (!dataUrl) {
-    localStorage.removeItem(`${SIG_KEY_PREFIX}${uid}`);
-  } else {
-    localStorage.setItem(`${SIG_KEY_PREFIX}${uid}`, dataUrl);
-  }
+  writeItem('signature', uid, dataUrl);
 }
 
 export function getSignatoryName(uid: string, fallback = ''): string {
@@ -37,8 +89,7 @@ export function getSignatoryName(uid: string, fallback = ''): string {
 }
 
 export function setSignatoryName(uid: string, name: string): void {
-  if (!uid || typeof window === 'undefined') return;
-  localStorage.setItem(`${SIG_NAME_PREFIX}${uid}`, name);
+  writeItem('signatory', uid, name);
 }
 
 export function getBusinessStamp(uid: string): string {
@@ -47,12 +98,7 @@ export function getBusinessStamp(uid: string): string {
 }
 
 export function setBusinessStamp(uid: string, dataUrl: string): void {
-  if (!uid || typeof window === 'undefined') return;
-  if (!dataUrl) {
-    localStorage.removeItem(`${STAMP_KEY_PREFIX}${uid}`);
-  } else {
-    localStorage.setItem(`${STAMP_KEY_PREFIX}${uid}`, dataUrl);
-  }
+  writeItem('stamp', uid, dataUrl);
 }
 
 export function compressImageFileToDataUrl(file: File, maxSize = 180): Promise<string> {

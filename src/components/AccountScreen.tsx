@@ -31,7 +31,7 @@ import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import { cancelVoucherWithReversal, deleteVoucherAndReverse } from '../services/firestoreService';
 import { canCorrectVoucher, correctVoucher, isEditedOut } from '../lib/correctVoucher';
 import { AccountWithBalance, todayISO, Voucher, VoucherType } from '../types/accounting';
-import { useBackToClose } from '../lib/useBackToClose';
+import { useBackToClose, BackCloses } from '../lib/useBackToClose';
 import { StaffSalaryDetail } from './StaffSalaryDetail';
 import { amountForAccount, splitLines } from '../lib/expenseLines';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
@@ -705,6 +705,7 @@ export const AccountScreen: React.FC<{ accountId: string; embedded?: boolean }> 
       )}
       {dueFor && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4" onClick={() => setDueFor(null)}>
+          <BackCloses close={() => setDueFor(null)} />
           <div className="w-full sm:max-w-lg bg-white rounded-t-xl sm:rounded-xl overflow-hidden shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="px-4 py-3 text-sm font-bold text-slate-900">{dueFor.voucherNumber} · {formatCurrency(dueFor.remainingAmount, currency)} to receive</div>
             <DueDatePanel key={dueFor.id} voucher={dueFor} uid={activeBusinessId} onCancel={() => setDueFor(null)} onSaved={() => setDueFor(null)} />

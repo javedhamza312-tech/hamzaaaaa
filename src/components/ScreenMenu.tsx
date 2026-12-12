@@ -1,4 +1,5 @@
 import React from 'react';
+import { BackCloses } from '../lib/useBackToClose';
 
 export type MenuItem = { label: string; danger?: boolean; run: () => void };
 
@@ -9,6 +10,7 @@ export const ScreenMenu: React.FC<{ items: MenuItem[]; onClose: () => void; clas
   className,
 }) => (
   <>
+    <BackCloses close={onClose} />
     <button type="button" aria-label="Close menu" className="fixed inset-0 z-10 cursor-default" onClick={onClose} />
     <div role="menu" className={`absolute z-20 w-52 bg-white border border-slate-200 rounded-md shadow-xl py-1 ${className}`}>
       {items.map((item) => (

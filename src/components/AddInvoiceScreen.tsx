@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useBackToClose } from '../lib/useBackToClose';
+import { useBackToClose, BackCloses } from '../lib/useBackToClose';
 import { useBook, useFormatDate } from '../context/BookContext';
 import {
   AlertTriangle,
@@ -1867,6 +1867,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           <div className="relative shrink-0">
             {plusMenuOpen && (
               <div className="absolute bottom-14 left-1/2 -translate-x-1/2 w-60 max-w-[calc(100vw-2rem)] max-h-[65dvh] overflow-y-auto overscroll-contain bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 z-30">
+                <BackCloses close={() => setPlusMenuOpen(false)} />
                 <button
                   type="button"
                   onClick={() => {
@@ -2010,6 +2011,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       ============================================================ */}
       {customerModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+          <BackCloses close={() => setCustomerModalOpen(false)} />
           <div className="bg-white w-full max-w-md max-h-[88dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title="Select Customer or Cash" onClose={() => setCustomerModalOpen(false)} />
 
@@ -2163,6 +2165,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       ============================================================ */}
       {customerHistoryModalOpen && selectedCustomer && (
         <div className="fixed inset-0 z-[65] bg-black/50 flex items-center justify-center p-3 overflow-hidden">
+          <BackCloses close={() => setCustomerHistoryModalOpen(false)} />
           <div className="bg-white w-full max-w-md max-h-[85dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader
               title={`${selectedCustomer.name} — History`}
@@ -2296,6 +2299,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       ============================================================ */}
       {salesAccountModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+          <BackCloses close={() => setSalesAccountModalOpen(false)} />
           <div className="bg-white w-full max-w-sm max-h-[80dvh] rounded-lg flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title="Select Sales Account" onClose={() => setSalesAccountModalOpen(false)} />
             <div className="divide-y divide-slate-100 flex-1 min-h-0 overflow-y-auto overscroll-contain">
@@ -2325,6 +2329,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       ============================================================ */}
       {itemModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden">
+          <BackCloses close={() => setItemModalOpen(false)} />
           <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title={editingItemIdx !== null ? 'Edit Item / Service' : 'Add Item / Service'} onClose={() => setItemModalOpen(false)} />
 
@@ -2713,6 +2718,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
       ============================================================ */}
       {discountTaxModalOpen && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center sm:p-4 overflow-hidden">
+          <BackCloses close={() => setDiscountTaxModalOpen(false)} />
           <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title={discountTaxFocusTab === 'charges' ? 'Additional Charges & Tax' : 'Discount & Tax'} onClose={() => setDiscountTaxModalOpen(false)} />
 

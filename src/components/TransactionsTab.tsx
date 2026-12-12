@@ -1,4 +1,5 @@
 import { AccountLink } from './AccountLink';
+import { BackCloses } from '../lib/useBackToClose';
 import { DateField } from './DateField';
 import { exportManufacturingPDF } from '../lib/manufacturingPdf';
 import React, { useDeferredValue, useMemo, useState } from 'react';
@@ -1267,6 +1268,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {/* DETAIL / INSPECTOR MODAL */}
       {selectedVoucher && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center sm:p-4">
+          <BackCloses close={() => setSelectedVoucher(null)} />
           <div
             role="dialog"
             aria-label="Voucher details"
@@ -1733,6 +1735,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
       {/* Cancel / Reversal Confirmation Modal (No window.prompt) */}
       {cancelTarget && (
         <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+          <BackCloses close={() => setCancelTarget(null)} />
           <div className="bg-white border border-slate-200 rounded-md w-full max-w-md overflow-hidden shadow-2xl">
             <PopupHeader danger title={`Cancel & Reverse #${cancelTarget.voucherNumber}`} onClose={() => setCancelTarget(null)} />
             <div className="p-4 space-y-3 text-xs">

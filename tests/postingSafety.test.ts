@@ -34,6 +34,7 @@ export const runTransaction = async (_db, fn) => {
     delete: (r) => add(r, () => store.delete(r.path)),
   };
   const result = await fn(tx);
+  if (globalThis.__dropCommit && writes.length) throw new Error('connection lost');
   writes.forEach((w) => w());
   return result;
 };
@@ -56,6 +57,7 @@ registerHooks({
 
 const store: Map<string, any> = ((globalThis as any).__store ||= new Map());
 const service = await import('../src/services/firestoreService.ts');
+const { EDIT_REASON } = await import('../src/lib/correctVoucher.ts');
 
 const B = 'businesses/u1';
 const account = (id: string, category: string, systemCode = '') => ({ id, name: id, category, systemCode, businessId: 'u1', isActive: true });
@@ -127,5 +129,176 @@ const cashPayment = docs('payments').find((p) => p.voucherId === walkIn.id);
 const [cashBefore, salesBefore] = [balance('cash'), balance('sales')];
 await service.refundPaymentRecord('u1', { payment: cashPayment, invoice: walkIn, accounts, business });
 check('refunding a cash sale pays cash out and reverses the sale', [balance('cash') - cashBefore, balance('sales') - salesBefore], [-100, 100]);
+
+// Money only: the refund above gave the cash back and left the goods sold.
+check('a cash refund does not move stock', [get('products', 'p1').currentStock, balance('cogs')], [6, 200]);
+
+// Goods that came back for cash go through a return, which restores the stock and pays the money out.
+const counter = await service.postVoucher('u1', sale(2, { voucherNumber: 'INV-3', idempotencyKey: 'six', partyAccount: null, paidAmount: 200 }));
+const cashHeld = balance('cash');
+await service.postVoucher('u1', sale(2, { voucherType: 'sales_return', voucherNumber: 'SR-1', idempotencyKey: 'seven', partyAccount: null, paidAmount: 200, linkedVoucher: counter }));
+check('a cash sales return restores stock and cost and pays cash out', [get('products', 'p1').currentStock, balance('cogs'), balance('cash') - cashHeld], [6, 200, -200]);
+
+// Editing a manufacturing journal: one write, with the same result as cancelling and then posting.
+store.set(`${B}/accounts/adj`, account('adj', 'Expense Accounts', 'INVENTORY_ADJ'));
+const books = [...accounts, account('adj', 'Expense Accounts', 'INVENTORY_ADJ')] as any[];
+const item = (id: string, currentStock: number, purchaseRate: number) =>
+  store.set(`${B}/products/${id}`, { id, name: id, unit: 'Pcs', currentStock, purchaseRate, saleRate: 0, businessId: 'u1' });
+item('flour', 100, 10);
+item('sugar', 50, 20);
+item('salt', 30, 5);
+item('cake', 2, 40);
+const line = (productId: string, quantity: number, rate = 0) => ({ productId, quantity, rate });
+const journal = (voucherId: string, extra: Record<string, unknown> = {}) => ({
+  voucherId, voucherNumber: 'MFG1', date: '2026-05-03', accounts: books, expenses: [{ accountId: 'cash', amount: 30 }],
+  consumed: [line('flour', 10), line('sugar', 5)], produced: [{ productId: 'cake', quantity: 4 }], ...extra,
+});
+// The corrected entry drops sugar (only the old one has it) and adds salt.
+const correction = { consumed: [line('flour', 20), line('salt', 6)], produced: [{ productId: 'cake', quantity: 5 }] };
+await service.postManufacturingJournal('u1', journal('m1'));
+const old = { ...get('vouchers', 'm1') };
+const snapshot = [...store].map(([k, v]) => [k, structuredClone(v)] as [string, any]);
+const restore = () => {
+  store.clear();
+  snapshot.forEach(([k, v]) => store.set(k, structuredClone(v)));
+};
+/** Everything stored, ignoring the generated ids. */
+const state = () =>
+  [...store.entries()]
+    .map(([k, v]) => JSON.stringify([k.replace(/\/(jr|stk|log)_[^/]*$/, '/$1'), /\/(journalEntries|stockMovements|auditLogs)\//.test(k) ? { ...v, id: '' } : v]))
+    .sort();
+
+await service.cancelVoucherWithReversal('u1', old, EDIT_REASON);
+await service.postManufacturingJournal('u1', journal('m2', correction));
+const twoSteps = state();
+restore();
+
+(globalThis as any).__dropCommit = true;
+await assert.rejects(service.postManufacturingJournal('u1', journal('m2', { ...correction, replaces: old })), /connection lost/);
+(globalThis as any).__dropCommit = false;
+check('a dropped connection leaves the old journal exactly as it was', JSON.stringify([...store]) === JSON.stringify(snapshot), true);
+
+await assert.rejects(service.postManufacturingJournal('u1', journal('m2', { ...correction, consumed: [line('gone', 1)], replaces: old })), /no longer exists/);
+check('a refused edit changes nothing', JSON.stringify([...store]) === JSON.stringify(snapshot), true);
+
+await service.postManufacturingJournal('u1', journal('m2', { ...correction, replaces: old }));
+assert.deepEqual(state(), twoSteps);
+check('the one-write edit stores exactly what cancel then post did', [get('vouchers', 'm1').status, get('vouchers', 'm2').voucherNumber, get('products', 'sugar').currentStock], ['cancelled', 'MFG1', 50]);
+
+await service.postManufacturingJournal('u1', journal('m2', { ...correction, replaces: old }));
+assert.deepEqual(state(), twoSteps);
+check('saving the same edit again changes nothing', true, true);
+await assert.rejects(service.postManufacturingJournal('u1', journal('m3', { ...correction, voucherNumber: 'MFG2', replaces: old })), /already edited or cancelled/);
+check('a journal that was already replaced cannot be replaced again', get('vouchers', 'm3'), undefined);
+
+// Money refunded on an invoice is not paid out again by a return, whichever comes first.
+const till = [...books, account('buy', 'Expense Accounts', 'PURCHASE_MAIN'), account('sup', 'Suppliers'), account('capital', 'Capital Accounts', 'OWNER_CAPITAL')] as any[];
+till.forEach((a) => store.set(`${B}/accounts/${a.id}`, a));
+const stockOf = (id: string) => get('products', id).currentStock;
+const trade = (voucherType: string, voucherNumber: string, productId: string, quantity: number, rate: number, extra: Record<string, unknown> = {}) => {
+  const buying = voucherType.startsWith('purchase');
+  return service.postVoucher('u1', {
+    ...sale(quantity),
+    voucherType: voucherType as any,
+    voucherNumber,
+    idempotencyKey: voucherNumber,
+    partyAccount: null,
+    primaryAccount: till.find((a) => a.id === (buying ? 'buy' : 'sales')),
+    items: [{ ...sale(quantity).items[0], productId, name: productId, quantity, rate, lineTotal: quantity * rate }],
+    subtotal: quantity * rate,
+    grandTotal: quantity * rate,
+    paidAmount: quantity * rate,
+    accounts: till,
+    ...extra,
+  });
+};
+const paymentOf = (v: { id: string }) => docs('payments').find((p) => p.voucherId === v.id && p.recordType === 'payment');
+const refund = (invoice: any, payment = paymentOf(invoice)) => service.refundPaymentRecord('u1', { payment, invoice, accounts: till, business });
+const books3 = () => [balance('cash'), balance('sales'), balance('buy'), balance('cust'), balance('sup')];
+const since = (from: number[]) => books3().map((x, i) => Math.round((x - from[i]) * 100) / 100);
+for (const id of ['tea', 'oil', 'rice', 'ghee', 'dal']) item(id, 20, 50);
+
+// Cash sale: refunded, then the goods come back.
+let from = books3();
+const s1 = await trade('sales', 'S1', 'tea', 2, 100);
+await refund(s1);
+await assert.rejects(trade('credit_note', 'N1', 'tea', 2, 100, { linkedVoucher: s1, returnStock: false }), /already refunded/);
+const r1 = await trade('sales_return', 'R1', 'tea', 2, 100, { linkedVoucher: s1 });
+check('a return after a refund brings the goods back and pays nothing', [r1.grandTotal, get('vouchers', r1.id).paidAmount, stockOf('tea'), ...since(from)], [0, 0, 20, 0, 0, 0, 0, 0]);
+check('and takes the cost of the goods back', docs('journalEntries').filter((j) => j.voucherId === r1.id).map((j) => [j.accountId, j.debit, j.credit]), [['stock', 100, 0], ['cogs', 0, 100]]);
+
+// Returned in part first, then refunded, then the rest of the goods.
+from = books3();
+const s2 = await trade('sales', 'S2', 'oil', 2, 100);
+await trade('sales_return', 'R2', 'oil', 1, 100, { linkedVoucher: s2 });
+check('a refund after a part return pays only the rest', await refund(s2), 100);
+const r3 = await trade('sales_return', 'R3', 'oil', 1, 100, { linkedVoucher: s2 });
+check('the last goods then come back for no money', [r3.grandTotal, stockOf('oil'), ...since(from)], [0, 20, 0, 0, 0, 0, 0]);
+
+// Returned in full first.
+from = books3();
+const s3 = await trade('sales', 'S3', 'rice', 2, 100);
+await trade('sales_return', 'R4', 'rice', 2, 100, { linkedVoucher: s3 });
+await assert.rejects(refund(s3), /already paid back with a return/);
+check('a fully returned cash sale cannot also be refunded', [stockOf('rice'), ...since(from)], [20, 0, 0, 0, 0, 0]);
+
+// Cash purchase, both orders.
+from = books3();
+const p1 = await trade('purchase', 'P1', 'ghee', 2, 50);
+await refund(p1);
+const pr1 = await trade('purchase_return', 'PR1', 'ghee', 2, 50, { linkedVoucher: p1 });
+check('a purchase return after a refund sends the goods back and receives nothing', [pr1.grandTotal, stockOf('ghee'), ...since(from)], [0, 20, 0, 0, 0, 0, 0]);
+const p2 = await trade('purchase', 'P2', 'ghee', 2, 50);
+await trade('purchase_return', 'PR2', 'ghee', 2, 50, { linkedVoucher: p2 });
+await assert.rejects(refund(p2), /already paid back with a return/);
+check('a returned cash purchase cannot also be refunded', since(from), [0, 0, 0, 0, 0]);
+
+// With a customer: the refund leaves the sale standing, so the return reduces what is owed but pays no cash.
+from = books3();
+const cust = till.find((a) => a.id === 'cust');
+const s4 = await trade('sales', 'S4', 'dal', 1, 100, { partyAccount: cust });
+await refund(s4);
+await assert.rejects(trade('sales_return', 'R5', 'dal', 1, 100, { partyAccount: cust, linkedVoucher: s4 }), /already refunded/);
+await assert.rejects(trade('sales_return', 'R6', 'dal', 1, 100, { linkedVoucher: s4 }), /Select its customer/);
+await trade('sales_return', 'R7', 'dal', 1, 100, { partyAccount: cust, linkedVoucher: s4, paidAmount: 0 });
+check('a customer return after a refund settles the invoice without cash', [get('vouchers', s4.id).remainingAmount, stockOf('dal'), ...since(from)], [0, 20, 0, 0, 0, 0, 0]);
+const s5 = await trade('sales', 'S5', 'dal', 1, 100, { partyAccount: cust });
+await trade('sales_return', 'R8', 'dal', 1, 100, { partyAccount: cust, linkedVoucher: s5 });
+await assert.rejects(refund(s5), /already paid back with a return/);
+const s6 = await trade('sales', 'S6', 'dal', 1, 100, { partyAccount: cust });
+await trade('sales_return', 'R9', 'dal', 1, 100, { partyAccount: cust, linkedVoucher: s6, paidAmount: 0 });
+check('money can still be refunded after a return that paid none', await refund(s6), 100);
+check('the customer ends with nothing owing', since(from), [0, 0, 0, 0, 0]);
+
+// Editing a manual stock entry: one write, with the same result as cancelling and then recording.
+const move = (productId: string, movementType: string, quantity: number, extra: Record<string, unknown> = {}) =>
+  service.recordStockMovement('u1', {
+    product: get('products', productId), movementType: movementType as any, quantity, rate: 80, date: '2026-05-04',
+    fromLocation: 'Main Warehouse', toLocation: 'Main Warehouse', defaultWarehouse: 'Main Warehouse', accounts: till, postToLedger: true, ...extra,
+  });
+for (const [type, next, id, postToLedger] of [['in', 'in', 'tea', true], ['out', 'damaged', 'oil', true], ['in', 'adjustment', 'rice', false]] as const) {
+  const entry = await move(id, type, 6);
+  const voucher = { ...get('vouchers', entry.voucherId) };
+  const saved = [...store].map(([k, v]) => [k, structuredClone(v)] as [string, any]);
+  const reset = () => { store.clear(); saved.forEach(([k, v]) => store.set(k, structuredClone(v))); };
+  const result = () => ({
+    product: get('products', id),
+    balances: ['stock', 'adj', 'capital'].map(balance),
+    movements: docs('stockMovements').filter((m) => m.productId === id).map((m) => [m.movementType, m.quantity, m.rate]).sort(),
+    old: get('vouchers', voucher.id).status,
+    entries: docs('journalEntries').length,
+  });
+  await service.cancelVoucherWithReversal('u1', voucher, EDIT_REASON);
+  await move(id, next, 4, { postToLedger });
+  const expected = result();
+  reset();
+  (globalThis as any).__dropCommit = true;
+  await assert.rejects(move(id, next, 4, { postToLedger, replaces: voucher }), /connection lost/);
+  (globalThis as any).__dropCommit = false;
+  assert.deepEqual([...store], saved);
+  await move(id, next, 4, { postToLedger, replaces: voucher });
+  check(`editing a stock ${type} entry to ${next} stores what cancel then record did`, result(), expected);
+  await assert.rejects(move(id, next, 4, { postToLedger, replaces: voucher }), /already edited or cancelled/);
+}
 
 console.log(`All ${n} posting safety checks passed.`);

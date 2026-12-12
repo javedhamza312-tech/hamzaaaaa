@@ -65,8 +65,8 @@ await step('turn on App Lock with a PIN', async () => {
     await page.getByText('App Lock (PIN)').first().click();
   });
   await page.getByTestId('lock-settings').waitFor({ timeout: 10000 });
-  await page.getByTestId('lock-new').fill('1234');
-  await page.getByTestId('lock-new2').fill('1234');
+  await page.getByTestId('lock-new').fill('2580');
+  await page.getByTestId('lock-new2').fill('2580');
   await page.getByTestId('lock-save').click();
   await page.getByRole('status').filter({ hasText: /App lock is on/i }).waitFor({ timeout: 10000 });
 });
@@ -78,7 +78,7 @@ await step('after a reload the app asks for the PIN; wrong PIN is refused', asyn
   await page.getByText('Wrong PIN. Try again.').waitFor({ timeout: 8000 });
 });
 await step('the right PIN opens the app', async () => {
-  await page.getByTestId('lock-pin').fill('1234');
+  await page.getByTestId('lock-pin').fill('2580');
   await page.getByTestId('lock-open').click();
   await page.getByTestId('app-lock').waitFor({ state: 'detached', timeout: 8000 });
 });
@@ -88,7 +88,7 @@ await step('turn the lock off with the PIN', async () => {
     await page.getByText('Settings', { exact: true }).first().click();
     await page.getByText('App Lock (PIN)').first().click();
   });
-  await page.getByTestId('lock-current').fill('1234');
+  await page.getByTestId('lock-current').fill('2580');
   await page.getByRole('button', { name: 'Turn off app lock' }).click();
   await page.getByText('App lock is off.').waitFor({ timeout: 8000 });
 });

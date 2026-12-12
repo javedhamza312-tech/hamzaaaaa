@@ -198,7 +198,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     setSuccessMsg(null);
     setSaving(true);
     try {
-      await refundPaymentRecord(uid, {
+      const refunded = await refundPaymentRecord(uid, {
         payment: p,
         invoice,
         accounts,
@@ -206,7 +206,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
         reason: refundReason,
       });
       setRefundingId(null);
-      setSuccessMsg(`Refunded ${formatCurrency(p.amount, currency)} and restored invoice balance.`);
+      setSuccessMsg(`Refunded ${formatCurrency(refunded, currency)} and restored invoice balance.`);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to refund payment.'));
     } finally {
@@ -471,6 +471,13 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
 
                     {refundingId === p.id && (
                       <div className="bg-red-50 border border-red-200 rounded p-2 flex flex-wrap items-center gap-2">
+                        {invoice.items?.some((i) => i.productId) && (
+                          <p className="w-full text-[11px] text-red-800 leading-relaxed">
+                            {isSalesSide
+                              ? 'Only money is returned here; stock does not change. If goods came back, press Cancel and make a Sales Return or Credit Note instead.'
+                              : 'Only money is returned here; stock does not change. If goods went back to the supplier, press Cancel and make a Purchase Return or Debit Note instead.'}
+                          </p>
+                        )}
                         <input
                           type="text"
                           value={refundReason}

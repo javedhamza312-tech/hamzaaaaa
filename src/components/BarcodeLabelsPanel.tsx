@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Printer, Wand2 } from 'lucide-react';
 import type jsPDF from 'jspdf';
 import { loadPdfLibs } from '../lib/exportLibs';
+import { withUrduText } from '../lib/pdfUrdu';
 import { useBook } from '../context/BookContext';
 import { canEncodeBarcode, code128Widths, generateProductCode } from '../lib/barcode';
 import { formatCurrency } from '../lib/accountingEngine';
@@ -11,8 +12,8 @@ import { Product } from '../types/accounting';
 
 const codeOf = (p: Product) => (p.barcode || p.sku || '').trim();
 
-/** jsPDF's built-in font only has Latin characters. */
-const latin = (text: string) => text.replace(/[^\x20-\x7e]/g, '').trim();
+/** Keeps what the PDF can draw: Latin characters, and Urdu (see lib/pdfUrdu). */
+const latin = (text: string) => text.replace(/[^\x20-\x7e\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/g, '').trim();
 
 async function buildLabelPdf(
   labels: Array<{ product: Product; code: string }>,
@@ -21,7 +22,7 @@ async function buildLabelPdf(
 ): Promise<jsPDF> {
   const { jsPDF } = await loadPdfLibs();
   // A4 sheet, 3 columns x 8 rows (70 x 37 mm labels).
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const doc = withUrduText(new jsPDF({ unit: 'mm', format: 'a4' }));
   labels.forEach(({ product, code }, index) => {
     if (index > 0 && index % 24 === 0) doc.addPage();
     const cell = index % 24;

@@ -1,4 +1,5 @@
 import { loadExcel, loadPdfLibs } from './exportLibs';
+import { withUrduText } from './pdfUrdu';
 import QRCode from 'qrcode';
 import {
   BusinessProfile,
@@ -111,9 +112,9 @@ export async function exportInvoicePDF(
 ): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const isReceipt80 = template?.paperSize === 'receipt_80mm';
-  const doc = isReceipt80
-    ? new jsPDF({ unit: 'mm', format: [80, 220] })
-    : new jsPDF({ unit: 'mm', format: 'a4' });
+  const doc = withUrduText(
+    isReceipt80 ? new jsPDF({ unit: 'mm', format: [80, 220] }) : new jsPDF({ unit: 'mm', format: 'a4' })
+  );
 
   const currency = voucher.currencyCode || business?.currency || 'PKR';
   // Logo, stamp and signature are uploaded per business. userId is the owner, which is the same id only for the
@@ -680,7 +681,7 @@ export async function exportPaymentReceiptPDF(
   business: BusinessProfile | null
 ): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const doc = withUrduText(new jsPDF({ unit: 'mm', format: 'a4' }));
   const currency = business?.currency || 'PKR';
 
   doc.setFillColor(8, 124, 70);
@@ -789,7 +790,7 @@ export async function exportReportPDF(params: {
 }): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const { title, subtitle, columns, rows, business, summaryLines, footer } = params;
-  const doc = new jsPDF({ orientation: columns.length > 6 ? 'landscape' : 'portrait' });
+  const doc = withUrduText(new jsPDF({ orientation: columns.length > 6 ? 'landscape' : 'portrait' }));
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);

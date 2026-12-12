@@ -158,9 +158,10 @@ export function documentValues(
   };
 }
 
-/** A local 03xx number becomes 923xx. */
+/** A local 03xx number becomes 923xx, as wa.me wants: country code, no 00 or leading zero. */
 export function messagePhone(raw: string | undefined): string {
-  const digits = (raw || '').replace(/[^0-9]/g, '');
+  // +92 (0)300... and 0092300... are common ways to type the same number.
+  const digits = (raw || '').replace(/[^0-9]/g, '').replace(/^00/, '').replace(/^920(?=3\d{9}$)/, '92');
   return digits.startsWith('0') && digits.length === 11 ? `92${digits.slice(1)}` : digits;
 }
 

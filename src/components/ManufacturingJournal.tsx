@@ -7,8 +7,7 @@ import { defaultWarehouseName, formatNumber, isService } from '../lib/accounting
 import { confirmDelete } from '../lib/confirmDelete';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeManufacturing, findRecipe, isManufacturing, nextManufacturingNumber } from '../lib/manufacturing';
-import { EDIT_REASON } from '../lib/correctVoucher';
-import { cancelVoucherWithReversal, postManufacturingJournal } from '../services/firestoreService';
+import { postManufacturingJournal } from '../services/firestoreService';
 import { generateSafeId, round2, todayISO, type Voucher } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 
@@ -76,7 +75,6 @@ export const ManufacturingJournal: React.FC<{
   const [error, setError] = useState('');
   const voucherId = useRef(generateSafeId('vch'));
   const dirty = useRef(false);
-  const oldCancelled = useRef(false);
 
   const expenseAccounts = useMemo(
     () =>
@@ -195,15 +193,9 @@ export const ManufacturingJournal: React.FC<{
       .filter(Boolean);
     if (short.length && !(await confirmDelete(`Not enough stock of ${short.join(', ')}. Save anyway?`))) return;
 
-
     setBusy(true);
     setError('');
     try {
-      // Only now is the old entry replaced; closing the form instead changes nothing.
-      if (replaces && !oldCancelled.current) {
-        await cancelVoucherWithReversal(activeBusinessId, replaces, EDIT_REASON);
-        oldCancelled.current = true;
-      }
       await postManufacturingJournal(activeBusinessId, {
         voucherId: voucherId.current,
         voucherNumber: number,
@@ -211,12 +203,13 @@ export const ManufacturingJournal: React.FC<{
         ...data,
         narration,
         accounts,
+        // The old entry is replaced in the same write; closing the form instead changes nothing.
+        replaces,
       });
       onClose(number.trim());
     } catch (err) {
       const plain = err instanceof Error && !('code' in err) && !err.message.startsWith('{') ? err.message : '';
-      const base = plain || getFriendlyErrorMessage(err, 'Could not save the manufacturing journal.');
-      setError(oldCancelled.current ? `${base} The old entry is already replaced, so press Save again to record the corrected one.` : base);
+      setError(plain || getFriendlyErrorMessage(err, 'Could not save the manufacturing journal.'));
       setBusy(false);
     }
   };

@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   DatabaseBackup,
+  Download,
   MessagesSquare,
   MessageSquare,
   Monitor,
@@ -45,9 +46,11 @@ import { ResetEntriesPanel } from './ResetEntriesPanel';
 import { DeleteAccountPanel } from './DeleteAccountPanel';
 import { StockInFixPanel } from './StockInFixPanel';
 import { useBook } from '../context/BookContext';
+import { downloadBackupFile } from '../lib/backupDownload';
 import { TabHeader } from './TabHeader';
 import { formatCurrency } from '../lib/accountingEngine';
 import {
+  BRANDING_PULLED,
   compressImageFileToDataUrl,
   getBusinessLogo,
   getBusinessStamp,
@@ -383,6 +386,23 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     }
   }, [business, activeBusinessId]);
 
+  // A logo, stamp or signatory name changed on another device has arrived.
+  useEffect(() => {
+    if (!activeBusinessId) return;
+    const show = () => {
+      setLogoPreview(getBusinessLogo(activeBusinessId));
+      setStampPreview(getBusinessStamp(activeBusinessId));
+      const loaded = loadedForm.current?.values as { signatory: string } | undefined;
+      if (!loaded) return;
+      const before = loaded.signatory;
+      const name = getSignatoryName(activeBusinessId, business?.ownerName || '');
+      loaded.signatory = name;
+      setSignatoryInput((typed) => (typed === before ? name : typed));
+    };
+    window.addEventListener(BRANDING_PULLED, show);
+    return () => window.removeEventListener(BRANDING_PULLED, show);
+  }, [activeBusinessId, business?.ownerName]);
+
   // The Change Language page: pick, then Save.
   const [pickedLang, setPickedLang] = useState<AppLanguage>('en');
   const [langMsg, setLangMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -416,7 +436,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     setSavingBiz(true);
     setErrorNotice(null);
     try {
-      setSignatoryName(activeBusinessId, signatoryInput.trim());
+      // Only a name typed here is saved, so an untouched box never replaces a newer one from another device.
+      const loadedSignatory = (loadedForm.current?.values as { signatory?: string } | undefined)?.signatory;
+      if (signatoryInput !== loadedSignatory) setSignatoryName(activeBusinessId, signatoryInput.trim());
       await updateBusinessProfile(activeBusinessId, {
         businessName,
         ownerName,
@@ -558,6 +580,21 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     }
   };
 
+  // One tap from the More menu: the same full copy as Backup & Data > Download backup.
+  const [downloading, setDownloading] = useState(false);
+  const downloadMyData = async () => {
+    if (!user || !activeBusinessId || downloading) return;
+    setDownloading(true);
+    setErrorNotice(null);
+    try {
+      showNotice(`Backup downloaded: ${await downloadBackupFile(user, activeBusinessId, 'Downloaded backup')}`);
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Backup failed. Check your internet and try again.'));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const ur = business?.language === 'ur';
   const sectionTitle: Record<MoreSection, string> = {
     menu: t.tabs.more,
@@ -600,6 +637,16 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     row('taxes', <Percent className="w-5 h-5" />, 'bg-[#007AFF]'),
     row('language', <Globe className="w-5 h-5" />, 'bg-[#5856D6]'),
     row('settings', <Settings className="w-5 h-5" />, 'bg-[#8E8E93]', pendingInvites.length),
+    ...(can('exportBackup')
+      ? [{
+          label: downloading
+            ? ur ? 'فائل تیار ہو رہی ہے...' : 'Preparing your file...'
+            : ur ? 'سارا ڈیٹا ڈاؤن لوڈ کریں' : 'Download All My Data',
+          icon: <Download className="w-5 h-5" />,
+          color: 'bg-[#007AFF]',
+          onClick: () => void downloadMyData(),
+        }]
+      : []),
     row('desktop', <Monitor className="w-5 h-5" />, 'bg-[#FF2D55]'),
     row('subscription', <CreditCard className="w-5 h-5" />, 'bg-[#FF9500]'),
     row('help', <MessagesSquare className="w-5 h-5" />, 'bg-[#34931C]'),

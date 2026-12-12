@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useBackToClose } from '../lib/useBackToClose';
+import { useBackToClose, BackCloses } from '../lib/useBackToClose';
 import { FileDown, Minus, Plus, Printer, Trash2 } from 'lucide-react';
 import { defaultWarehouseName, isService } from '../lib/accountingEngine';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { addDaysToIsoDate, formatCurrency, formatNumber, parsePaymentTermsDays } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { computeReturnTotals, returnLimitError, savedInvoiceDiscount } from '../lib/invoiceTotals';
-import { liveSuccessor, paidOnEntry } from '../lib/settlement';
+import { givenBack, liveSuccessor, paidOnEntry } from '../lib/settlement';
 import { splitLabel, splitLines } from '../lib/expenseLines';
 import { createAccount, postVoucher } from '../services/firestoreService';
 import {
@@ -502,6 +502,13 @@ const VoucherFormInner: React.FC<InnerProps> = ({
     return chosen ? liveSuccessor(chosen, allVouchers) : null;
   }, [isReturnOrNote, allVouchers, linkedVoucherId]);
 
+  // Money already refunded on the chosen invoice, which this return cannot pay out again.
+  const alreadyBack = useMemo(() => {
+    const chosen = isReturnOrNote ? allVouchers.find((v) => v.id === linkedVoucherId) : undefined;
+    const live = chosen ? liveSuccessor(chosen, allVouchers) : null;
+    return live ? givenBack(live, allVouchers, prefill?.replaces?.id) : null;
+  }, [isReturnOrNote, allVouchers, linkedVoucherId, prefill?.replaces?.id]);
+
   const invoiceTotals = useMemo(() => {
     const typedDiscount = round2(Math.max(0, Number(extraDiscount) || 0));
     const linked = returnedFrom
@@ -986,6 +993,17 @@ const VoucherFormInner: React.FC<InnerProps> = ({
               />
               {isSalesSide ? 'Return goods to stock (+Stock)' : 'Deduct returned goods from stock (-Stock)'}
             </label>
+            {alreadyBack && alreadyBack.refunded > 0 && (
+              <div role="status" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 space-y-1">
+                <p>Money was already refunded on this invoice and is not paid out again. The goods still come back.</p>
+                <p>
+                  <span>Already refunded:</span> <span className="font-bold font-mono-num">{formatCurrency(alreadyBack.refunded, currency)}</span>
+                </p>
+                <p>
+                  <span>Can still be paid back:</span> <span className="font-bold font-mono-num">{formatCurrency(alreadyBack.left, currency)}</span>
+                </p>
+              </div>
+            )}
           </>
         )}
       </EntrySection>
@@ -1104,6 +1122,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     }
                   }}
                 >
+                  <BackCloses close={closeItemRow} />
                   <div role="dialog" aria-label="Item / Service" className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
                     <PopupHeader title="Item / Service" onClose={closeItemRow} />
                     <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
