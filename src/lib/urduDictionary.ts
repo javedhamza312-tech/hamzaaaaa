@@ -256,6 +256,22 @@ export const URDU: Record<string, string> = {
   'Cancellation Reason *': 'منسوخی کی وجہ *',
   'Refund / Reverse Payment': 'رقم واپسی / ادائیگی الٹائیں',
   'Confirm Refund': 'رقم واپسی کی تصدیق',
+  'Money was already refunded on this invoice and is not paid out again. The goods still come back.':
+    'اس انوائس کی رقم پہلے ہی واپس کی جا چکی ہے، دوبارہ ادا نہیں ہوگی۔ مال پھر بھی واپس آئے گا۔',
+  'Already refunded:': 'پہلے واپس کی گئی رقم:',
+  'Can still be paid back:': 'ابھی واپس کی جا سکتی ہے:',
+  'This money was already paid back with a return. Nothing is left to refund.':
+    'یہ رقم مال کی واپسی کے ساتھ پہلے ہی ادا ہو چکی ہے۔ واپس کرنے کو کچھ باقی نہیں۔',
+  'The money of this invoice was already refunded. If goods came back, tick the return to stock box.':
+    'اس انوائس کی رقم پہلے ہی واپس ہو چکی ہے۔ اگر مال واپس آیا ہے تو اسٹاک میں واپسی والا خانہ منتخب کریں۔',
+  'Money was already refunded on this invoice. Select its customer or supplier on this return, so that it is not paid out twice.':
+    'اس انوائس کی رقم پہلے ہی واپس ہو چکی ہے۔ اس واپسی میں اس کا گاہک یا سپلائر منتخب کریں تاکہ رقم دو بار ادا نہ ہو۔',
+  'Money was already refunded on this invoice. Make this return as cash, without a customer or supplier.':
+    'اس انوائس کی رقم پہلے ہی واپس ہو چکی ہے۔ یہ واپسی نقد بنائیں، گاہک یا سپلائر کے بغیر۔',
+  'Only money is returned here; stock does not change. If goods came back, press Cancel and make a Sales Return or Credit Note instead.':
+    'یہاں صرف رقم واپس ہوتی ہے؛ اسٹاک تبدیل نہیں ہوتا۔ اگر مال واپس آیا ہے تو منسوخ دبائیں اور اس کی جگہ سیلز واپسی یا کریڈٹ نوٹ بنائیں۔',
+  'Only money is returned here; stock does not change. If goods went back to the supplier, press Cancel and make a Purchase Return or Debit Note instead.':
+    'یہاں صرف رقم واپس ہوتی ہے؛ اسٹاک تبدیل نہیں ہوتا۔ اگر مال سپلائر کو واپس گیا ہے تو منسوخ دبائیں اور اس کی جگہ خریداری واپسی یا ڈیبٹ نوٹ بنائیں۔',
   'Reason for refund / reversal': 'رقم واپسی / الٹانے کی وجہ',
   'Add Item': 'آئٹم شامل کریں',
   'Add Item/Service': 'آئٹم / سروس شامل کریں',

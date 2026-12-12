@@ -185,6 +185,32 @@ service cloud.firestore {
         || ((draft || payOnly) && isDirectBusinessOwner(businessId)));
     }
 
+    // A sales return or credit note takes its amount off the invoice it is for. Someone who may create it
+    // (createInvoices) may change only that invoice's settlement fields, only by that amount, and only in the
+    // same write that posts the return (settledByVoucherId names it).
+    function settledByNewReturn(businessId, voucherId) {
+      let returnPath = /databases/$(database)/documents/businesses/$(businessId)/vouchers/$(incoming().settledByVoucherId);
+      let ret = getAfter(returnPath).data;
+      let due = existing().remainingAmount;
+      let off = ret.grandTotal < due ? ret.grandTotal : due;
+      return existing().voucherType == 'sales'
+        && !(existing().status in ['draft', 'cancelled'])
+        && isValidId(incoming().settledByVoucherId)
+        // Posted by this write: new, or a draft issued now. A return counts once.
+        && (!exists(returnPath) || get(returnPath).data.status == 'draft')
+        && ret.voucherType in ['sales_return', 'credit_note']
+        && ret.status == 'posted'
+        && ret.updatedAt == request.time
+        && ret.linkedVoucherId == voucherId
+        && ret.get('partyAccountId', '') == existing().get('partyAccountId', '')
+        && off > 0
+        && math.abs(incoming().paidAmount - existing().paidAmount - off) < 0.01
+        && math.abs(due - off - incoming().remainingAmount) < 0.01
+        && incoming().remainingAmount >= 0
+        && incoming().status == (incoming().remainingAmount <= 0.001 ? 'paid' : 'partial')
+        && incoming().workflowStatus == incoming().status;
+    }
+
     // Stock and location: createInvoices or manageInventory. Anything else: manageInventory. One read of the
     // member: two hasPerm() calls ran a bill that also changes the item cost out of the expression budget.
     function mayChangeProduct(businessId, changed) {
@@ -235,6 +261,45 @@ service cloud.firestore {
           'recordPayments', 'manageExpenses', 'postJournals', 'viewReports',
           'viewAuditLogs', 'exportBackup'
         ]);
+    }
+
+    // Managing the team, including what is given out: nobody but the owner and Admins can grant a permission
+    // they do not hold. Only newly granted ones count (g = new map, h = what the member already had, o = own),
+    // so a member who already has more can still be edited, suspended or downgraded.
+    // Only keys that differ from both o and h need a look. Comparing each key with get() on all three maps
+    // went over the 1000-expression budget, so keep this form and test a full map after any change.
+    function grantsNoneOf(g, d) {
+      return !(g.get('manageBusiness', false) == true && 'manageBusiness' in d)
+        && !(g.get('manageTeam', false) == true && 'manageTeam' in d)
+        && !(g.get('viewAccounts', false) == true && 'viewAccounts' in d)
+        && !(g.get('manageAccounts', false) == true && 'manageAccounts' in d)
+        && !(g.get('manageCustomers', false) == true && 'manageCustomers' in d)
+        && !(g.get('manageSuppliers', false) == true && 'manageSuppliers' in d)
+        && !(g.get('viewInventory', false) == true && 'viewInventory' in d)
+        && !(g.get('manageInventory', false) == true && 'manageInventory' in d)
+        && !(g.get('viewInvoices', false) == true && 'viewInvoices' in d)
+        && !(g.get('createInvoices', false) == true && 'createInvoices' in d)
+        && !(g.get('approveInvoices', false) == true && 'approveInvoices' in d)
+        && !(g.get('deleteInvoices', false) == true && 'deleteInvoices' in d)
+        && !(g.get('recordPayments', false) == true && 'recordPayments' in d)
+        && !(g.get('manageExpenses', false) == true && 'manageExpenses' in d)
+        && !(g.get('postJournals', false) == true && 'postJournals' in d)
+        && !(g.get('viewReports', false) == true && 'viewReports' in d)
+        && !(g.get('viewAuditLogs', false) == true && 'viewAuditLogs' in d)
+        && !(g.get('exportBackup', false) == true && 'exportBackup' in d);
+    }
+
+    function holdsNewGrants(g, h, o) {
+      let d = g.diff(o).affectedKeys().intersection(g.diff(h).affectedKeys());
+      return d.size() == 0 || grantsNoneOf(g, d);
+    }
+
+    function mayManageTeam(businessId, granted, had) {
+      let me = memberDoc(businessId);
+      return isDirectBusinessOwner(businessId)
+        || (me != null && me.data.status == 'active'
+          && (me.data.role in ['Owner', 'Admin']
+            || (me.data.permissions.get('manageTeam', false) == true && holdsNewGrants(granted, had, me.data.permissions))));
     }
 
     // 3. Entity Validators (Hardened Schemas matching firebase-blueprint.json)
@@ -692,7 +757,7 @@ service cloud.firestore {
           'customerPhone', 'customerAddress', 'customerNtn', 'signatureName',
           'grandTotal', 'paidAmount', 'remainingAmount', 'status', 'workflowStatus',
           'isDraft', 'returnStock', 'cancelledReason', 'templateId', 'termsAndConditions',
-          'idempotencyKey', 'warehouseName', 'narration', 'createdAt', 'updatedAt'
+          'idempotencyKey', 'warehouseName', 'narration', 'settledByVoucherId', 'createdAt', 'updatedAt'
         ])
         && data.id == voucherId
         && isValidId(data.userId)
@@ -1112,6 +1177,22 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBrandingItem(data, item, changedAt) {
+      return data.get(item, '') is string && data.get(item, '').size() <= 200000
+        && data.get(changedAt, 0) is number && data.get(changedAt, 0) >= 0;
+    }
+
+    function isValidBranding(data, businessId) {
+      return data.keys().hasOnly(['businessId', 'updatedAt', 'logo', 'logoAt', 'stamp', 'stampAt',
+          'signature', 'signatureAt', 'signatory', 'signatoryAt'])
+        && data.businessId == businessId
+        && data.updatedAt == request.time
+        && isValidBrandingItem(data, 'logo', 'logoAt')
+        && isValidBrandingItem(data, 'stamp', 'stampAt')
+        && isValidBrandingItem(data, 'signature', 'signatureAt')
+        && isValidBrandingItem(data, 'signatory', 'signatoryAt');
+    }
+
     function isValidAuditLog(data, businessId, logId) {
       return data.keys().hasAll(['id', 'userId', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
         && data.keys().hasOnly(['id', 'userId', 'businessId', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
@@ -1292,10 +1373,10 @@ service cloud.firestore {
       );
       allow create: if isValidId(inviteId) && isVerified()
         && isValidInvitation(incoming(), inviteId)
-        && hasPerm(incoming().businessId, 'manageTeam')
         && incoming().invitedBy == request.auth.uid
         && incoming().role != 'Owner'
         && (incoming().role != 'Admin' || isDirectBusinessOwner(incoming().businessId))
+        && mayManageTeam(incoming().businessId, incoming().permissions, {})
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -1368,9 +1449,9 @@ service cloud.firestore {
               && incoming().role == 'Owner'
               && incoming().status == 'active') ||
             (request.auth.uid != memberUid
-              && hasPerm(businessId, 'manageTeam')
               && incoming().role != 'Owner'
-              && (incoming().role != 'Admin' || isDirectBusinessOwner(businessId))) ||
+              && (incoming().role != 'Admin' || isDirectBusinessOwner(businessId))
+              && mayManageTeam(businessId, incoming().permissions, {})) ||
             (request.auth.uid == memberUid
               && hasVerifiedEmail()
               && ('inviteId' in incoming())
@@ -1390,10 +1471,12 @@ service cloud.firestore {
           && parentBusinessExists(businessId)
           && isValidBusinessMember(incoming(), businessId, memberUid)
           && request.auth.uid != memberUid
-          && hasPerm(businessId, 'manageTeam')
           && existing().role != 'Owner'
           && incoming().role != 'Owner'
           && ((existing().role != 'Admin' && incoming().role != 'Admin') || isDirectBusinessOwner(businessId))
+          // Reactivating a suspended member gives all of their permissions again.
+          && mayManageTeam(businessId, incoming().permissions,
+            existing().get('status', '') != 'active' && incoming().status == 'active' ? {} : existing().get('permissions', {}))
           && incoming().uid == existing().uid
           && incoming().userId == existing().userId
           && incoming().businessId == existing().businessId
@@ -1681,6 +1764,16 @@ service cloud.firestore {
           && mayAddVoucher(businessId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
+        // Kept separate and ahead of the general rule: only settlement fields change, so the full
+        // validation is not needed (and would leave no room in the expression budget).
+        allow update: if isValidId(businessId) && isValidId(voucherId)
+          && incoming().diff(existing()).affectedKeys().hasAny(['settledByVoucherId'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'status', 'workflowStatus', 'settledByVoucherId', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && isVerified()
+          && parentBusinessExists(businessId)
+          && memberHasAnyPerm(memberDoc(businessId), ['createInvoices'])
+          && settledByNewReturn(businessId, voucherId);
         allow update: if isValidId(businessId) && isValidId(voucherId)
           && parentBusinessExists(businessId)
           && isValidVoucher(incoming(), businessId, voucherId)
@@ -2076,6 +2169,19 @@ service cloud.firestore {
           && incoming().limits is map
           && incoming().limits.size() <= 100
           && incoming().updatedAt == request.time;
+      }
+
+      // Logo, stamp, signature and signatory name, copied between the business's devices (see brandingSync).
+      // Whoever may change the business settings writes them; people who make bills read them. The writes
+      // are merges, so each item may be absent. 200000 is the longest item the app uploads.
+      match /preferences/{preferenceId} {
+        allow get: if preferenceId == 'branding' && isValidId(businessId) && isSignedIn()
+          && (isDirectBusinessOwner(businessId) || memberPostsBooks(memberDoc(businessId))
+            || memberHasAnyPerm(memberDoc(businessId), ['approveInvoices', 'manageBusiness']));
+        allow create, update: if preferenceId == 'branding' && isValidId(businessId) && isVerified()
+          && parentBusinessExists(businessId)
+          && hasPerm(businessId, 'manageBusiness')
+          && isValidBranding(incoming(), businessId);
       }
 
       match /invoiceItems/{itemId} {

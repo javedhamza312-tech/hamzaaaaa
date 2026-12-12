@@ -1,9 +1,10 @@
 import { URDU as BASE } from './urduDictionary';
+import { URDU_APP_LOCK } from './urduDictionaryAppLock';
 import { SIDE_LABELS, URDU_MORE } from './urduDictionaryMore';
 import { URDU_ERRORS } from './urduDictionaryErrors';
 import { INVOICE_LABELS_UR } from './urduInvoiceLabels';
 
-const URDU: Record<string, string> = { ...BASE, ...URDU_MORE, ...URDU_ERRORS };
+const URDU: Record<string, string> = { ...URDU_APP_LOCK, ...BASE, ...URDU_MORE, ...URDU_ERRORS };
 
 /** Translates one piece of fixed text to Urdu, or returns null when it should stay as it is. */
 export function translateText(input: string, dict: Record<string, string> = URDU, urduRules = true): string | null {
@@ -27,6 +28,8 @@ export function translateText(input: string, dict: Record<string, string> = URDU
   // The sentence patterns below are written in Urdu; other languages use their word list only.
   if (!urduRules) return null;
   // "Sales: 900.00", "Expenses: 400.00"
+  if ((m = text.match(/^Money was already refunded on this invoice\. At most (.+) can be paid back now; enter that or less as paid\. The goods still come back\.$/)))
+    return `اس انوائس کی رقم پہلے ہی واپس ہو چکی ہے۔ اب زیادہ سے زیادہ ${m[1]} واپس کی جا سکتی ہے؛ ادا شدہ رقم اتنی یا اس سے کم لکھیں۔ مال پھر بھی واپس آئے گا۔`;
   if ((m = text.match(/^(Sales|Expenses): (.+)$/))) return `${SIDE_LABELS[m[1]]}: ${m[2]}`;
   if ((m = text.match(/^Send WhatsApp reminder to (.+)$/))) return `${m[1]} کو واٹس ایپ یاد دہانی بھیجیں`;
   if ((m = text.match(/^Backup reminder: your last backup was (\d+) days? ago\.?$/))) return `بیک اپ کی یاد دہانی: آپ کا آخری بیک اپ ${m[1]} دن پہلے کا ہے۔`;

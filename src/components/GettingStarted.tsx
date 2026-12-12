@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { requestNewItem } from '../lib/firstSteps';
-import { AddCustomerSheet } from './AddCustomerSheet';
+// Downloaded when "Add a customer" is tapped, so the dashboard opens sooner.
+const AddCustomerSheet = React.lazy(() => import('./AddCustomerSheet').then((m) => ({ default: m.AddCustomerSheet })));
 
 const hiddenKey = (businessId: string) => `hisabpro_guide_hidden_${businessId}`;
 
@@ -96,6 +97,7 @@ export const GettingStarted: React.FC = () => {
       </ol>
 
       {addingCustomer && (
+        <Suspense fallback={null}>
         <AddCustomerSheet
           uid={activeBusinessId}
           currency={business?.currency || 'PKR'}
@@ -106,6 +108,7 @@ export const GettingStarted: React.FC = () => {
           onCustomerCreated={() => setAddingCustomer(false)}
           onSelectExistingCustomer={() => setAddingCustomer(false)}
         />
+        </Suspense>
       )}
     </section>
   );

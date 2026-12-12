@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BackCloses } from '../lib/useBackToClose';
 import { DateField } from './DateField';
 import { isActiveAccount } from '../lib/chartOfAccounts';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
@@ -1666,6 +1667,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {/* CREATE BUSINESS MODAL */}
       {createBizOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <BackCloses close={() => setCreateBizOpen(false)} />
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm w-full max-w-md overflow-hidden shadow-xl">
             <PopupHeader title="Create New Business" onClose={() => setCreateBizOpen(false)} />
             <form onSubmit={handleCreateBusiness} className="p-4 space-y-3 text-xs">
@@ -1772,6 +1774,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       {/* EDIT MEMBER ROLE MODAL */}
       {editingMember && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <BackCloses close={() => setEditingMember(null)} />
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm w-full max-w-lg overflow-hidden shadow-xl">
             <PopupHeader title={`Edit Role — ${editingMember.displayName}`} onClose={() => setEditingMember(null)} />
             <form onSubmit={handleUpdateMember} className="p-4 space-y-3 text-xs max-h-[82vh] overflow-y-auto">

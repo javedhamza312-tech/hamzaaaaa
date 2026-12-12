@@ -46,4 +46,7 @@ assert.equal(messageUrl('whatsapp', undefined, 'a'), 'https://wa.me/?text=a');
 assert.equal(messageUrl('sms', '+92 300 1234567', 'a&b'), 'sms:+923001234567?&body=a%26b');
 assert.equal(messageUrl('sms', '', 'a'), 'sms:?&body=a');
 
+assert.equal(messageUrl('whatsapp', '0092 300 1234567', 'a'), 'https://wa.me/923001234567?text=a');
+assert.equal(messageUrl('whatsapp', '+92 (0) 300-1234567', 'a'), 'https://wa.me/923001234567?text=a');
+
 console.log('messageTemplates: all checks passed');

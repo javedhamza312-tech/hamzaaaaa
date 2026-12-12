@@ -32,9 +32,7 @@ import { useSubPage } from '../lib/useSubPage';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { EDIT_REASON } from '../lib/correctVoucher';
 import {
-  cancelVoucherWithReversal,
   createProductCategory,
   deleteProduct,
   deleteProductCategory,
@@ -486,11 +484,6 @@ export const InventoryTab: React.FC = () => {
     setSavingMove(true);
     setMoveError('');
     try {
-      // Only now is the old entry replaced (if the form was closed instead, nothing was changed).
-      if (moveReplacing && moveReplacing.voucher.status !== 'cancelled') {
-        await cancelVoucherWithReversal(activeBusinessId, moveReplacing.voucher, EDIT_REASON);
-        setMoveReplacing({ ...moveReplacing, voucher: { ...moveReplacing.voucher, status: 'cancelled' } });
-      }
       const res = await recordStockMovement(activeBusinessId, {
         product: prod,
         movementType: moveModalType,
@@ -511,6 +504,8 @@ export const InventoryTab: React.FC = () => {
         // (reports still reconcile stock value from the product valuation).
         postToLedger: can('postJournals') || can('createInvoices'),
         closedThroughDate: business?.closedThroughDate,
+        // The old entry is replaced in the same write (if the form was closed instead, nothing was changed).
+        replaces: moveReplacing && moveReplacing.voucher.status !== 'cancelled' ? moveReplacing.voucher : undefined,
       });
       setMoveModalType(null);
       setBannerNotice(

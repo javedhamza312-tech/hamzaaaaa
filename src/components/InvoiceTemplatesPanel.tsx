@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BackCloses } from '../lib/useBackToClose';
 import { confirmAndDelete } from '../lib/confirmDelete';
 import {
   Check,
@@ -281,6 +282,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
       {/* Template Designer Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4">
+          <BackCloses close={() => setModalOpen(false)} />
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
             <PopupHeader title={editing ? 'Edit Invoice Template' : 'Customize Invoice Template'} onClose={() => setModalOpen(false)} />
 

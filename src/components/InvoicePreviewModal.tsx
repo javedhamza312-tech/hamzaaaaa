@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useBackToClose } from '../lib/useBackToClose';
+import { useBackToClose, BackCloses } from '../lib/useBackToClose';
 import { useBook, useFormatDate } from '../context/BookContext';
 import { canChangeDueDate, confirmPaidMark, DueDatePanel, isMarkedPaid, isPastDue } from './DueDatePanel';
 import {
@@ -111,7 +111,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   const [sigPadOpen, setSigPadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { can } = useBook();
+  const { can, accounts } = useBook();
   const [dueOpen, setDueOpen] = useState(false);
   const mayChangeDue = canChangeDueDate(voucher, can);
   const isOverdueNow = isPastDue(voucher);
@@ -288,7 +288,8 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   };
 
   const message = voucherMessage(voucher);
-  const waUrl = messageUrl('whatsapp', voucher.customerPhone, message);
+  const party = accounts.find((a) => a.id === voucher.partyAccountId);
+  const waUrl = messageUrl('whatsapp', party?.whatsappNumber || party?.phone || voucher.customerPhone, message);
   const mailUrl = buildEmailShareUrl(voucher, business, undefined, message);
   const initials =
     (business?.businessName || 'HP')
@@ -1014,6 +1015,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
       {/* Signature Pad Sub-Modal */}
       {sigPadOpen && (
         <div className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4">
+          <BackCloses close={() => setSigPadOpen(false)} />
           <div className="bg-white rounded-lg w-full max-w-sm overflow-hidden shadow-2xl">
             <div className="bg-[#087C46] text-white px-4 py-2.5 flex items-center justify-between">
               <span className="text-sm font-bold">Authorized Signature</span>

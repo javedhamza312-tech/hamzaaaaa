@@ -1,4 +1,5 @@
 import { getFriendlyErrorMessage } from './errorUtils';
+import { openBackScreen } from './useBackToClose';
 
 /** "Are you sure?" with Yes / No buttons (the browser's own box only offers OK / Cancel). */
 export function confirmDelete(question = 'Are you sure you want to delete this?'): Promise<boolean> {
@@ -24,7 +25,10 @@ export function confirmDelete(question = 'Are you sure you want to delete this?'
       button('Yes', 'yes', 'bg-red-600 text-white')
     );
     dialog.append(text, row);
+    // The phone's back button answers "No" (some browsers close the box themselves, which does the same).
+    const done = openBackScreen(() => dialog.close('no'));
     dialog.addEventListener('close', () => {
+      done();
       dialog.remove();
       resolve(dialog.returnValue === 'yes');
     });

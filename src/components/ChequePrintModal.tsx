@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { DateField } from './DateField';
 import { Printer, X } from 'lucide-react';
 import { PopupHeader } from './EntryScreen';
@@ -16,6 +17,7 @@ interface Props {
 
 /** Only creates a PDF: nothing is saved to the books from here. */
 export const ChequePrintModal: React.FC<Props> = (props) => {
+  useBackToClose(props.onClose);
   const [payee, setPayee] = useState(props.payee === '-' ? '' : props.payee);
   const [amount, setAmount] = useState(String(props.amount));
   const [date, setDate] = useState(props.date);

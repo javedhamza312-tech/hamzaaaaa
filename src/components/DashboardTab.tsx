@@ -1,4 +1,5 @@
 import { AccountLink } from './AccountLink';
+import { BackCloses } from '../lib/useBackToClose';
 import { DateField } from './DateField';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
@@ -44,7 +45,7 @@ import {
 import { MainTab, round2, todayISO, Voucher, VoucherType } from '../types/accounting';
 
 // Loaded when first opened, so the dashboard stays light.
-import { DueClientsModal } from './DueClientsModal';
+const DueClientsModal = React.lazy(() => import('./DueClientsModal').then((m) => ({ default: m.DueClientsModal })));
 import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
 import { isManufacturing } from '../lib/manufacturing';
 import { dueClients } from '../lib/dueClients';
@@ -1043,6 +1044,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       {/* 4. EXPANDABLE FLOATING ACTION BUTTON (FAB) */}
       {fabActions.length > 0 && (
         <>
+          {fabOpen && <BackCloses close={() => setFabOpen(false)} />}
           {fabOpen && (
             <div
               onClick={() => setFabOpen(false)}
@@ -1112,6 +1114,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       )}
 
       {dueView && (
+        <Suspense fallback={null}>
         <DueClientsModal
           kind={dueView}
           rows={dueClients(vouchers, dueView, today)}
@@ -1134,6 +1137,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             navigateTransactions({ status: kind, type: 'sales' });
           }}
         />
+        </Suspense>
       )}
 
       {manufacturingOpen && (

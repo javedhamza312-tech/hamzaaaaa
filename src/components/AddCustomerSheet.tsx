@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import {
   AlertTriangle,
   BookUser,
@@ -64,6 +65,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
   onCustomerCreated,
   onSelectExistingCustomer,
 }) => {
+  useBackToClose(onClose);
   const capability = useMemo(() => detectContactPickerCapability(), []);
 
   const [step, setStep] = useState<'choose' | 'manual' | 'contacts' | 'review_contact'>(

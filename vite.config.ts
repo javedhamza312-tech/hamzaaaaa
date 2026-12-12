@@ -65,6 +65,9 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        // The database library carries a large regular-expression engine used only by its "pipeline" queries,
+        // which this app does not make. A tiny stand-in keeps it out of the first download.
+        're2js': path.resolve(__dirname, 'src/lib/re2jsStub.ts'),
       },
     },
     server: {

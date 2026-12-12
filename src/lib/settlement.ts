@@ -141,6 +141,63 @@ export function liveSuccessor(v: Voucher, vouchers: Voucher[]): Voucher | null {
 }
 
 /**
+ * What has already been given back against an invoice or bill, and how much money can still be given back.
+ * `vouchers` holds the entries linked to it (and, if it was edited, its earlier copies). `ignoreId` is a return
+ * being edited.
+ *  - `refunded`: money paid back through the Refund button.
+ *  - `returned`: returns and notes; on a cash invoice their value, otherwise the money they paid back.
+ *  - `left`: on a cash invoice, its total less both; with a customer or supplier, the money still held on it.
+ */
+export function givenBack(
+  invoice: Voucher,
+  vouchers: Voucher[],
+  ignoreId?: string
+): { refunded: number; returned: number; left: number } {
+  const sales = invoice.voucherType === 'sales';
+  const number = (v: Voucher) => (v.voucherNumber || '').trim().toLowerCase();
+  const copies = vouchers.filter(
+    (v) => v.id !== invoice.id && v.voucherType === invoice.voucherType && number(v) === number(invoice) && isEditedOut(v)
+  );
+  const chain = new Set([invoice.id, ...copies.map((v) => v.id)]);
+  const linked = vouchers.filter(
+    (v) => chain.has(v.linkedVoucherId || '') && v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft
+  );
+  // Old refunds of cash sales only moved money from cash to cash; nothing left the till.
+  const refunds = linked.filter(
+    (v) =>
+      v.voucherType === (sales ? 'payment' : 'receipt') &&
+      (Boolean(v.partyAccountId) || (v.journalLines || []).some((l) => !isMoney(l.accountCategory)))
+  );
+  const returns = linked.filter(
+    (v) => v.id !== ignoreId && (sales ? ['sales_return', 'credit_note'] : ['purchase_return', 'debit_note']).includes(v.voucherType)
+  );
+  const sum = (list: Voucher[], of: (v: Voucher) => number) => round2(list.reduce((s, v) => s + (Number(of(v)) || 0), 0));
+  const refunded = sum(refunds, (v) => v.grandTotal);
+  if (!invoice.partyAccountId) {
+    const returned = sum(returns, (v) => v.grandTotal);
+    return { refunded, returned, left: round2(Math.max(0, invoice.grandTotal - refunded - returned)) };
+  }
+  const returned = sum(returns, (v) => v.paidAmount);
+  // Part of what counts as paid may be returns taken off the amount due; that is not money.
+  const offsets = appliedReturnCredit([invoice, ...copies, ...linked]);
+  const offset = round2([...offsets.values()].reduce((s, x) => s + x, 0));
+  return { refunded, returned, left: round2(Math.max(0, (invoice.paidAmount || 0) - offset - returned)) };
+}
+
+/** The same entry for a smaller amount. A rounding difference goes to its biggest line that is not cash or bank. */
+export function scaleLines(lines: JournalLineInput[], factor: number): JournalLineInput[] {
+  const scaled = lines.map((l) => ({ ...l, debit: round2(l.debit * factor), credit: round2(l.credit * factor) }));
+  const difference = round2(scaled.reduce((s, l) => s + l.debit - l.credit, 0));
+  if (difference !== 0) {
+    const size = (l: JournalLineInput) => (isMoney(l.accountCategory) ? -1 : l.debit + l.credit);
+    const biggest = scaled.reduce((best, l) => (size(l) > size(best) ? l : best), scaled[0]);
+    if (biggest.debit > 0) biggest.debit = round2(biggest.debit - difference);
+    else biggest.credit = round2(biggest.credit + difference);
+  }
+  return scaled.filter((l) => l.debit > 0 || l.credit > 0);
+}
+
+/**
  * Money given back on a cash sale or cash purchase (no customer or supplier). The invoice's own entry is turned
  * around in proportion: the sales (or purchase), tax, discount and charge lines go back, against the cash or bank
  * account paying. Stock does not move, so cost of goods is left as it is.
