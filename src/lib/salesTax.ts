@@ -1,5 +1,6 @@
 /** Invoice-wise sales tax register (output and input), the working paper for a sales tax return. */
 import { Account, Voucher, fromMinor, toMinor } from '../types/accounting';
+import { reportVouchers } from './settlement';
 
 export interface SalesTaxRow {
   date: string;
@@ -36,7 +37,7 @@ export function buildSalesTaxRegister(params: {
   const taxNumbers = new Map(accounts.map((a) => [a.id, a.ntn || '']));
   const totals = { outputTaxable: 0, outputTax: 0, inputTaxable: 0, inputTax: 0 };
 
-  const rows: SalesTaxRow[] = vouchers
+  const rows: SalesTaxRow[] = reportVouchers(vouchers)
     .filter(
       (v) =>
         (OUTPUT.has(v.voucherType) || INPUT.has(v.voucherType)) &&

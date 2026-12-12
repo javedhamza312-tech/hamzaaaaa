@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DateField } from './DateField';
 import { confirmAndDelete, confirmDelete } from '../lib/confirmDelete';
 import {
@@ -80,7 +80,8 @@ import { InstallmentsPanel } from './InstallmentsPanel';
 import { PayrollPanel } from './PayrollPanel';
 import { PieceWorkPanel } from './PieceWorkPanel';
 import { takeMoreSectionRequest } from '../lib/moreSectionRequest';
-import { BusinessSecurityPanel } from './BusinessSecurityPanel';
+import { BusinessSecurityPanel, SecurityPanelSection } from './BusinessSecurityPanel';
+import { pageInUrl, useSubPage } from '../lib/useSubPage';
 import { NumericInput } from './NumericInput';
 
 export type MoreSection =
@@ -103,6 +104,9 @@ export type MoreSection =
   | 'language'
   | 'lock'
   | 'help';
+
+/** A section, or a tab inside one. */
+type MorePage = MoreSection | `workspace:${Exclude<SecurityPanelSection, 'businesses'>}` | 'subscription:about';
 
 /** Where the Back button of each page leads. */
 const SECTION_PARENT: Record<MoreSection, MoreSection> = {
@@ -215,9 +219,18 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     useBook();
 
   const moreAccess = useAccess(user);
-  const [section, setSection] = useState<MoreSection>(
-    () => (takeMoreSectionRequest() as MoreSection | null) || initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu')
-  );
+  // The open page is part of the address (/more/settings/backup). A page may carry a tab, as in "workspace:team".
+  const [requested] = useState(() => takeMoreSectionRequest() as MoreSection | null);
+  const [page, setSection] = useSubPage<MorePage>('more', 'menu', {
+    start: () => requested || (pageInUrl('more') as MorePage) || initialSection || (pendingInvites.length > 0 ? 'workspace' : 'menu'),
+    // Pages whose row is hidden from this person are not opened by their address either.
+    fallbackFor: (p) => {
+      if (p === requested) return null;
+      if ((p === 'payroll' || p === 'pieceWork') && !can('manageExpenses')) return 'menu';
+      return p === 'audit' && !can('viewAuditLogs') ? 'settings' : null;
+    },
+  });
+  const [section, sectionTab] = page.split(':') as [MoreSection, string | undefined];
 
   // Business form state
   const [businessName, setBusinessName] = useState('');
@@ -290,39 +303,84 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     return round2(credits - debits);
   }, [accounts, journalEntries, closingDate]);
 
+  // The business record also changes by itself (another device, a new voucher number). A field the person has
+  // edited is left as typed; the others follow the record.
+  const loadedForm = useRef<{ key: string; values: Record<string, unknown> } | null>(null);
   useEffect(() => {
     if (!business) return;
-    setBusinessName(business.businessName || '');
-    setOwnerName(business.ownerName || '');
-    setPhone(business.phone || '');
-    setAddress(business.address || '');
-    setCity(business.city || '');
-    setNtn(business.ntn || '');
-    setStrn(business.strn || '');
-    setCurrency(business.currency || 'PKR');
-    setLanguage(business.language || 'en');
-    setDateFormat(business.dateFormat || 'DD-MM-YYYY');
-    setNumberFormatLocale(business.numberFormatLocale || 'en-US');
-    setAmountDecimals(business.amountDecimals === 0 || business.amountDecimals === 1 ? business.amountDecimals : 2);
-    setCurrencySymbol(business.currencySymbol || '');
-    setStockMethod(business.inventoryValuationMethod === 'fifo' ? 'fifo' : 'weighted_avg');
-    setExchangeRates(business.exchangeRates || []);
-    setFyStart(business.financialYearStart || '');
-    setFyEnd(business.financialYearEnd || '');
-    if (business.financialYearEnd && business.financialYearEnd <= todayISO()) setClosingDate(business.financialYearEnd);
-    setInvoiceFooter(business.invoiceFooter || '');
-    setWebsite(business.website || '');
-    setCountry(business.country || 'Pakistan');
-    setDefaultTerms(business.defaultTerms || '');
-    setBankDetails(business.bankDetails || '');
-    setEnableYearPrefix(Boolean(business.enableYearPrefix));
+    const values = {
+      businessName: business.businessName || '',
+      ownerName: business.ownerName || '',
+      phone: business.phone || '',
+      address: business.address || '',
+      city: business.city || '',
+      ntn: business.ntn || '',
+      strn: business.strn || '',
+      currency: business.currency || 'PKR',
+      language: business.language || 'en',
+      dateFormat: business.dateFormat || 'DD-MM-YYYY',
+      numberFormatLocale: business.numberFormatLocale || 'en-US',
+      amountDecimals: (business.amountDecimals === 0 || business.amountDecimals === 1 ? business.amountDecimals : 2) as 0 | 1 | 2,
+      currencySymbol: business.currencySymbol || '',
+      stockMethod: (business.inventoryValuationMethod === 'fifo' ? 'fifo' : 'weighted_avg') as 'weighted_avg' | 'fifo',
+      exchangeRates: business.exchangeRates || [],
+      fyStart: business.financialYearStart || '',
+      fyEnd: business.financialYearEnd || '',
+      invoiceFooter: business.invoiceFooter || '',
+      website: business.website || '',
+      country: business.country || 'Pakistan',
+      defaultTerms: business.defaultTerms || '',
+      bankDetails: business.bankDetails || '',
+      enableYearPrefix: Boolean(business.enableYearPrefix),
+      signatory: activeBusinessId ? getSignatoryName(activeBusinessId, business.ownerName || '') : '',
+      prefixes: { ...DEFAULT_PREFIXES, ...(business.prefixes || {}) } as Record<string, string>,
+      sequences: { ...DEFAULT_SEQUENCES, ...(business.sequences || {}) } as Record<string, number>,
+    };
+    const key = `${activeBusinessId}|${business.businessId || ''}`;
+    const before = loadedForm.current?.key === key ? (loadedForm.current.values as typeof values) : null;
+    loadedForm.current = { key, values };
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const follow = <K extends keyof typeof values>(name: K, set: React.Dispatch<React.SetStateAction<(typeof values)[K]>>) =>
+      set((typed) => (!before || same(typed, before[name]) ? values[name] : typed));
+    // Numbering is followed one box at a time, so an edited prefix does not freeze the other counters.
+    const followEach = <V,>(next: Record<string, V>, old: Record<string, V> | undefined, set: React.Dispatch<React.SetStateAction<Record<string, V>>>) =>
+      set((typed) => {
+        if (!old) return next;
+        const merged = { ...next };
+        for (const k of Object.keys(typed)) if (!same(typed[k], old[k])) merged[k] = typed[k];
+        return merged;
+      });
+    follow('businessName', setBusinessName);
+    follow('ownerName', setOwnerName);
+    follow('phone', setPhone);
+    follow('address', setAddress);
+    follow('city', setCity);
+    follow('ntn', setNtn);
+    follow('strn', setStrn);
+    follow('currency', setCurrency);
+    follow('language', setLanguage);
+    follow('dateFormat', setDateFormat);
+    follow('numberFormatLocale', setNumberFormatLocale);
+    follow('amountDecimals', setAmountDecimals);
+    follow('currencySymbol', setCurrencySymbol);
+    follow('stockMethod', setStockMethod);
+    follow('exchangeRates', setExchangeRates);
+    follow('fyStart', setFyStart);
+    follow('fyEnd', setFyEnd);
+    follow('invoiceFooter', setInvoiceFooter);
+    follow('website', setWebsite);
+    follow('country', setCountry);
+    follow('defaultTerms', setDefaultTerms);
+    follow('bankDetails', setBankDetails);
+    follow('enableYearPrefix', setEnableYearPrefix);
+    follow('signatory', setSignatoryInput);
+    followEach(values.prefixes, before?.prefixes, setPrefixes);
+    followEach(values.sequences, before?.sequences, setSequences);
+    if (values.fyEnd && values.fyEnd <= todayISO() && values.fyEnd !== before?.fyEnd) setClosingDate(values.fyEnd);
     if (activeBusinessId) {
       setLogoPreview(getBusinessLogo(activeBusinessId));
       setStampPreview(getBusinessStamp(activeBusinessId));
-      setSignatoryInput(getSignatoryName(activeBusinessId, business.ownerName || ''));
     }
-    setPrefixes({ ...DEFAULT_PREFIXES, ...(business.prefixes || {}) });
-    setSequences({ ...DEFAULT_SEQUENCES, ...(business.sequences || {}) });
   }, [business, activeBusinessId]);
 
   // The Change Language page: pick, then Save.
@@ -475,14 +533,29 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
   const handleAddTax = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBusinessId || !taxName.trim() || !can('manageBusiness')) return;
-    await saveTaxRate(activeBusinessId, {
-      name: taxName.trim(),
-      rate: Number(taxRateVal) || 0,
-      taxType,
-      isActive: true,
-    });
-    setTaxName('');
-    setTaxRateVal('');
+    setErrorNotice(null);
+    try {
+      await saveTaxRate(activeBusinessId, {
+        name: taxName.trim(),
+        rate: Number(taxRateVal) || 0,
+        taxType,
+        isActive: true,
+      });
+      setTaxName('');
+      setTaxRateVal('');
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Could not save the tax rate. Please try again.'));
+    }
+  };
+
+  const toggleTaxRate = async (tr: TaxRate) => {
+    if (!activeBusinessId || !can('manageBusiness')) return;
+    setErrorNotice(null);
+    try {
+      await saveTaxRate(activeBusinessId, { id: tr.id, name: tr.name, rate: tr.rate, taxType: tr.taxType, isActive: !tr.isActive });
+    } catch (err) {
+      setErrorNotice(getFriendlyErrorMessage(err, 'Could not save the tax rate. Please try again.'));
+    }
   };
 
   const ur = business?.language === 'ur';
@@ -665,7 +738,12 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
         </div>
       )}
 
-      {section === 'workspace' && <BusinessSecurityPanel />}
+      {section === 'workspace' && (
+        <BusinessSecurityPanel
+          section={(sectionTab as SecurityPanelSection | undefined) || 'businesses'}
+          onSection={(tab) => setSection(tab === 'businesses' ? 'workspace' : `workspace:${tab}`)}
+        />
+      )}
 
       {savedNotice && (
         <div className="bg-emerald-50 border border-emerald-200 text-[#087C46] text-xs font-semibold px-4 py-2 rounded-xl">
@@ -1293,17 +1371,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
                   </div>
                   <div className="flex items-center gap-3">
                     <button
-                      onClick={() =>
-                        activeBusinessId &&
-                        can('manageBusiness') &&
-                        saveTaxRate(activeBusinessId, {
-                          id: tr.id,
-                          name: tr.name,
-                          rate: tr.rate,
-                          taxType: tr.taxType,
-                          isActive: !tr.isActive,
-                        })
-                      }
+                      onClick={() => void toggleTaxRate(tr)}
                       className={`text-xs font-semibold px-2 py-1 rounded-xl cursor-pointer ${
                         tr.isActive
                           ? 'bg-emerald-50 text-[#087C46]'
@@ -1419,7 +1487,13 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       )}
 
       {section === 'help' && <HelpPanel />}
-      {section === 'subscription' && <SubscriptionPanel onOpenTerms={() => setSection('help')} />}
+      {section === 'subscription' && (
+        <SubscriptionPanel
+          tab={sectionTab === 'about' ? 'about' : 'buy'}
+          onTab={(tab) => setSection(tab === 'about' ? 'subscription:about' : 'subscription')}
+          onOpenTerms={() => setSection('help')}
+        />
+      )}
 
       {section === 'backup' && (
         <>

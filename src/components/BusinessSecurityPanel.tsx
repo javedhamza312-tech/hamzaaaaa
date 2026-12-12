@@ -92,7 +92,9 @@ export type SecurityPanelSection =
   | 'security';
 
 interface BusinessSecurityPanelProps {
-  initialSection?: SecurityPanelSection;
+  /** The open tab; the page that shows the panel keeps it in the address. */
+  section: SecurityPanelSection;
+  onSection: (section: SecurityPanelSection) => void;
 }
 
 const CURRENCIES = ['PKR', 'USD', 'AED', 'SAR', 'GBP', 'EUR', 'CAD', 'AUD'];
@@ -107,7 +109,8 @@ const COUNTRIES = [
 ];
 
 export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
-  initialSection = 'businesses',
+  section: tab,
+  onSection: setTab,
 }) => {
   const formatDate = useFormatDate();
   const {
@@ -129,7 +132,6 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
     taxProfiles,
   } = useBook();
 
-  const [tab, setTab] = useState<SecurityPanelSection>(initialSection);
   const [opsSubTab, setOpsSubTab] = useState<'suppliers' | 'warehouses' | 'expenses' | 'taxProfiles'>('suppliers');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);

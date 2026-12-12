@@ -27,8 +27,10 @@ import { downloadBackupFile } from './lib/backupDownload';
 import { isRtlLanguage, normalizeLanguage } from './lib/languages';
 import { loadWords } from './lib/loadLanguage';
 import { AppLockGate } from './components/AppLockGate';
-import { hasOpenScreen, undoOwnHistoryEntry } from './lib/useBackToClose';
+import { afterOwnBacks } from './lib/useBackToClose';
+import { openSectionRoot, syncTabUrl, tabFromPath } from './lib/routing';
 import { useOnline } from './lib/useOnline';
+import { getFriendlyErrorMessage } from './lib/errorUtils';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox, dropboxBackupExistsToday } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
@@ -45,6 +47,9 @@ const screenFiles = {
   voucher: () => import('./components/VoucherForms'),
   commercial: () => import('./components/CommercialDocModal'),
 };
+// Opened straight on another section (refresh, bookmark): fetch that screen now, not after the data is ready.
+const openedOn = typeof window === 'undefined' ? null : tabFromPath(window.location.pathname);
+if (openedOn && openedOn !== 'dashboard') void screenFiles[openedOn]().catch(() => undefined);
 const DashboardTab = React.lazy(() => screenFiles.dashboard().then((m) => ({ default: m.DashboardTab })));
 const AccountsTab = React.lazy(() => screenFiles.accounts().then((m) => ({ default: m.AccountsTab })));
 const TransactionsTab = React.lazy(() => screenFiles.transactions().then((m) => ({ default: m.TransactionsTab })));
@@ -204,25 +209,14 @@ const BookWorkspace: React.FC = () => {
   // Once a day, while the app is open, copy the business to the connected Dropbox.
   const newVersion = useNewVersionAvailable();
   const online = useOnline();
-  // The phone's back button: from another tab it returns to the Dashboard first, and only from the Dashboard does it leave the app.
-  const tabEntry = useRef(false);
+  // Every section has its own address; the phone's and browser's back button go to the previous one.
   useEffect(() => {
-    if (activeTab !== 'dashboard' && !tabEntry.current) {
-      window.history.pushState({ ...window.history.state, hpTab: true }, '');
-      tabEntry.current = true;
-    } else if (activeTab === 'dashboard' && tabEntry.current && window.history.state?.hpTab) {
-      tabEntry.current = false;
-      undoOwnHistoryEntry();
-    }
-  }, [activeTab]);
+    if (user) afterOwnBacks(() => syncTabUrl(activeTab));
+  }, [activeTab, user]);
   useEffect(() => {
-    const onBack = () => {
-      if (hasOpenScreen() || !tabEntry.current) return;
-      tabEntry.current = false;
-      setActiveTab('dashboard');
-    };
-    window.addEventListener('popstate', onBack);
-    return () => window.removeEventListener('popstate', onBack);
+    const onPop = () => setActiveTab(tabFromPath(window.location.pathname) ?? 'dashboard');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, [setActiveTab]);
   const access = useAccess(user, Boolean(user) && unlockedUid === user?.uid);
   // Only a paid (not trial, not PIN) account is limited to the number of devices it paid for.
@@ -230,6 +224,12 @@ const BookWorkspace: React.FC = () => {
   const autoBackupRef = useRef('');
   const [, setReminderTick] = useState(0);
   const [reminderBusy, setReminderBusy] = useState(false);
+  /** Something the app tried to save by itself or from the top bar and could not. */
+  const [failureNotice, setFailureNotice] = useState<{ en: string; ur: string; detail: string } | null>(null);
+  const reportFailure = (en: string, ur: string, err: unknown) => {
+    console.warn(en, err);
+    setFailureNotice({ en, ur, detail: getFriendlyErrorMessage(err, '') });
+  };
   const mayBackup = ready && Boolean(activeBusinessId) && can('exportBackup');
   useEffect(() => {
     if (!mayBackup || !user || !DROPBOX_APP_KEY || !navigator.onLine) return;
@@ -249,7 +249,13 @@ const BookWorkspace: React.FC = () => {
         const { jsonString, fileName } = await exportFullBusinessBackupJson(user, activeBusinessId, 'Automatic Dropbox backup');
         await uploadBackupToDropbox(user.uid, activeBusinessId, fileName, jsonString);
         markBackupDone(user.uid, activeBusinessId);
-      })().catch((err) => console.warn('[Backup] automatic Dropbox backup failed', err));
+      })().catch((err) =>
+        reportFailure(
+          'The automatic Dropbox backup did not work. Back up from More > Settings > Backup & Data.',
+          'ڈراپ باکس پر خودکار بیک اپ نہیں ہو سکا۔ مزید > سیٹنگز > بیک اپ اور ڈیٹا سے بیک اپ لیں۔',
+          err
+        )
+      );
     }, 8000);
     return () => window.clearTimeout(timer);
   }, [mayBackup, user, activeBusinessId, dropboxLinked]);
@@ -292,9 +298,14 @@ const BookWorkspace: React.FC = () => {
 
   const toggleLanguage = async () => {
     if (!user || !business || !activeBusinessId || !can('manageBusiness')) return;
-    await updateBusinessProfile(activeBusinessId, {
-      language: appLanguage === 'en' ? 'ur' : 'en',
-    });
+    setFailureNotice(null);
+    try {
+      await updateBusinessProfile(activeBusinessId, {
+        language: appLanguage === 'en' ? 'ur' : 'en',
+      });
+    } catch (err) {
+      reportFailure('The language could not be changed.', 'زبان تبدیل نہیں ہو سکی۔', err);
+    }
   };
 
   const navItems: Array<{ key: MainTab; label: string; icon: React.ReactNode }> = [
@@ -307,11 +318,13 @@ const BookWorkspace: React.FC = () => {
   ];
 
   const openAccounts = (category: string) => {
+    openSectionRoot('accounts');
     setAccountCategoryPreset(category);
     setNavNonce((n) => n + 1);
     setActiveTab('accounts');
   };
   const openTransactions = (filter: { status?: string; type?: string }) => {
+    openSectionRoot('transactions');
     setTransactionFilterPreset(filter);
     setNavNonce((n) => n + 1);
     setActiveTab('transactions');
@@ -323,13 +336,14 @@ const BookWorkspace: React.FC = () => {
     { key: 'dashboard', label: t.tabs.dashboard, icon: <LayoutDashboard className="w-5 h-5" />, active: activeTab === 'dashboard', onClick: () => setActiveTab('dashboard') },
     { key: 'accounts', label: t.tabs.accounts, icon: <Users className="w-5 h-5" />, active: activeTab === 'accounts', onClick: () => openAccounts('All') },
     { key: 'transactions', label: t.tabs.transactions, icon: <ArrowLeftRight className="w-5 h-5" />, active: activeTab === 'transactions', onClick: () => openTransactions({}) },
-    { key: 'reports', label: t.tabs.reports, icon: <BarChart3 className="w-5 h-5" />, active: activeTab === 'reports', onClick: () => setActiveTab('reports') },
+    { key: 'reports', label: t.tabs.reports, icon: <BarChart3 className="w-5 h-5" />, active: activeTab === 'reports', onClick: () => { openSectionRoot('reports'); setNavNonce((n) => n + 1); setActiveTab('reports'); } },
     {
       key: 'more',
       label: t.tabs.more,
       icon: <MoreHorizontal className="w-5 h-5" />,
       active: activeTab === 'more' || activeTab === 'inventory',
       onClick: () => {
+        openSectionRoot('more');
         setNavNonce((n) => n + 1);
         setActiveTab('more');
       },
@@ -344,7 +358,20 @@ const BookWorkspace: React.FC = () => {
       {user && <AppLockGate uid={user.uid} onForgot={() => void logout()} />}
       {!online && (
         <div className="bg-amber-50 text-amber-900 text-xs text-center py-1.5 px-2 no-print" role="status" data-testid="offline-banner">
-          You are offline. What you enter is saved on this phone and goes online by itself when the internet is back.
+          {isUrdu
+            ? 'آپ آف لائن ہیں۔ محفوظ شدہ ریکارڈ دیکھ سکتے ہیں۔ انوائس، ادائیگی، واؤچر اور اسٹاک کی درستگی انٹرنیٹ آنے تک محفوظ نہیں ہوگی۔ نئے اکاؤنٹ اور آئٹم اس فون پر رکھے جاتے ہیں اور بعد میں بھیج دیے جاتے ہیں۔'
+            : 'You are offline. You can see your saved records. Invoices, payments, vouchers and stock adjustments cannot be saved until the internet is back. New accounts and items are kept on this phone and sent later.'}
+        </div>
+      )}
+      {failureNotice && (
+        <div className="bg-red-50 text-red-700 text-xs text-center py-1.5 px-2 no-print flex items-center justify-center gap-3" role="alert">
+          <span>
+            {isUrdu ? failureNotice.ur : failureNotice.en}
+            {failureNotice.detail ? ` (${failureNotice.detail})` : ''}
+          </span>
+          <button type="button" onClick={() => setFailureNotice(null)} className="font-bold underline shrink-0 cursor-pointer">
+            Dismiss
+          </button>
         </div>
       )}
       {newVersion && (
@@ -368,8 +395,9 @@ const BookWorkspace: React.FC = () => {
               disabled={reminderBusy}
               onClick={() => {
                 setReminderBusy(true);
+                setFailureNotice(null);
                 downloadBackupFile(user, activeBusinessId, 'Reminder backup')
-                  .catch((err) => console.warn('[Backup] reminder backup failed', err))
+                  .catch((err) => reportFailure('The backup was not saved. Please try again.', 'بیک اپ محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔', err))
                   .finally(() => {
                     setReminderBusy(false);
                     setReminderTick((n) => n + 1);
@@ -503,6 +531,7 @@ const BookWorkspace: React.FC = () => {
                   key={item.key}
                   onClick={() => {
                     openAccount(null);
+                    openSectionRoot(item.key);
                     setNavNonce((n) => n + 1);
                     setActiveTab(item.key);
                   }}

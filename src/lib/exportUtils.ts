@@ -116,7 +116,9 @@ export async function exportInvoicePDF(
     : new jsPDF({ unit: 'mm', format: 'a4' });
 
   const currency = voucher.currencyCode || business?.currency || 'PKR';
-  const uid = business?.userId || voucher.userId || '';
+  // Logo, stamp and signature are uploaded per business. userId is the owner, which is the same id only for the
+  // owner's first business, so it is used just for old records that carry no businessId.
+  const uid = business?.businessId || business?.userId || voucher.userId || '';
   const logoDataUrl = template?.showLogo === false ? '' : getBusinessLogo(uid);
   const sigDataUrl = template?.showSignature === false ? '' : getBusinessSignature(uid);
   const stampDataUrl = getBusinessStamp(uid);
@@ -645,7 +647,7 @@ export async function exportCommercialDocPDF(
     purchase_order: 'PURCHASE ORDER',
   };
 
-  exportInvoicePDF(
+  await exportInvoicePDF(
     pseudoVoucher,
     business,
     [],

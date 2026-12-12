@@ -26,11 +26,10 @@ import { PopupHeader } from './EntryScreen';
 import { confirmDelete } from '../lib/confirmDelete';
 import { addDaysToIsoDate, defaultWarehouseName, formatCurrency, formatNumber, parsePaymentTermsDays, isService } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
-import { computeInvoiceTotals } from '../lib/invoiceTotals';
+import { computeInvoiceTotals, restoredDraftHeader, salesDraftKey } from '../lib/invoiceTotals';
 import { exportInvoicePDF } from '../lib/exportUtils';
-import { EDIT_REASON } from '../lib/correctVoucher';
 import { paidOnEntry } from '../lib/settlement';
-import { cancelVoucherWithReversal, keepEarlierSettlements, postVoucher, saveProduct } from '../services/firestoreService';
+import { postVoucher, saveProduct } from '../services/firestoreService';
 import {
   Account,
   AccountWithBalance,
@@ -53,6 +52,75 @@ import { isActiveAccount, isEligibleSalesAccount } from '../lib/chartOfAccounts'
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { NumericInput } from './NumericInput';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
+
+type PdfArgs = Parameters<typeof exportInvoicePDF>;
+
+const pdfFailed = (err: unknown) =>
+  window.alert(getFriendlyErrorMessage(err, 'The PDF could not be made. The entry itself is saved. Please try again.'));
+
+/** Downloads the invoice PDF and says so when it could not be made. */
+export async function saveInvoicePdf(...[voucher, business, payments, template]: PdfArgs): Promise<void> {
+  try {
+    await exportInvoicePDF(voucher, business, payments, template);
+  } catch (err) {
+    pdfFailed(err);
+  }
+}
+
+/**
+ * Prints the invoice PDF itself. Phone browsers cannot print a PDF from inside the page, so there it goes to the
+ * Share sheet (which offers Print), or opens, or is downloaded.
+ */
+export async function printInvoicePdf(...[voucher, business, payments, template]: PdfArgs): Promise<void> {
+  try {
+    let made: File | null = null;
+    await exportInvoicePDF(voucher, business, payments, template, (file) => {
+      made = file;
+    });
+    const file = made as File | null;
+    if (!file) throw new Error('No PDF');
+    const url = URL.createObjectURL(file);
+    // Kept long enough for the print dialog or the viewer to read it.
+    window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
+    const openOrDownload = () => {
+      if (window.open(url, '_blank')) return;
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      link.click();
+    };
+
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: voucher.voucherNumber });
+          return;
+        } catch (err) {
+          if ((err as { name?: string })?.name === 'AbortError') return;
+        }
+      }
+      openOrDownload();
+      return;
+    }
+
+    document.getElementById('invoice-print-frame')?.remove();
+    const frame = document.createElement('iframe');
+    frame.id = 'invoice-print-frame';
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    frame.onload = () => {
+      try {
+        frame.contentWindow!.focus();
+        frame.contentWindow!.print();
+      } catch {
+        openOrDownload();
+      }
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
+  } catch (err) {
+    pdfFailed(err);
+  }
+}
 
 interface AddInvoiceScreenProps {
   uid: string;
@@ -114,6 +182,9 @@ interface DraftStorageShape {
   paidAmountInput?: string;
   narration?: string;
   attachmentName?: string;
+  /** The day the draft was written, and whether the number was typed by hand. */
+  savedOn?: string;
+  numberTyped?: boolean;
 }
 
 export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
@@ -142,7 +213,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
   const seedDoc = editDraft || duplicateFrom || convertedFromDoc;
-  const draftStorageKey = uid && !seedDoc ? `hisabpro_sales_draft_${uid}` : '';
+  const draftStorageKey = uid && !seedDoc ? salesDraftKey(uid, prefillPartyId, prefillProductId) : '';
 
   const savedDraft = useMemo<DraftStorageShape | null>(() => {
     if (!draftStorageKey || typeof window === 'undefined') return null;
@@ -168,14 +239,23 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
   );
 
   // Invoice Meta
+  // A restored draft does not bring back an old date or a number that has moved on.
+  const [draftHeader] = useState(() =>
+    restoredDraftHeader(
+      savedDraft,
+      todayISO(),
+      vouchers.filter((v) => v.voucherType === 'sales' && v.status !== 'cancelled').map((v) => v.voucherNumber)
+    )
+  );
+  const numberTypedRef = useRef(Boolean(draftHeader.voucherNumber));
   const [voucherNumber, setVoucherNumber] = useState(
-    editDraft ? editDraft.voucherNumber : replaces ? replaces.voucherNumber : savedDraft?.voucherNumber || defaultNumber
+    editDraft ? editDraft.voucherNumber : replaces ? replaces.voucherNumber : draftHeader.voucherNumber || defaultNumber
   );
   const [date, setDate] = useState(
-    editDraft ? editDraft.date : keepDate && duplicateFrom ? duplicateFrom.date : savedDraft?.date || todayISO()
+    editDraft ? editDraft.date : keepDate && duplicateFrom ? duplicateFrom.date : draftHeader.date || todayISO()
   );
   const [dueDate, setDueDate] = useState(
-    editDraft ? editDraft.dueDate || editDraft.date : keepDate && duplicateFrom ? duplicateFrom.dueDate || duplicateFrom.date : savedDraft?.dueDate || todayISO()
+    editDraft ? editDraft.dueDate || editDraft.date : keepDate && duplicateFrom ? duplicateFrom.dueDate || duplicateFrom.date : draftHeader.dueDate || todayISO()
   );
   const [poNumber, setPoNumber] = useState(
     seedDoc?.poNumber || savedDraft?.poNumber || ''
@@ -344,6 +424,8 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
     if (!draftStorageKey || typeof window === 'undefined') return;
     try {
       const payload: DraftStorageShape = {
+        savedOn: todayISO(),
+        numberTyped: numberTypedRef.current,
         voucherNumber,
         date,
         dueDate,
@@ -410,6 +492,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
 
   const resetInvoiceForm = () => {
     clearDraftStorage();
+    numberTypedRef.current = false;
     setVoucherNumber(defaultNumber);
     setDate(todayISO());
     setDueDate(todayISO());
@@ -998,10 +1081,9 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
           ? validCharges.map((c) => c.label).join(', ').slice(0, 80)
           : '';
 
-      if (replaces && !saveAsDraft) {
-        await cancelVoucherWithReversal(uid, replaces, EDIT_REASON);
-      }
-      let saved = await postVoucher(uid, {
+      // Editing a posted invoice: the old one is cancelled and reversed in the same step that posts this one.
+      const saved = await postVoucher(uid, {
+        replaces,
         voucherType: 'sales',
         voucherNumber: voucherNumber.trim(),
         date,
@@ -1051,19 +1133,16 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
         termsAndConditions,
         idempotencyKey: editDraft?.id ? undefined : idempotencyKeyRef.current,
       });
-      if (replaces && !saveAsDraft) saved = await keepEarlierSettlements(uid, replaces, saved);
-
       clearDraftStorage();
       // The preview and the receipt screens have their own sharing.
       if (!saveAsDraft && afterAction !== 'preview' && afterAction !== 'receipt') offerMessage({ voucher: saved });
       const chosenTpl = invoiceTemplates.find((t) => t.id === templateId) || null;
 
       if (afterAction === 'pdf') {
-        exportInvoicePDF(saved, business, [], chosenTpl);
+        await saveInvoicePdf(saved, business, [], chosenTpl);
         onClose();
       } else if (afterAction === 'print') {
-        exportInvoicePDF(saved, business, [], chosenTpl);
-        window.print();
+        await printInvoicePdf(saved, business, [], chosenTpl);
         onClose();
       } else if (afterAction === 'receipt') {
         onOpenReceipt(saved);
@@ -1156,7 +1235,10 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
               <input
                 type="text"
                 value={voucherNumber}
-                onChange={(e) => setVoucherNumber(e.target.value)}
+                onChange={(e) => {
+                  numberTypedRef.current = true;
+                  setVoucherNumber(e.target.value);
+                }}
                 className="text-left text-[14px] sm:text-[15px] text-black bg-transparent outline-none border-b border-transparent focus:border-[#087C46] py-0.5 w-full min-w-0"
               />
             </div>

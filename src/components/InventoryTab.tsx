@@ -28,6 +28,7 @@ import { takeNewItemRequest } from '../lib/firstSteps';
 import { computeWarehouseStock, defaultWarehouseName, isService, SERVICE_CATEGORY } from '../lib/accountingEngine';
 import { productLedger } from '../lib/productActivity';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { useSubPage } from '../lib/useSubPage';
 import { computeInventoryValuation, formatCurrency, formatNumber } from '../lib/accountingEngine';
 import { compressProductThumbDataUrl } from '../lib/brandingStorage';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -46,6 +47,7 @@ import { stripCostNote } from '../lib/costing';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { NumericInput } from './NumericInput';
 import { ENTRY_CHIP, ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { BackCloses } from '../lib/useBackToClose';
 import { HeroStat, LIST_ROW_LAZY, TabHeader } from './TabHeader';
 
 type InvSubTab = 'products' | 'units' | 'services' | 'labels' | 'warehouses' | 'categories' | 'movements' | 'alerts' | 'valuation' | 'ledger';
@@ -96,7 +98,7 @@ export const InventoryTab: React.FC = () => {
   /** The saved entry being corrected: it is replaced only when the corrected one is saved. */
   const [moveReplacing, setMoveReplacing] = useState<{ movement: StockMovement; voucher: Voucher } | null>(null);
   const [editingManufacturing, setEditingManufacturing] = useState<Voucher | null>(null);
-  const [subTab, setSubTab] = useState<InvSubTab>('products');
+  const [subTab, setSubTab] = useSubPage<InvSubTab>('inventory', 'products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<StockStatusFilter>('all');
@@ -239,9 +241,10 @@ export const InventoryTab: React.FC = () => {
       computeInventoryValuation(
         stockProducts,
         stockMovements,
-        valuationViewMethod === 'product_default' ? inventoryValuationMethod : valuationViewMethod
+        valuationViewMethod === 'product_default' ? inventoryValuationMethod : valuationViewMethod,
+        vouchers
       ),
-    [stockProducts, stockMovements, valuationViewMethod, inventoryValuationMethod]
+    [stockProducts, stockMovements, valuationViewMethod, inventoryValuationMethod, vouchers]
   );
 
   const retailTotal = useMemo(
@@ -598,7 +601,7 @@ export const InventoryTab: React.FC = () => {
             <div className="grid grid-cols-3 gap-2" data-testid="stock-summary">
               {(
                 [
-                  ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements, inventoryValuationMethod).totalSelectedValue, currency), 'all'],
+                  ['Stock value', formatCurrency(computeInventoryValuation(stockProducts, stockMovements, inventoryValuationMethod, vouchers).totalSelectedValue, currency), 'all'],
                   ['Low stock', String(stockAlerts.lowStock.length), 'low'],
                   ['Out of stock', String(stockAlerts.outOfStock.length), 'out'],
                 ] as const
@@ -1204,6 +1207,8 @@ export const InventoryTab: React.FC = () => {
 
       {/* ADD / EDIT PRODUCT */}
       {productModalOpen && (
+        <>
+        <BackCloses close={() => setProductModalOpen(false)} />
         <EntryScreen
           title={`${editingProduct ? 'Edit' : 'Add'} ${serviceForm ? 'Service' : 'Product'}`}
           onClose={() => setProductModalOpen(false)}
@@ -1358,10 +1363,13 @@ export const InventoryTab: React.FC = () => {
             </datalist>
           </form>
         </EntryScreen>
+        </>
       )}
 
       {/* STOCK IN / OUT / ADJUSTMENT / TRANSFER / DAMAGED / COUNT */}
       {moveModalType && (
+        <>
+        <BackCloses close={() => setMoveModalType(null)} />
         <EntryScreen
           title={
             moveModalType === 'damaged'
@@ -1502,6 +1510,7 @@ export const InventoryTab: React.FC = () => {
             </EntrySection>
           </form>
         </EntryScreen>
+        </>
       )}
 
       {openId && products.some((p) => p.id === openId) && (

@@ -22,10 +22,12 @@ import {
   isEligibleSalesAccount,
   requireSystemAccount,
 } from './chartOfAccounts';
-import { noteUnitCost } from './costing';
+import { noteIssueCost, noteUnitCost, purchaseUnitCost } from './costing';
 import { currencyLabel, getDisplayFormat } from './displayFormat';
 import { savedAt } from './entryOrder';
 import { productsAsOf } from './stockAsOf';
+import { lineTaxableValues } from './invoiceTotals';
+import { appliedReturnCredit, reportVouchers } from './settlement';
 
 /**
  * Items in this category are services (labour, freight…): they are sold and bought like any item
@@ -882,10 +884,218 @@ function openingRate(product: Product, movements: StockMovement[]): number {
   return Number(opening ? opening.rate : product.purchaseRate) || 0;
 }
 
+/**
+ * The part of a purchase line's rate that the bill's discounts took off (line discounts plus this item's share
+ * of the invoice discount). The bill keeps stock at the price before discount, so reports take it off here.
+ */
+function discountShare(bill: Voucher, productId: string): number {
+  let gross = 0;
+  let net = 0;
+  let allNet = 0;
+  let lineDiscounts = 0;
+  for (const i of bill.items || []) {
+    const g = Math.max(0, Number(i.quantity) || 0) * Math.max(0, Number(i.rate) || 0);
+    const d = Math.min(g, Math.max(0, Number(i.discountAmount) || 0));
+    allNet += g - d;
+    lineDiscounts += d;
+    if (i.productId === productId) {
+      gross += g;
+      net += g - d;
+    }
+  }
+  if (gross <= 0) return 0;
+  const invoiceDiscount = Math.max(0, (Number(bill.discountAmount) || 0) - lineDiscounts);
+  const share = allNet > 0 ? (invoiceDiscount * net) / allNet : 0;
+  return Math.min(1, Math.max(0, (gross - net + share) / gross));
+}
+
+interface Layer {
+  qty: number;
+  rate: number;
+}
+
+/** What one movement did to stock, so that cancelling it can undo exactly that. */
+interface MoveEffect {
+  /** Layers this movement added. */
+  added: Layer[];
+  /** What it took out of the layers. */
+  taken: Layer[];
+  /** Its part of the discount average: cost before discount, and the discount. */
+  gross: number;
+  discount: number;
+  quantity: number;
+}
+
+/**
+ * Replays an item's movements oldest first. Gives the FIFO layers (cost after purchase discounts and without
+ * included tax) and the part of the stock's cost that is purchase discount.
+ */
+function replayStock(product: Product, movements: StockMovement[], bills: Map<string, Voucher>) {
+  const layers: Layer[] = [];
+  const held = { qty: 0, gross: 0, discount: 0 };
+  const effects = new Map<string, MoveEffect[]>();
+  /** Layers consumed by sales, latest last: a sales return brings these back. */
+  const sold: Layer[] = [];
+  const fallbackRate = Number(product.purchaseRate) || 0;
+
+  const average = (qty: number, gross: number, discount: number) => {
+    held.qty += qty;
+    held.gross = Math.max(0, held.gross + gross);
+    held.discount = Math.max(0, held.discount + discount);
+    if (held.qty <= 0.000001) {
+      held.qty = 0;
+      held.gross = 0;
+      held.discount = 0;
+    }
+  };
+  const discountFraction = () => (held.gross > 0 ? Math.min(1, held.discount / held.gross) : 0);
+  /** Takes `qty` off a list of layers, from the front or the back. Returns what was taken. */
+  const take = (from: Layer[], qty: number, fromBack = false): Layer[] => {
+    const out: Layer[] = [];
+    let left = qty;
+    while (left > 0.000001 && from.length > 0) {
+      const at = fromBack ? from.length - 1 : 0;
+      const layer = from[at];
+      const part = Math.min(layer.qty, left);
+      if (part > 0) out.push({ qty: part, rate: layer.rate });
+      layer.qty -= part;
+      left -= part;
+      if (layer.qty <= 0.000001) from.splice(at, 1);
+    }
+    return out;
+  };
+  const total = (list: Layer[]) => list.reduce((sum, l) => sum + l.qty, 0);
+  const value = (list: Layer[]) => list.reduce((sum, l) => sum + l.qty * l.rate, 0);
+
+  if (product.openingStock > 0) {
+    const rate = openingRate(product, movements);
+    layers.push({ qty: Number(product.openingStock), rate });
+    average(Number(product.openingStock), Number(product.openingStock) * rate, 0);
+  }
+
+  // Same day: the order the entries were saved in (a Stock In before the Stock Out that uses it).
+  const moves = movements
+    .map((mv, index) => ({ mv, index, saved: savedAt(mv.createdAt) }))
+    .sort((a, b) => a.mv.date.localeCompare(b.mv.date) || a.saved - b.saved || a.index - b.index)
+    .map((x) => x.mv);
+
+  for (const mv of moves) {
+    const q = Math.abs(Number(mv.quantity) || 0);
+    // The opening movement is the opening layer added above.
+    if (q <= 0 || (mv.voucherNumber === 'OPENING' && product.openingStock > 0)) continue;
+    const isInbound =
+      mv.movementType === 'in' ||
+      mv.movementType === 'purchase' ||
+      mv.movementType === 'sales_return' ||
+      (mv.movementType === 'adjustment' && mv.quantity > 0) ||
+      (mv.movementType === 'count' && mv.quantity > 0);
+    const isOutbound =
+      mv.movementType === 'out' ||
+      mv.movementType === 'sale' ||
+      mv.movementType === 'purchase_return' ||
+      mv.movementType === 'damaged' ||
+      (mv.movementType === 'adjustment' && mv.quantity < 0) ||
+      (mv.movementType === 'count' && mv.quantity < 0);
+    if (!isInbound && !isOutbound) continue;
+    const key = mv.voucherId || '';
+
+    // A cancellation undoes the entry it reverses: the units go back (or come off) at that entry's cost.
+    const original =
+      key && (mv.notes || '').startsWith('Cancelled #')
+        ? (effects.get(key) || []).find((e) => e.quantity > 0.000001)
+        : undefined;
+    if (original) {
+      const part = Math.min(q, original.quantity);
+      const fraction = part / original.quantity;
+      const gross = original.gross * fraction;
+      const discount = original.discount * fraction;
+      original.gross -= gross;
+      original.discount -= discount;
+      original.quantity -= part;
+      if (isInbound) {
+        const back = take(original.taken, part, true).reverse();
+        const short = part - total(back);
+        if (short > 0.000001) back.push({ qty: short, rate: back[0]?.rate ?? fallbackRate });
+        layers.unshift(...back);
+        average(part, gross, discount);
+      } else {
+        let left = part;
+        for (const layer of original.added) {
+          const used = Math.min(layer.qty, left);
+          layer.qty -= used;
+          left -= used;
+        }
+        for (let i = layers.length - 1; i >= 0; i--) if (layers[i].qty <= 0.000001) layers.splice(i, 1);
+        take(layers, left);
+        average(-part, -gross, -discount);
+      }
+      continue;
+    }
+
+    const effect: MoveEffect = { added: [], taken: [], gross: 0, discount: 0, quantity: q };
+    const bill = key ? bills.get(key) : undefined;
+    const purchaseBill =
+      bill && (mv.movementType === 'purchase' || mv.movementType === 'purchase_return') ? bill : undefined;
+    const share = purchaseBill ? discountShare(purchaseBill, mv.productId) : 0;
+    const billRate = Number(mv.rate) || 0;
+    const marked = noteUnitCost(mv.notes);
+    // Cost of one unit before discount: as noted when saved, else the entry's rate without any included tax.
+    const unit = marked ?? (purchaseBill ? purchaseUnitCost(billRate, { subtotal: Number(purchaseBill.subtotal) || 0, taxAmount: Number(purchaseBill.taxAmount) || 0, taxMode: purchaseBill.taxMode }) : billRate);
+
+    if (mv.movementType === 'sales_return') {
+      // Goods coming back keep the cost they left at, never the price they were sold for.
+      const linked = bill?.linkedVoucherId ? (effects.get(bill.linkedVoucherId) || []).flatMap((e) => e.taken) : [];
+      const source = linked.length > 0 ? linked.map((l) => ({ ...l })) : sold.map((l) => ({ ...l }));
+      const back = take(source, q, true).reverse();
+      take(sold, total(back), true);
+      const short = q - total(back);
+      if (short > 0.000001) back.push({ qty: short, rate: noteIssueCost(mv.notes) || fallbackRate });
+      const cost = value(back);
+      const fraction = discountFraction();
+      effect.added = back;
+      effect.gross = fraction < 1 ? cost / (1 - fraction) : cost;
+      effect.discount = effect.gross - cost;
+      layers.unshift(...back);
+      average(q, effect.gross, effect.discount);
+    } else if (isInbound) {
+      const before = marked ?? (unit > 0 ? unit : fallbackRate);
+      const off = Math.min(before, billRate * share);
+      const layer = { qty: q, rate: before - off };
+      effect.added = [layer];
+      effect.gross = q * before;
+      effect.discount = q * off;
+      layers.push(layer);
+      average(q, effect.gross, effect.discount);
+    } else {
+      if (purchaseBill) {
+        effect.gross = q * unit;
+        effect.discount = q * Math.min(unit, billRate * share);
+      } else if (held.qty > 0) {
+        const part = Math.min(1, q / held.qty);
+        effect.gross = held.gross * part;
+        effect.discount = held.discount * part;
+      }
+      effect.taken = take(layers, q);
+      if (mv.movementType === 'sale') sold.push(...effect.taken.map((l) => ({ ...l })));
+      average(-q, -effect.gross, -effect.discount);
+    }
+
+    if (key) {
+      const list = effects.get(key);
+      if (list) list.push(effect);
+      else effects.set(key, [effect]);
+    }
+  }
+
+  return { layers, discountFraction: discountFraction() };
+}
+
 export function computeInventoryValuation(
   products: Product[],
   stockMovements: StockMovement[],
-  methodOverride?: 'weighted_avg' | 'fifo'
+  methodOverride?: 'weighted_avg' | 'fifo',
+  /** With these, purchase discounts (and included tax on old bills) are left out of the stock value. */
+  vouchers: Voucher[] = []
 ): {
   items: ProductInventoryValuation[];
   totalWeightedValue: number;
@@ -898,53 +1108,14 @@ export function computeInventoryValuation(
     arr.push(m);
     movementsByProduct.set(m.productId, arr);
   }
+  const bills = new Map(vouchers.map((v) => [v.id, v]));
 
   const items: ProductInventoryValuation[] = products.map((p) => {
     const method = methodOverride || p.valuationMethod || 'weighted_avg';
     const qtyOnHand = Math.max(0, Number(p.currentStock) || 0);
 
-    // FIFO layers built chronologically from opening stock + incoming layers - outgoing sales/out/damaged
-    const layers: Array<{ qty: number; rate: number }> = [];
-    if (p.openingStock > 0) {
-      layers.push({ qty: Number(p.openingStock), rate: openingRate(p, movementsByProduct.get(p.id) || []) });
-    }
-    // Same day: the order the entries were saved in (a Stock In before the Stock Out that uses it).
-    const moves = (movementsByProduct.get(p.id) || [])
-      .map((mv, index) => ({ mv, index, saved: savedAt(mv.createdAt) }))
-      .sort((a, b) => a.mv.date.localeCompare(b.mv.date) || a.saved - b.saved || a.index - b.index)
-      .map((x) => x.mv);
-    for (const mv of moves) {
-      const q = Math.abs(Number(mv.quantity) || 0);
-      // The opening movement is the opening layer added above.
-      if (q <= 0 || (mv.voucherNumber === 'OPENING' && p.openingStock > 0)) continue;
-      const isInbound =
-        mv.movementType === 'in' ||
-        mv.movementType === 'purchase' ||
-        mv.movementType === 'sales_return' ||
-        (mv.movementType === 'adjustment' && mv.quantity > 0) ||
-        (mv.movementType === 'count' && mv.quantity > 0);
-      if (isInbound) {
-        layers.push({ qty: q, rate: Number(mv.rate) || Number(p.purchaseRate) || 0 });
-      } else if (
-        mv.movementType === 'out' ||
-        mv.movementType === 'sale' ||
-        mv.movementType === 'purchase_return' ||
-        mv.movementType === 'damaged' ||
-        (mv.movementType === 'adjustment' && mv.quantity < 0) ||
-        (mv.movementType === 'count' && mv.quantity < 0)
-      ) {
-        let toConsume = q;
-        while (toConsume > 0 && layers.length > 0) {
-          if (layers[0].qty <= toConsume) {
-            toConsume -= layers[0].qty;
-            layers.shift();
-          } else {
-            layers[0].qty -= toConsume;
-            toConsume = 0;
-          }
-        }
-      }
-    }
+    // FIFO layers built chronologically from opening stock + incoming layers - outgoing sales/out/damaged.
+    const { layers, discountFraction } = replayStock(p, movementsByProduct.get(p.id) || [], bills);
 
     let fifoValue = 0;
     const fifoTotalQty = layers.reduce((s, l) => s + l.qty, 0);
@@ -965,13 +1136,13 @@ export function computeInventoryValuation(
       fifoValue = round2(val);
     }
 
-    // Average cost: the item's own cost rate. An item that has stock but no cost rate (it was never bought or
-    // costed, only moved with Stock In / Manufacturing) is valued at the average of what its recorded
-    // movements cost, never at zero while FIFO shows a value.
+    // Average cost: the item's own cost rate, less the purchase discounts still in the stock. An item that has
+    // stock but no cost rate (it was never bought or costed, only moved with Stock In / Manufacturing) is valued
+    // at the average of what its recorded movements cost, never at zero while FIFO shows a value.
     const ownRate = Number(p.purchaseRate) || 0;
     const layerQty = layers.reduce((sum, l) => sum + l.qty, 0);
     const layerAverage = layerQty > 0 ? layers.reduce((sum, l) => sum + l.qty * l.rate, 0) / layerQty : 0;
-    const weightedAvgValue = round2(qtyOnHand * (ownRate > 0 ? ownRate : layerAverage));
+    const weightedAvgValue = round2(qtyOnHand * (ownRate > 0 ? ownRate * (1 - discountFraction) : layerAverage));
 
     const selectedValue = method === 'fifo' ? fifoValue : weightedAvgValue;
     return {
@@ -1151,21 +1322,52 @@ export interface AgingRow {
   totalOutstanding: number;
 }
 
+/** Per invoice or bill, what entries dated after `date` took off its balance. */
+function settledAfter(vouchers: Voucher[], side: 'receivable' | 'payable', date: string): Map<string, number> {
+  const money = side === 'receivable' ? 'receipt' : 'payment';
+  const refund = side === 'receivable' ? 'payment' : 'receipt';
+  const returns = side === 'receivable' ? ['sales_return', 'credit_note'] : ['purchase_return', 'debit_note'];
+  const live = (v: Voucher) => v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft;
+  const byId = new Map(vouchers.map((v) => [v.id, v]));
+  const copies = new Map(vouchers.filter(live).map((v) => [`${v.voucherType}|${v.voucherNumber}`, v]));
+  const out = new Map<string, number>();
+  for (const v of vouchers) {
+    if (!v.linkedVoucherId || !live(v) || v.date.slice(0, 10) <= date) continue;
+    let target = byId.get(v.linkedVoucherId);
+    // The invoice was edited afterwards: the balance now sits on its corrected copy.
+    if (target && !live(target)) target = copies.get(`${target.voucherType}|${target.voucherNumber}`);
+    if (!target) continue;
+    let amount = 0;
+    if (v.voucherType === money) amount = v.grandTotal || 0;
+    else if (v.voucherType === refund) amount = -(v.grandTotal || 0);
+    else if (returns.includes(v.voucherType)) amount = Math.max(0, (v.grandTotal || 0) - (v.paidAmount || 0));
+    if (amount) out.set(target.id, addMoney(out.get(target.id) || 0, amount));
+  }
+  return out;
+}
+
 export function generateAgingReport(params: {
   vouchers: Voucher[];
   side: 'receivable' | 'payable';
   asOfDate: string;
+  /** A chosen date: leave out later bills and give back what was settled after it. */
+  atDate?: boolean;
 }): { rows: AgingRow[]; totals: Omit<AgingRow, 'accountId' | 'partyName'> } {
   const { vouchers, side, asOfDate } = params;
   const targetType = side === 'receivable' ? 'sales' : 'purchase';
   const asOfMs = new Date(`${asOfDate.slice(0, 10)}T00:00:00Z`).getTime();
 
+  const settledLater = params.atDate ? settledAfter(vouchers, side, asOfDate.slice(0, 10)) : new Map<string, number>();
+
   const map = new Map<string, AgingRow>();
   for (const v of vouchers) {
     if (v.voucherType !== targetType) continue;
     if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
-    if (v.status === 'paid') continue; // marked paid by the person: it no longer ages
-    const rem = round2(Number(v.remainingAmount) || 0);
+    if (params.atDate && v.date.slice(0, 10) > asOfDate.slice(0, 10)) continue;
+    let rem = round2(Number(v.remainingAmount) || 0);
+    if (v.status === 'paid' && rem > 0.009) continue; // marked paid by the person: it no longer ages
+    const back = Math.min(Number(v.paidAmount) || 0, Math.max(0, settledLater.get(v.id) || 0));
+    if (back > 0) rem = round2(Math.min(Number(v.grandTotal) || 0, rem + back));
     if (rem <= 0.009) continue;
 
     const refDate = (v.dueDate || v.date).slice(0, 10);
@@ -1261,11 +1463,12 @@ export function generateProductAndCustomerAnalytics(params: {
     }
   }
 
+  const applied = appliedReturnCredit(vouchers);
   const prodMap = new Map<string, ProductProfitabilityRow>();
   const custMap = new Map<string, PartyAnalyticsRow>();
   const suppMap = new Map<string, PartyAnalyticsRow>();
 
-  for (const v of vouchers) {
+  for (const v of reportVouchers(vouchers)) {
     if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) continue;
     if (dateFrom && v.date < dateFrom) continue;
     if (dateTo && v.date > dateTo) continue;
@@ -1287,14 +1490,27 @@ export function generateProductAndCustomerAnalytics(params: {
           const share = totalWeight > 0 ? weight(i) / totalWeight : 0;
           return round2(posted * share);
         }
+        // "Return goods to stock" switched off: no goods came back, so no cost did.
+        if (v.returnStock === false && v.voucherType !== 'sales') return 0;
         return round2((costLookup.get(i.productId) || 0) * qtySigned);
       };
 
-      for (const item of lines) {
+      // Revenue is what was posted to Sales: without tax and after every discount, shared over the lines.
+      const inclusiveTax = v.taxMode === 'inclusive' ? Number(v.taxAmount) || 0 : 0;
+      const netSale =
+        Number(v.subtotal) > 0 ? Math.max(0, subMoney(subMoney(Number(v.subtotal), v.discountAmount || 0), inclusiveTax)) : null;
+      const revenueWeight = (i: VoucherLineItem) => Math.max(0, Number(i.taxableAmount ?? i.lineTotal) || 0);
+      const revenueTotal = lines.reduce((s, i) => s + revenueWeight(i), 0);
+      let revenueLeft = netSale ?? 0;
+
+      for (const [index, item] of lines.entries()) {
         const qtySigned = round2((Number(item.quantity) || 0) * sign);
-        const netRevSigned = round2(
-          (Number(item.taxableAmount ?? item.lineTotal) || 0) * sign
-        );
+        let revenue = revenueWeight(item);
+        if (netSale !== null && revenueTotal > 0) {
+          revenue = index === lines.length - 1 ? revenueLeft : round2((netSale * revenue) / revenueTotal);
+          revenueLeft = subMoney(revenueLeft, revenue);
+        }
+        const netRevSigned = round2(revenue * sign);
         const itemCostSigned = costOf(item, qtySigned);
         invoiceCost = addMoney(invoiceCost, itemCostSigned);
 
@@ -1329,11 +1545,11 @@ export function generateProductAndCustomerAnalytics(params: {
       };
       if (v.voucherType === 'sales') cRow.invoiceCount += 1;
       cRow.totalVolume = addMoney(cRow.totalVolume, round2((v.grandTotal || 0) * sign));
-      cRow.paidAmount = addMoney(cRow.paidAmount, round2((v.paidAmount || 0) * sign));
+      cRow.paidAmount = addMoney(cRow.paidAmount, round2(((v.paidAmount || 0) + (applied.get(v.id) || 0)) * sign));
       if (v.voucherType === 'sales') {
         cRow.outstanding = addMoney(cRow.outstanding, v.remainingAmount || 0);
       }
-      const netSaleBase = round2(((v.subtotal || v.grandTotal || 0) - (v.discountAmount || 0)) * sign);
+      const netSaleBase = round2(((v.subtotal || v.grandTotal || 0) - (v.discountAmount || 0) - inclusiveTax) * sign);
       cRow.estimatedProfit = addMoney(cRow.estimatedProfit, subMoney(netSaleBase, invoiceCost));
       custMap.set(cKey, cRow);
     }
@@ -1352,7 +1568,7 @@ export function generateProductAndCustomerAnalytics(params: {
       };
       if (v.voucherType === 'purchase') sRow.invoiceCount += 1;
       sRow.totalVolume = addMoney(sRow.totalVolume, round2((v.grandTotal || 0) * sign));
-      sRow.paidAmount = addMoney(sRow.paidAmount, round2((v.paidAmount || 0) * sign));
+      sRow.paidAmount = addMoney(sRow.paidAmount, round2(((v.paidAmount || 0) + (applied.get(v.id) || 0)) * sign));
       if (v.voucherType === 'purchase') {
         sRow.outstanding = addMoney(sRow.outstanding, v.remainingAmount || 0);
       }
@@ -1605,7 +1821,7 @@ export function generateFinancialReports(params: {
   const trialTotalCredit = round2(trialBalance.reduce((s, r) => addMoney(s, r.credit), 0));
 
   const stockValue = (list: Product[], movements: StockMovement[]) => {
-    const v = computeInventoryValuation(list, movements, valuationMethod);
+    const v = computeInventoryValuation(list, movements, valuationMethod, vouchers);
     return valuationMethod === 'fifo' ? v : { ...v, totalSelectedValue: v.totalWeightedValue };
   };
 
@@ -1643,6 +1859,18 @@ export function generateFinancialReports(params: {
   const netSales = subMoney(byCode('SALES_MAIN'), byCode('DISCOUNT_ALLOWED'));
   const netPurchases = subMoney(byCode('PURCHASE_MAIN'), byCode('DISCOUNT_RECEIVED'));
   const cogsPosted = byCode('COST_OF_GOODS_SOLD');
+  // Shown as Net Purchases: stock is bought into the Inventory account, so those entries are purchases too.
+  // Money back on a cash purchase is saved as a receipt.
+  const cashRefunds = new Set(reportVouchers(vouchers).filter((v, i) => v !== vouchers[i]).map((v) => v.id));
+  const boughtIntoStock = journalEntries
+    .filter(
+      (e) =>
+        e.accountId === inventoryAccount?.id &&
+        (['purchase', 'purchase_return', 'debit_note'].includes(e.voucherType) || cashRefunds.has(e.voucherId || '')) &&
+        (!dateFrom || e.date >= dateFrom) &&
+        (!dateTo || e.date <= dateTo)
+    )
+    .reduce((s, e) => addMoney(s, subMoney(e.debit || 0, e.credit || 0)), 0);
   const closingStockOutsideLedger = subMoney(closingStockValue, inventorySigned(balances));
 
   const grossProfit = subMoney(
@@ -1740,7 +1968,7 @@ export function generateFinancialReports(params: {
     }
   >();
 
-  const filteredVouchers = vouchers.filter((v) => {
+  const filteredVouchers = reportVouchers(vouchers).filter((v) => {
     if (v.status === 'draft' || v.status === 'cancelled' || v.isDraft) return false;
     if (dateFrom && v.date < dateFrom) return false;
     if (dateTo && v.date > dateTo) return false;
@@ -1766,7 +1994,26 @@ export function generateFinancialReports(params: {
       v.voucherType === 'debit_note';
     if (!isSaleSide && !isPurchaseSide) continue;
 
-    for (const item of v.items) {
+    // Tax charged on the invoice as a whole is on no line: the invoice itself is the row then.
+    const onInvoice = Number(v.taxAmount) > 0 && (v.taxScope === 'invoice' || !v.items.some((i) => Number(i.taxAmount) > 0));
+    const lineValues = lineTaxableValues(v);
+    const rows = onInvoice
+      ? [
+          {
+            taxName: (v.taxBreakdown || []).map((t) => t.taxName).join(' + ') || 'Sales Tax',
+            taxRate: v.taxRatePercent || (v.taxBreakdown || []).reduce((s, t) => s + (Number(t.rate) || 0), 0),
+            taxableAmount:
+              v.taxableAmount ??
+              subMoney(subMoney(v.subtotal || 0, v.discountAmount || 0), v.taxMode === 'inclusive' ? Number(v.taxAmount) || 0 : 0),
+            taxAmount: Number(v.taxAmount) || 0,
+            quantity: 0,
+            rate: 0,
+            discountAmount: 0,
+          },
+        ]
+      : v.items.map((item, n) => ({ ...item, taxableAmount: lineValues[n] }));
+
+    for (const item of rows) {
       const key = `${item.taxName || 'No Tax'}__${item.taxRate || 0}`;
       const existing = taxMap.get(key) || {
         taxName: item.taxName || 'Exempt / No Tax',
@@ -1776,9 +2023,7 @@ export function generateFinancialReports(params: {
         purchaseTaxable: 0,
         inputTax: 0,
       };
-      const taxable = round2(
-        (item.taxableAmount ?? item.quantity * item.rate - item.discountAmount) * sign
-      );
+      const taxable = round2((item.taxableAmount ?? 0) * sign);
       const tax = round2((item.taxAmount || 0) * sign);
 
       if (isSaleSide) {
@@ -1805,7 +2050,7 @@ export function generateFinancialReports(params: {
     closingStockValue,
     closingStockFifoValue,
     netSales,
-    netPurchases,
+    netPurchases: addMoney(netPurchases, boughtIntoStock),
     grossProfit,
     otherIncome,
     operatingExpenses,
@@ -1860,6 +2105,31 @@ export function computeReportPeriod(
   const start = new Date(Date.UTC(startYear, fyMonth - 1, fyDay));
   const end = new Date(Date.UTC(startYear + 1, fyMonth - 1, fyDay) - 86400000);
   return { from: iso(start), to: iso(end) };
+}
+
+/**
+ * The period to compare with. Whole months (or month-to-date of more than a week) are compared with the same
+ * number of calendar months before; other ranges with the same number of days just before.
+ */
+export function previousPeriod(dateFrom: string, dateTo: string, todayIso: string): { prevFrom: string; prevTo: string } {
+  const end = dateTo || todayIso;
+  const start = dateFrom || `${end.slice(0, 7)}-01`;
+  const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const spanDays = Math.max(1, Math.round((ms(end) - ms(start)) / 86400000) + 1);
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const monthEnd = ed === new Date(Date.UTC(ey, em, 0)).getUTCDate();
+  if (sd === 1 && end >= start && (!dateFrom || monthEnd || spanDays > 7)) {
+    const months = (ey - sy) * 12 + (em - sm) + 1;
+    const lastDay = new Date(Date.UTC(ey, em - months, 0)).getUTCDate();
+    return {
+      prevFrom: iso(Date.UTC(sy, sm - 1 - months, 1)),
+      prevTo: iso(Date.UTC(ey, em - 1 - months, monthEnd ? lastDay : Math.min(ed, lastDay))),
+    };
+  }
+  const prevEnd = ms(start) - 86400000;
+  return { prevFrom: iso(prevEnd - (spanDays - 1) * 86400000), prevTo: iso(prevEnd) };
 }
 
 /**

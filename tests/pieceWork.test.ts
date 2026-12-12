@@ -59,13 +59,14 @@ check('pennies: 333 pieces at 0.33 is exactly 109.89', () => {
   assert.equal(entryAmount(3, 0.1), 0.3);
   assert.equal(entryAmount(1.5, 3), 4.5);
 });
-check('summaries: newest week first, still-to-give counts only weeks that are owed', () => {
+check('summaries: newest week first, still-to-give takes off what was overpaid in another week', () => {
   const recs = [day('a', '2026-12-07', 100, 10), pay('p1', 1500, 'v1'), day('b', '2026-12-14', 50, 10, '2026-12-14')];
   const s = weekSummaries(recs, [live('v1')]);
   assert.deepEqual(s.weeks.map((w) => w.weekStart), ['2026-12-14', '2026-12-07']);
   assert.equal(s.weeks[0].balance, 500);
   assert.equal(s.weeks[1].balance, -500);
-  assert.equal(s.toGive, 500);
+  assert.equal(s.toGive, 0);
+  assert.equal(weekSummaries([...recs, day('c', '2026-12-15', 30, 10, '2026-12-14')], [live('v1')]).toGive, 300);
 });
 check('validation', () => {
   assert.deepEqual(validatePieces({ pieces: 10, rate: 5, date: '2026-12-08', weekStart: W }), []);

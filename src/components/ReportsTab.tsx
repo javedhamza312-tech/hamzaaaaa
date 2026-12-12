@@ -26,6 +26,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useBook, useFormatDate } from '../context/BookContext';
+import { useSubPage } from '../lib/useSubPage';
 import { TabHeader } from './TabHeader';
 import { ReportTable, SummaryCards, StatementView, type ReportLayout } from './ReportViews';
 import { buildCashFlow, buildProfitAndLoss, buildTradingAccount, statementRows, type Statement } from '../lib/statements';
@@ -45,9 +46,11 @@ import {
   generateFinancialReports,
   generateProductAndCustomerAnalytics,
   isService,
+  previousPeriod,
 } from '../lib/accountingEngine';
 import { payrollReport, pieceReport } from '../lib/workReports';
 import { exportReportCSV, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
+import { productsAsOf } from '../lib/stockAsOf';
 import { round2, todayISO } from '../types/accounting';
 
 type ReportKey =
@@ -110,24 +113,18 @@ const REPORT_GROUPS: Array<{ title: string; keys: ReportKey[] }> = [
   { title: 'Accounting Reports', keys: ['trial_balance', 'profit_loss', 'balance_sheet', 'trading_account', 'cash_flow', 'expense_report', 'inventory_valuation'] },
 ];
 
-function computePreviousPeriod(dateFrom: string, dateTo: string): { prevFrom: string; prevTo: string } {
-  const today = todayISO();
-  const endStr = dateTo || today;
-  const startStr = dateFrom || `${endStr.slice(0, 7)}-01`;
-  const startMs = new Date(`${startStr}T00:00:00Z`).getTime();
-  const endMs = new Date(`${endStr}T00:00:00Z`).getTime();
-  const spanDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
-  const prevEndMs = startMs - 86400000;
-  const prevStartMs = prevEndMs - (spanDays - 1) * 86400000;
-  const fmt = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  return { prevFrom: fmt(prevStartMs), prevTo: fmt(prevEndMs) };
-}
+const computePreviousPeriod = (dateFrom: string, dateTo: string) => previousPeriod(dateFrom, dateTo, todayISO());
 
 export const ReportsTab: React.FC = () => {
   const showDate = useFormatDate();
   const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod, employees, salarySlips, salaryPayments, pieceRecords, can } =
     useBook();
-  const [activeReport, setActiveReport] = useState<ReportKey | null>(null);
+  // The open report is part of the address (/reports/trial-balance).
+  const [reportPage, setReportPage] = useSubPage<ReportKey | 'list'>('reports', 'list', {
+    fallbackFor: (p) => ((p === 'payroll_report' || p === 'piece_report') && !can('manageExpenses') ? 'list' : null),
+  });
+  const activeReport = reportPage === 'list' ? null : reportPage;
+  const setActiveReport = (key: ReportKey | null) => setReportPage(key ?? 'list');
   const [reportSearch, setReportSearch] = useState('');
   /** Phones: the date choices stay folded so the report itself is on screen. */
   const [showFilters, setShowFilters] = useState(false);
@@ -214,6 +211,7 @@ export const ReportsTab: React.FC = () => {
         vouchers,
         side: agingSide,
         asOfDate: dateTo || todayISO(),
+        atDate: Boolean(dateTo),
       }),
     [vouchers, agingSide, dateTo]
   );
@@ -231,10 +229,11 @@ export const ReportsTab: React.FC = () => {
     [vouchers, products, journalEntries, accounts, dateFrom, dateTo]
   );
 
-  const invValuation = useMemo(
-    () => computeInventoryValuation(products.filter((p) => !isService(p)), stockMovements, inventoryValuationMethod),
-    [products, stockMovements, inventoryValuationMethod]
-  );
+  const invValuation = useMemo(() => {
+    const stock = products.filter((p) => !isService(p));
+    const atEnd = dateTo ? productsAsOf(stock, stockMovements, dateTo) : { products: stock, movements: stockMovements };
+    return computeInventoryValuation(atEnd.products, atEnd.movements, inventoryValuationMethod, vouchers);
+  }, [products, stockMovements, inventoryValuationMethod, vouchers, dateTo]);
 
   // Period comparison computation
   const periodComparison = useMemo(() => {

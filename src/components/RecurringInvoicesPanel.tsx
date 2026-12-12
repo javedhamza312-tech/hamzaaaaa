@@ -48,6 +48,7 @@ import {
   EntryTotal,
 } from './EntryScreen';
 import { PopupHeader } from './EntryScreen';
+import { BackCloses } from '../lib/useBackToClose';
 
 const FREQ_LABELS: Record<RecurringFrequency, string> = {
   daily: 'Daily',
@@ -516,6 +517,8 @@ export const RecurringInvoicesPanel: React.FC = () => {
 
       {/* Create / Edit Rule Screen */}
       {modalOpen && (
+        <>
+        <BackCloses close={() => setModalOpen(false)} />
         <EntryScreen
           title={editingRule ? 'Edit Recurring Schedule' : 'New Recurring Invoice'}
           onClose={() => setModalOpen(false)}
@@ -731,6 +734,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
             </EntrySection>
           </form>
         </EntryScreen>
+        </>
       )}
 
       {/* History Modal */}

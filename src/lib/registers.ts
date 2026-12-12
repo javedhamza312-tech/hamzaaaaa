@@ -1,5 +1,6 @@
 import { addMoney, round2, subMoney, toMinor, fromMinor, type Account, type JournalEntry, type Product, type Voucher, type VoucherLineItem } from '../types/accounting';
 import { isService } from './accountingEngine';
+import { appliedReturnCredit, reportVouchers } from './settlement';
 
 export interface RegisterItem {
   name: string;
@@ -80,7 +81,8 @@ export function buildRegister(params: {
   }
 
   const rows: RegisterRow[] = [];
-  const list = vouchers
+  const applied = appliedReturnCredit(vouchers);
+  const list = reportVouchers(vouchers)
     .filter(
       (v) =>
         types.includes(v.voucherType) &&
@@ -120,7 +122,8 @@ export function buildRegister(params: {
         // Nothing to split by (no item cost on file): put the posted cost on the first stock line.
         const first = lines.findIndex((i) => stockItem.has(i.productId));
         if (first >= 0) lineCosts[first] = postedCost;
-      } else {
+      } else if (v.returnStock !== false || sign > 0) {
+        // No goods came back with a return made without stock, so it gives no cost back.
         lineCosts = weights.map((w) => round2(w));
       }
     }
@@ -142,8 +145,8 @@ export function buildRegister(params: {
       voucherNumber: v.voucherNumber,
       poNumber: v.poNumber || '',
       quantity: round2(items.reduce((s, i) => s + i.quantity, 0)),
-      paid: round2((Number(v.paidAmount) || 0) * sign),
-      outstanding: round2((Number(v.remainingAmount) || 0) * sign),
+      paid: round2(((Number(v.paidAmount) || 0) + (applied.get(v.id) || 0)) * sign),
+      outstanding: round2(((Number(v.remainingAmount) || 0) - (applied.get(v.id) || 0)) * sign),
       value,
       revenue,
       cost,

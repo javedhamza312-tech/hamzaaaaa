@@ -393,7 +393,8 @@ export const ProductScreen: React.FC<Props> = ({ product, notice, onClose, onEdi
                       computeInventoryValuation(
                         [product],
                         stockMovements.filter((m) => m.productId === product.id),
-                        inventoryValuationMethod
+                        inventoryValuationMethod,
+                        vouchers
                       ).totalSelectedValue,
                       currency
                     )}

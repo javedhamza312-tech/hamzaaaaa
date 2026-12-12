@@ -19,10 +19,13 @@ const FEATURES = [
 ];
 
 /** More > Buy Subscription: what you get, how many devices, the price, and Buy. */
-export const SubscriptionPanel: React.FC<{ onOpenTerms: () => void }> = ({ onOpenTerms }) => {
+export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'about' | 'buy') => void; onOpenTerms: () => void }> = ({
+  tab,
+  onTab: setTab,
+  onOpenTerms,
+}) => {
   const { user, business } = useBook();
   const ur = business?.language === 'ur';
-  const [tab, setTab] = useState<'about' | 'buy'>('buy');
   const [devices, setDevices] = useState(1);
   const [note, setNote] = useState('');
   const [showManual, setShowManual] = useState(false);

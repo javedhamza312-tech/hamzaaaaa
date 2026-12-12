@@ -38,13 +38,16 @@ interface PartialPaymentModalProps {
 
 export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
   uid,
-  invoice,
+  invoice: openedWith,
   business,
   accounts,
   payments,
   onClose,
 }) => {
   useBackToClose(onClose);
+  const { vouchers, journalEntries, offerMessage } = useBook();
+  // The live record: the balance must follow payments recorded since this window opened.
+  const invoice = vouchers.find((v) => v.id === openedWith.id) || openedWith;
   const formatDate = useFormatDate();
   const currency = business?.currency || 'PKR';
   const isSalesSide = invoice.voucherType === 'sales';
@@ -94,7 +97,6 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
     }
   };
 
-  const { vouchers, journalEntries, offerMessage } = useBook();
   const [applyingCredit, setApplyingCredit] = useState(false);
   const partyAccount = useMemo(
     () => accounts.find((a) => a.id === invoice.partyAccountId) || null,
@@ -444,7 +446,11 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => exportPaymentReceiptPDF(p, invoice, business)}
+                          onClick={() =>
+                            void exportPaymentReceiptPDF(p, invoice, business).catch((err) =>
+                              setError(getFriendlyErrorMessage(err, 'The receipt PDF could not be made. Please try again.'))
+                            )
+                          }
                           title="Download Payment Receipt PDF"
                           className="p-1.5 border border-slate-300 rounded text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >

@@ -24,6 +24,7 @@ import { cancelVoucherWithReversal, createAccount, deleteEmployee, deleteSalaryP
 import { fromMinor, toMinor, todayISO } from '../types/accounting';
 import { DateField } from './DateField';
 import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen';
+import { BackCloses } from '../lib/useBackToClose';
 import { NumericInput } from './NumericInput';
 import { TabHeader } from './TabHeader';
 
@@ -163,13 +164,14 @@ export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ 
   const [status, setStatus] = useState<Employee['status']>('active');
   const [staffError, setStaffError] = useState('');
 
-  // Everyone still working, plus anyone who has a slip or a payment this month (so people who left are not lost).
+  // Everyone still working, plus anyone who has a slip or a payment this month or is still owed salary (so people who left are not lost).
   const voucherMap = useMemo(() => new Map(vouchers.map((v) => [v.id, v])), [vouchers]);
   const rows = useMemo(() => {
-    const ids = new Set<string>();
-    for (const e of employees) if (e.status === 'active') ids.add(e.id);
-    for (const s of salarySlips) if (s.month === month) ids.add(s.employeeId);
-    for (const p of salaryPayments) if (p.month === month) ids.add(p.employeeId);
+    const recorded = new Set<string>();
+    for (const s of salarySlips) if (s.month === month) recorded.add(s.employeeId);
+    for (const p of salaryPayments) if (p.month === month) recorded.add(p.employeeId);
+    const ids = new Set<string>(recorded);
+    for (const e of employees) ids.add(e.id);
     return [...ids].map((id) => {
       const emp = employees.find((e) => e.id === id);
       const slip = salarySlips.find((s) => s.employeeId === id && s.month === month);
@@ -177,7 +179,9 @@ export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ 
       const name = emp?.name || slip?.employeeName || pay?.employeeName || id;
       const employee: Employee = emp || { id, userId: '', name, monthlySalary: slip?.basic || 0, status: 'left' } as Employee;
       return { employee, slip, em: employeeMonth({ employeeId: id, month, slips: salarySlips, payments: salaryPayments, vouchers, voucherMap, employee: emp }) };
-    }).sort((a, b) => a.employee.name.localeCompare(b.employee.name));
+    })
+      .filter((r) => r.employee.status === 'active' || recorded.has(r.employee.id) || r.em.balance > 0)
+      .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   }, [employees, salarySlips, salaryPayments, vouchers, voucherMap, month]);
   // Totals come from the rows already worked out (same numbers, no second pass over the books).
   const totals = useMemo(() => {
@@ -524,6 +528,8 @@ export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ 
       })}
 
       {staffForm && (
+        <>
+        <BackCloses close={() => setStaffForm(null)} />
         <EntryScreen title={staffForm === 'new' ? (ur ? 'نیا عملہ' : 'Add Staff') : ur ? 'عملے کی تفصیل' : 'Edit Staff'} onClose={() => setStaffForm(null)} onSave={() => void saveStaff()} saving={busy} error={staffError || null}>
           <EntrySection first>
             <EntryRow label="Name">
@@ -549,6 +555,7 @@ export const PayrollPanel: React.FC<{ title: string; onBack: () => void }> = ({ 
             </EntryRow>
           </EntrySection>
         </EntryScreen>
+        </>
       )}
     </div>
   );
