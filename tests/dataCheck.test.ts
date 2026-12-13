@@ -1,6 +1,9 @@
 /** Data check: correct books are not listed, faulty ones are. Run: npx tsx tests/dataCheck.test.ts */
 import assert from 'node:assert/strict';
-import { describeFinding, runDataCheck, type DataCheckInput } from '../src/lib/dataCheck.ts';
+import fs from 'node:fs';
+import { DATA_CHECK_TEXT, dataCheckWords, runDataCheck, type DataCheckInput } from '../src/lib/dataCheck.ts';
+import { URDU } from '../src/lib/autoTranslate.ts';
+import { LANGUAGE_CODES } from '../src/lib/languages.ts';
 import { EDIT_REASON } from '../src/lib/correctVoucher.ts';
 import type { JournalEntry, PaymentRecord, Product, StockMovement, Voucher } from '../src/types/accounting.ts';
 
@@ -175,14 +178,25 @@ check('stock differs from its history', kinds({ products: [product(13)], stockMo
 // --- words
 s = cashSale();
 const all = run({ allVouchers: [s, refund(s, 100), salesReturn(s, 100, 100)], products: [product(13)], stockMovements: history });
-for (const f of all) {
-  const en = describeFinding(f, false, String);
-  const ur = describeFinding(f, true, String);
-  assert.match(en.why, /^Please check\./);
-  assert.match(ur.why, /^براہ کرم چیک کریں/);
-  assert.ok(en.title && en.open && /[؀-ۿ]/.test(ur.title + ur.open));
+const holes = (t: string) => (t.match(/\{\w+\}/g) || []).sort().join();
+for (const code of LANGUAGE_CODES) {
+  const words: Record<string, string> | null =
+    code === 'en' ? null : code === 'ur' ? URDU : JSON.parse(fs.readFileSync(new URL(`../src/lib/lang/${code}.json`, import.meta.url), 'utf8'));
+  if (words) {
+    for (const k of DATA_CHECK_TEXT) {
+      assert.ok(words[k]?.trim(), `${code} is missing: ${k}`);
+      assert.equal(holes(words[k]), holes(k), `${code} has other blanks: ${k}`);
+    }
+  }
+  for (const f of all) {
+    const info = dataCheckWords(words).describe(f, String);
+    assert.ok(info.title && info.what && info.steps.length);
+    assert.doesNotMatch([info.what, ...info.steps].join(' '), /\{\w+\}/);
+    if (f.item) assert.ok(info.what.includes(f.item));
+  }
 }
-check('every finding has words in both languages and the voucher number', [all.length, all[0].number], [2, s.voucherNumber]);
+check('every finding has words in every language, and the voucher number', [all.length, all[0].number], [2, s.voucherNumber]);
+check('figures are put into the sentence', dataCheckWords().describe(all[0], String).what.replace(/[\u2068\u2069]/g, ''), '200 was given back on this bill, but only 100 was received on it.');
 
 // --- nothing is changed
 const frozen = <T>(x: T): T => {

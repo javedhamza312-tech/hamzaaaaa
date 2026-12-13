@@ -12,6 +12,7 @@ import {
   waitLeftMs,
   waitMessage,
 } from '../lib/appLock';
+import { say } from '../lib/say';
 
 /** After this long in the background the app asks for the PIN again. */
 const RELOCK_AFTER_MS = 30_000;
@@ -154,7 +155,7 @@ export const AppLockGate: React.FC<{ uid: string; onForgot: () => void }> = ({ u
           const question =
             document.documentElement.lang === 'ur'
               ? 'لاگ آؤٹ کر کے اس فون سے پن ہٹا دیں؟ آپ اپنی ای میل یا گوگل سے دوبارہ سائن ان کر سکتے ہیں۔'
-              : 'Log out and remove the PIN from this phone? You can sign in again with your email or Google.';
+              : say('Log out and remove the PIN from this phone? You can sign in again with your email or Google.');
           if (window.confirm(question)) {
             turnOffLock(uid);
             onForgot();

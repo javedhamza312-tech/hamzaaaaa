@@ -55,7 +55,11 @@ export function reportVouchers(list: Voucher[], all: Voucher[] = list): Voucher[
  * How much of each linked return or note went into reducing what was still due on its invoice. The invoice already
  * counts that as settled, so the return must not take it off the outstanding a second time.
  */
-export function appliedReturnCredit(vouchers: Voucher[]): Map<string, number> {
+export function appliedReturnCredit(
+  vouchers: Voucher[],
+  /** Payment records: an advance applied to an invoice raised its paid amount with no entry of its own. */
+  payments: Pick<PaymentRecord, 'voucherId' | 'partyAccountId' | 'amount' | 'recordType' | 'paymentAccountName'>[] = []
+): Map<string, number> {
   const live = vouchers.filter((v) => v.status !== 'cancelled' && v.status !== 'draft' && !v.isDraft);
   const byId = new Map(vouchers.map((v) => [v.id, v]));
   const linked = new Map<string, { invoice: Voucher; entries: Voucher[] }>();
@@ -68,12 +72,21 @@ export function appliedReturnCredit(vouchers: Voucher[]): Map<string, number> {
     group.entries.push(v);
     linked.set(invoice.id, group);
   }
+  const advances = new Map<string, number>();
+  for (const p of payments) {
+    // A carried record stands for money already counted: its receipts, or the advance applied to the earlier copy.
+    if (p.recordType !== 'advance_applied' || p.paymentAccountName === CARRIED_PAYMENTS) continue;
+    const first = byId.get(p.voucherId || '');
+    const invoice = first && liveSuccessor(first, vouchers);
+    if (!invoice || p.partyAccountId !== invoice.partyAccountId) continue;
+    advances.set(invoice.id, round2((advances.get(invoice.id) || 0) + (Number(p.amount) || 0)));
+  }
   const out = new Map<string, number>();
   for (const { invoice, entries } of linked.values()) {
     const sales = invoice.voucherType === 'sales';
     const money = sales ? 'receipt' : 'payment';
     const refund = sales ? 'payment' : 'receipt';
-    let room = (invoice.paidAmount || 0) - paidOnEntry(invoice);
+    let room = (invoice.paidAmount || 0) - paidOnEntry(invoice) - (advances.get(invoice.id) || 0);
     for (const v of entries) room += v.voucherType === money ? -v.grandTotal : v.voucherType === refund && v.partyAccountId ? v.grandTotal : 0;
     const returns = entries
       .filter((v) => (sales ? ['sales_return', 'credit_note'] : ['purchase_return', 'debit_note']).includes(v.voucherType))
@@ -151,7 +164,9 @@ export function liveSuccessor(v: Voucher, vouchers: Voucher[]): Voucher | null {
 export function givenBack(
   invoice: Voucher,
   vouchers: Voucher[],
-  ignoreId?: string
+  ignoreId?: string,
+  /** The payment records of the invoice and its earlier copies. */
+  payments: PaymentRecord[] = []
 ): { refunded: number; returned: number; left: number } {
   const sales = invoice.voucherType === 'sales';
   const number = (v: Voucher) => (v.voucherNumber || '').trim().toLowerCase();
@@ -179,9 +194,19 @@ export function givenBack(
   }
   const returned = sum(returns, (v) => v.paidAmount);
   // Part of what counts as paid may be returns taken off the amount due; that is not money.
-  const offsets = appliedReturnCredit([invoice, ...copies, ...linked]);
+  const offsets = appliedReturnCredit([invoice, ...copies, ...linked], payments);
   const offset = round2([...offsets.values()].reduce((s, x) => s + x, 0));
   return { refunded, returned, left: round2(Math.max(0, (invoice.paidAmount || 0) - offset - returned)) };
+}
+
+/**
+ * A cash return saved after a refund is recorded for less than the goods it brought back (see postVoucher): its
+ * quantities and rates stay as entered while its amounts are scaled down.
+ */
+export function recordedForLess(v: Voucher): boolean {
+  const items = v.items || [];
+  const goods = items.reduce((s, i) => s + round2(Math.max(0, Number(i.quantity) || 0) * Math.max(0, Number(i.rate) || 0)), 0);
+  return Number(v.subtotal) < round2(goods) - (0.01 * items.length + 0.005);
 }
 
 /** The same entry for a smaller amount. A rounding difference goes to its biggest line that is not cash or bank. */

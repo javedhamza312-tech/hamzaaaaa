@@ -1,10 +1,46 @@
 import { URDU as BASE } from './urduDictionary';
 import { URDU_APP_LOCK } from './urduDictionaryAppLock';
+import { setSayer } from './say';
+import { URDU_RECENT } from './urduDictionaryRecent';
 import { SIDE_LABELS, URDU_MORE } from './urduDictionaryMore';
 import { URDU_ERRORS } from './urduDictionaryErrors';
 import { INVOICE_LABELS_UR } from './urduInvoiceLabels';
 
-const URDU: Record<string, string> = { ...URDU_APP_LOCK, ...BASE, ...URDU_MORE, ...URDU_ERRORS };
+export const URDU: Record<string, string> = { ...URDU_RECENT, ...URDU_APP_LOCK, ...BASE, ...URDU_MORE, ...URDU_ERRORS };
+
+/** Sentences with a figure or name in them. The word lists hold them with the same {blanks}. */
+export const SENTENCES = [
+  'Too many wrong tries. Wait {n} seconds.',
+  'Backup downloaded: {n}',
+  'Refunded {n} and restored invoice balance.',
+  'Money was already refunded on this invoice. At most {n} can be paid back now; enter that or less as paid. The goods still come back.',
+  'Restore complete: {a} records restored, {b} existing skipped. {c} not restored, see below.',
+  'Restore complete: {a} records restored, {b} existing skipped.',
+  'Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.',
+  'Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.',
+];
+
+const MATCHERS = SENTENCES.map((sentence) => {
+  const names: string[] = [];
+  const source = sentence.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_, name: string) => {
+    names.push(name);
+    return '(.+?)';
+  });
+  return { sentence, names, pattern: new RegExp(`^${source}$`) };
+});
+
+function filled(text: string, dict: Record<string, string>): string | null {
+  for (const { sentence, names, pattern } of MATCHERS) {
+    const found = dict[sentence] && text.match(pattern);
+    if (found) return dict[sentence].replace(/\{(\w+)\}/g, (whole, name: string) => found[names.indexOf(name) + 1] ?? whole);
+  }
+  // Restore results: "Salary slips: 3" and "Salary slips: 3 — this payment is already recorded".
+  const counted = text.match(/^(.+?): (\d+)(?: — (.+))?$/);
+  if (counted && dict[counted[1]]) {
+    return `${dict[counted[1]]}: ${counted[2]}${counted[3] ? ` — ${dict[counted[3]] || counted[3]}` : ''}`;
+  }
+  return null;
+}
 
 /** Translates one piece of fixed text to Urdu, or returns null when it should stay as it is. */
 export function translateText(input: string, dict: Record<string, string> = URDU, urduRules = true): string | null {
@@ -13,6 +49,8 @@ export function translateText(input: string, dict: Record<string, string> = URDU
 
   const exact = dict[text];
   if (exact) return exact;
+  const sentence = filled(text, dict);
+  if (sentence) return sentence;
 
   let m: RegExpMatchArray | null;
   // "Cash-in-hand (1)", "Vouchers (3)": a label followed by a count
@@ -30,6 +68,8 @@ export function translateText(input: string, dict: Record<string, string> = URDU
   // "Sales: 900.00", "Expenses: 400.00"
   if ((m = text.match(/^Money was already refunded on this invoice\. At most (.+) can be paid back now; enter that or less as paid\. The goods still come back\.$/)))
     return `اس انوائس کی رقم پہلے ہی واپس ہو چکی ہے۔ اب زیادہ سے زیادہ ${m[1]} واپس کی جا سکتی ہے؛ ادا شدہ رقم اتنی یا اس سے کم لکھیں۔ مال پھر بھی واپس آئے گا۔`;
+  if ((m = text.match(/^Cancel return #(.+) first\. It was recorded for less because of this refund, so without the refund the (sale|purchase) would stay in the books although the goods went back\. After that, cancel the refund and enter the return again\.$/)))
+    return `پہلے واپسی #${m[1]} منسوخ کریں۔ اس رقم واپسی کی وجہ سے وہ کم رقم پر درج ہوئی تھی، اس لیے رقم واپسی ہٹانے سے ${m[2] === 'sale' ? 'فروخت' : 'خریداری'} حساب میں رہ جائے گی حالانکہ مال واپس ہو چکا ہے۔ اس کے بعد رقم واپسی منسوخ کریں اور مال کی واپسی دوبارہ درج کریں۔`;
   if ((m = text.match(/^(Sales|Expenses): (.+)$/))) return `${SIDE_LABELS[m[1]]}: ${m[2]}`;
   if ((m = text.match(/^Send WhatsApp reminder to (.+)$/))) return `${m[1]} کو واٹس ایپ یاد دہانی بھیجیں`;
   if ((m = text.match(/^Backup reminder: your last backup was (\d+) days? ago\.?$/))) return `بیک اپ کی یاد دہانی: آپ کا آخری بیک اپ ${m[1]} دن پہلے کا ہے۔`;
@@ -160,6 +200,7 @@ export function startAutoTranslate(root: HTMLElement = document.body, words?: Re
     }
   });
 
+  setSayer((english) => translateText(english, dict, urdu) ?? english);
   scan(root);
   observer.observe(root, {
     childList: true,
@@ -170,6 +211,7 @@ export function startAutoTranslate(root: HTMLElement = document.body, words?: Re
   });
 
   return () => {
+    setSayer();
     stopped = true;
     queue = new Set();
     observer.disconnect();

@@ -121,7 +121,8 @@ function closedOn(plan: InstallmentPlan): string {
 export function planReceipts(plan: PlanKey, vouchers: Voucher[], allPlans: InstallmentPlan[] = []): Voucher[] {
   const siblings = allPlans.filter((p) => p.partyAccountId === plan.partyAccountId);
   if (siblings.length < 2 || !siblings.some((p) => p.id === plan.id)) {
-    return netReceipts(plan.partyAccountId, plan.startDate, vouchers);
+    const closed = siblings.filter((p) => p.id === plan.id).map(closedOn)[0];
+    return netReceipts(plan.partyAccountId, plan.startDate, vouchers).filter((r) => !closed || r.date <= closed);
   }
   const ordered = [...siblings].sort(
     (a, b) => a.startDate.localeCompare(b.startDate) || savedAt(a.createdAt) - savedAt(b.createdAt) || a.id.localeCompare(b.id)

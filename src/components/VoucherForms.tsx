@@ -154,7 +154,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const currency = business?.currency || 'PKR';
   const activeTaxes = useMemo(() => taxRates.filter((tr) => tr.isActive), [taxRates]);
 
-  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can, warehouses, offerMessage } = useBook();
+  const { missingSystemAccounts, repairChartOfAccounts, chartRepairing, can, warehouses, offerMessage, payments } = useBook();
   const idempotencyKeyRef = useRef<string>(generateSafeId('idem'));
   const activeAccounts = useMemo(() => accounts.filter(isActiveAccount), [accounts]);
   const cashBankAccounts = useMemo(
@@ -506,8 +506,8 @@ const VoucherFormInner: React.FC<InnerProps> = ({
   const alreadyBack = useMemo(() => {
     const chosen = isReturnOrNote ? allVouchers.find((v) => v.id === linkedVoucherId) : undefined;
     const live = chosen ? liveSuccessor(chosen, allVouchers) : null;
-    return live ? givenBack(live, allVouchers, prefill?.replaces?.id) : null;
-  }, [isReturnOrNote, allVouchers, linkedVoucherId, prefill?.replaces?.id]);
+    return live ? givenBack(live, allVouchers, prefill?.replaces?.id, payments) : null;
+  }, [isReturnOrNote, allVouchers, linkedVoucherId, prefill?.replaces?.id, payments]);
 
   const invoiceTotals = useMemo(() => {
     const typedDiscount = round2(Math.max(0, Number(extraDiscount) || 0));

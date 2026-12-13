@@ -121,7 +121,7 @@ const computePreviousPeriod = (dateFrom: string, dateTo: string) => previousPeri
 
 export const ReportsTab: React.FC = () => {
   const showDate = useFormatDate();
-  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod, employees, salarySlips, salaryPayments, pieceRecords, can } =
+  const { business, accounts, journalEntries, vouchers, products, taxRates, expenses, stockMovements, t, inventoryValuationMethod, employees, salarySlips, salaryPayments, pieceRecords, can, payments } =
     useBook();
   // The open report is part of the address (/reports/trial-balance).
   const [reportPage, setReportPage] = useSubPage<ReportKey | 'list'>('reports', 'list', {
@@ -227,10 +227,11 @@ export const ReportsTab: React.FC = () => {
         products,
         journalEntries,
         accounts,
+        payments,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       }),
-    [vouchers, products, journalEntries, accounts, dateFrom, dateTo]
+    [vouchers, products, journalEntries, accounts, payments, dateFrom, dateTo]
   );
 
   const invValuation = useMemo(() => {
@@ -322,11 +323,12 @@ export const ReportsTab: React.FC = () => {
             products,
             journalEntries,
             accounts,
+            payments,
             dateFrom: dateFrom || undefined,
             dateTo: dateTo || undefined,
           })
         : null,
-    [activeReport, vouchers, products, journalEntries, accounts, dateFrom, dateTo]
+    [activeReport, vouchers, products, journalEntries, accounts, payments, dateFrom, dateTo]
   );
 
   const reportData = useMemo((): {

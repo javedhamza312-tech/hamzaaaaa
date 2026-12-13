@@ -1,4 +1,4 @@
-import { addMoney, round2, subMoney, toMinor, fromMinor, type Account, type JournalEntry, type Product, type Voucher, type VoucherLineItem } from '../types/accounting';
+import { type PaymentRecord, addMoney, round2, subMoney, toMinor, fromMinor, type Account, type JournalEntry, type Product, type Voucher, type VoucherLineItem } from '../types/accounting';
 import { isService } from './accountingEngine';
 import { appliedReturnCredit, reportVouchers } from './settlement';
 
@@ -58,6 +58,7 @@ export function buildRegister(params: {
   products?: Product[];
   journalEntries?: JournalEntry[];
   accounts?: Account[];
+  payments?: PaymentRecord[];
   dateFrom?: string;
   dateTo?: string;
 }): { rows: RegisterRow[]; totals: RegisterTotals } {
@@ -81,7 +82,7 @@ export function buildRegister(params: {
   }
 
   const rows: RegisterRow[] = [];
-  const applied = appliedReturnCredit(vouchers);
+  const applied = appliedReturnCredit(vouchers, params.payments);
   const list = reportVouchers(vouchers)
     .filter(
       (v) =>

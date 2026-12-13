@@ -48,11 +48,12 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   }, [checked, warmUp]);
 
   useEffect(() => {
-    if (!AUTH_FEATURES.apple || auth.currentUser || import.meta.env?.DEV) return;
+    // Asked only once the form is up, so it never competes with it.
+    if (!checked || !AUTH_FEATURES.apple || auth.currentUser || import.meta.env?.DEV) return;
     void isProviderConfigured(auth.app.options.apiKey || '', 'apple.com').then((ok) => {
       appleReady.current = ok;
     });
-  }, []);
+  }, [checked]);
 
   const signInWithOAuth = useCallback(async (method: OAuthMethod) => {
     if (inFlight.current) return; // ignore double taps

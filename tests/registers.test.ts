@@ -48,3 +48,13 @@ assert.ok(table.rows.every((r) => r.length === 13) && table.footer.length === 13
 assert.strictEqual(table.rows.length, 3 + 4);
 assert.strictEqual(registerTable('purchase', buildRegister({ side: 'purchase', vouchers }), String, String).columns.length, 9);
 console.log('registers: all checks passed');
+
+// Invoice of 100, 60 of it from an applied advance, then fully returned with no cash: only 40 came off the amount due.
+{
+  const inv = { id: 'a1', voucherType: 'sales', voucherNumber: 'A-1', date: '2026-12-20', partyAccountId: 'c', grandTotal: 100, paidAmount: 100, remainingAmount: 0, status: 'paid', journalLines: [{ accountCategory: 'Customers', debit: 100, credit: 0 }], items: [] };
+  const ret = { ...inv, id: 'a2', voucherType: 'sales_return', voucherNumber: 'A-2', linkedVoucherId: 'a1', paidAmount: 0, remainingAmount: 100, status: 'posted' };
+  const books = { side: 'sales' as const, vouchers: [inv, ret] as never, dateFrom: '2026-12-20', dateTo: '2026-12-20' };
+  const advance = { voucherId: 'a1', partyAccountId: 'c', amount: 60, recordType: 'advance_applied' };
+  assert.strictEqual(buildRegister({ ...books, payments: [advance] as never }).totals.outstanding, -60);
+  console.log('PASS: an applied advance is not counted as a return taken off the amount due');
+}

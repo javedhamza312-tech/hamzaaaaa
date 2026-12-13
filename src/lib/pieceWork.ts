@@ -79,7 +79,7 @@ export interface PieceWeek {
 const isLive = (v: Voucher | undefined): v is Voucher => Boolean(v) && v!.status !== 'cancelled' && v!.status !== 'draft' && !v!.isDraft;
 
 /** One entry's money. Pieces and rate may carry up to 2 decimals; the product is rounded to the paisa once. */
-export const entryAmount = (pieces: number, rate: number): number => fromMinor(Math.round(pieces * toMinor(rate)));
+export const entryAmount = (pieces: number, rate: number): number => fromMinor(Math.round((Math.round(pieces * 100) * toMinor(rate)) / 100));
 
 export function pieceWeek(params: { weekStart: string; records: PieceRecord[]; vouchers: Voucher[]; voucherMap?: Map<string, Voucher> }): PieceWeek {
   const { weekStart, records, vouchers } = params;

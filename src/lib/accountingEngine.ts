@@ -1,4 +1,5 @@
 import {
+  PaymentRecord,
   Account,
   AccountCategory,
   AccountWithBalance,
@@ -1437,6 +1438,8 @@ export function generateProductAndCustomerAnalytics(params: {
   /** With these, the cost is what was posted to Cost of Goods Sold for each sale. */
   journalEntries?: JournalEntry[];
   accounts?: Account[];
+  /** With these, an applied advance is not mistaken for a return taken off the amount due. */
+  payments?: PaymentRecord[];
   dateFrom?: string;
   dateTo?: string;
 }): {
@@ -1463,7 +1466,7 @@ export function generateProductAndCustomerAnalytics(params: {
     }
   }
 
-  const applied = appliedReturnCredit(vouchers);
+  const applied = appliedReturnCredit(vouchers, params.payments);
   const prodMap = new Map<string, ProductProfitabilityRow>();
   const custMap = new Map<string, PartyAnalyticsRow>();
   const suppMap = new Map<string, PartyAnalyticsRow>();
