@@ -534,17 +534,22 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
   // (no/foreign businessId AND a userId other than the business/actor). Read them directly by id
   // (single-document reads only need membership) so they are re-linked instead of skipped.
   const knownIds = new Set(existing.map((a) => a.id));
-  for (const def of SYSTEM_ACCOUNT_DEFINITIONS) {
-    if (knownIds.has(def.id)) continue;
-    try {
-      const snap = await getDoc(doc(db, 'businesses', businessId, 'accounts', def.id));
-      if (snap.exists()) {
-        existing.push({ ...(snap.data() as Account), id: snap.id });
-        report.hiddenFound.push(def.code);
+  // All asked at once: one after another, a new account waited for some thirty trips to the server.
+  const hidden = await Promise.all(
+    SYSTEM_ACCOUNT_DEFINITIONS.filter((def) => !knownIds.has(def.id)).map(async (def) => {
+      try {
+        const snap = await getDoc(doc(db, 'businesses', businessId, 'accounts', def.id));
+        return snap.exists() ? { def, account: { ...(snap.data() as Account), id: snap.id } } : null;
+      } catch (err) {
+        console.warn('[ChartOfAccounts] direct read failed for', def.id, err);
+        return null;
       }
-    } catch (err) {
-      console.warn('[ChartOfAccounts] direct read failed for', def.id, err);
-    }
+    })
+  );
+  for (const found of hidden) {
+    if (!found) continue;
+    existing.push(found.account);
+    report.hiddenFound.push(found.def.code);
   }
 
   // Data repair: account docs without this business's `businessId` are invisible to the
@@ -670,16 +675,17 @@ export async function ensureChartOfAccounts(businessId: string): Promise<ChartOf
   }
 
   // Verify against the server — never report success before the database confirms it.
-  for (const def of plan.toCreate) {
-    try {
-      const snap = await getDocFromServer(doc(db, 'businesses', businessId, 'accounts', def.id));
-      if (!snap.exists() || (snap.data() as Account).systemCode !== def.code) {
-        report.missingAfterRepair.push(def.code);
+  const unverified = await Promise.all(
+    plan.toCreate.map(async (def) => {
+      try {
+        const snap = await getDocFromServer(doc(db, 'businesses', businessId, 'accounts', def.id));
+        return !snap.exists() || (snap.data() as Account).systemCode !== def.code ? def.code : null;
+      } catch {
+        return `${def.code} (could not be verified — offline?)`;
       }
-    } catch {
-      report.missingAfterRepair.push(`${def.code} (could not be verified — offline?)`);
-    }
-  }
+    })
+  );
+  for (const code of unverified) if (code) report.missingAfterRepair.push(code);
   if (report.created.length || report.linked.length || report.conflicts.length) {
     console.info('[ChartOfAccounts]', report);
   }
@@ -713,12 +719,8 @@ async function provisionBusinessAccountsAndWarehouse(
   businessId: string,
   ownerUid: string
 ): Promise<void> {
-  await ensureChartOfAccounts(businessId);
-  try {
-    await ensureDefaultWarehouse(businessId, ownerUid);
-  } catch {
-    // Warehouse is non-financial; never block account provisioning on it.
-  }
+  // The two do not depend on each other. Warehouse is non-financial; never block account provisioning on it.
+  await Promise.all([ensureChartOfAccounts(businessId), ensureDefaultWarehouse(businessId, ownerUid).catch(() => undefined)]);
 }
 
 /**
