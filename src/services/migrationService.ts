@@ -5,7 +5,9 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -16,7 +18,8 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../lib/firebase';
 import { ROLE_PERMISSION_PRESETS } from '../lib/rbac';
-import { getBusinessLogo, getBusinessSignature, getBusinessStamp, getSignatoryName } from '../lib/brandingStorage';
+import { applyCloudBranding, getBusinessLogo, getBusinessSignature, getBusinessStamp, getSignatoryName } from '../lib/brandingStorage';
+import { EXTRA_COLLECTIONS, NotRestored, SkipReason, brandingFromBackup, planExtraRecords, settingsFromBackup } from '../lib/restoreExtras';
 import {
   BackupSnapshotMeta,
   MigrationReport,
@@ -493,6 +496,8 @@ export interface RestoreSummary {
   restoredCount: number;
   skippedCount: number;
   countsByCollection: Record<string, number>;
+  /** Records in the file that were left out, and why. */
+  notRestored: NotRestored[];
 }
 
 const RESTORE_STAGES: ReadonlyArray<ReadonlyArray<{ name: string; idField: string; hasUpdatedAt: boolean; hasCreatedBy: boolean }>> = [
@@ -571,6 +576,114 @@ async function restoreBalances(
     merged[type] = Math.max(Number(merged[type]) || 1, Number(next) || 1);
   }
   await updateDoc(bizRef, { sequences: merged, updatedAt: serverTimestamp() });
+}
+
+/**
+ * Instalment plans, staff, salary, piece work and settings. Runs after the books so that payment vouchers are
+ * already back. Only missing records are created; one that cannot be saved is reported, not fatal.
+ */
+async function restoreExtras(
+  actorUid: string,
+  businessId: string,
+  backup: Record<string, unknown>
+): Promise<{ restored: Record<string, number>; alreadyThere: number; notRestored: NotRestored[] }> {
+  const collections = backup.collections as Record<string, unknown>;
+  const restored: Record<string, number> = {};
+  const notRestored: NotRestored[] = [];
+  let alreadyThere = 0;
+  const reasonOf = (error: unknown): SkipReason =>
+    (error as { code?: string }).code === 'permission-denied' ? 'noPermission' : 'failed';
+  const leftOut = (name: string, reason: SkipReason, count: number) => {
+    const found = notRestored.find((n) => n.name === name && n.reason === reason);
+    if (found) found.count += count;
+    else notRestored.push({ name, reason, count });
+  };
+  const read = (name: string) => fetchTenantDocs(businessId, name, actorUid, getDocsFromServer);
+  const idsOf = async (name: string) => new Set((await read(name)).map((d) => d.ref.id));
+
+  for (const name of EXTRA_COLLECTIONS) {
+    const records = collections[name];
+    if (!Array.isArray(records) || records.length === 0) continue;
+    try {
+      const existing = (await read(name)).map((d) => ({ id: d.ref.id, data: d.data }));
+      const vouchers = name === 'employees' || name === 'installmentPlans' ? new Set<string>() : await idsOf('vouchers');
+      const accounts = name === 'installmentPlans' ? await idsOf('accounts') : new Set<string>();
+      const plan = planExtraRecords(name, records, existing, vouchers, accounts);
+      alreadyThere += plan.alreadyThere;
+      for (const [reason, count] of Object.entries(plan.notRestored)) leftOut(name, reason as SkipReason, count);
+      // One write each, so a single refused record does not take others with it.
+      for (let i = 0; i < plan.write.length; i += 20) {
+        const results = await Promise.allSettled(
+          plan.write.slice(i, i + 20).map(({ id, data }) =>
+            setDoc(doc(db, 'businesses', businessId, name, id), {
+              ...data,
+              businessId,
+              userId: actorUid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          )
+        );
+        for (const result of results) {
+          if (result.status === 'fulfilled') restored[name] = (restored[name] || 0) + 1;
+          else leftOut(name, reasonOf(result.reason), 1);
+        }
+      }
+    } catch (error) {
+      leftOut(name, reasonOf(error), records.length);
+    }
+  }
+
+  const saved = new Map(
+    (Array.isArray(collections.preferences) ? (collections.preferences as Record<string, unknown>[]) : []).map((p) => [String(p?.id), p])
+  );
+  const preference = (id: string) => doc(db, 'businesses', businessId, 'preferences', id);
+
+  for (const [id, label] of [['messaging', 'messageSettings'], ['budgets', 'budgets']] as const) {
+    const settings = saved.get(id);
+    if (!settings) continue;
+    try {
+      // Read and write in one step: settings saved meanwhile are never replaced.
+      const created = await runTransaction(db, async (tx) => {
+        if ((await tx.get(preference(id))).exists()) return false;
+        tx.set(preference(id), { ...settingsFromBackup(id, settings), businessId, updatedAt: serverTimestamp() });
+        return true;
+      });
+      if (created) restored[label] = 1;
+      else alreadyThere++;
+    } catch (error) {
+      leftOut(label, reasonOf(error), 1);
+    }
+  }
+
+  const deviceBranding = backup.deviceBranding as Record<string, unknown> | undefined;
+  if (saved.has('branding') || Object.values(deviceBranding || {}).some(Boolean)) {
+    const onDevice = {
+      logo: getBusinessLogo,
+      stamp: getBusinessStamp,
+      signature: getBusinessSignature,
+      signatory: getSignatoryName,
+    };
+    try {
+      const found = await runTransaction(db, async (tx) => {
+        const cloud = (await tx.get(preference('branding'))).data() || {};
+        const patch = brandingFromBackup(saved.get('branding'), deviceBranding, cloud, (field) => Boolean(onDevice[field](businessId)));
+        if (Object.keys(patch.cloud).length) {
+          tx.set(preference('branding'), { ...patch.cloud, businessId, updatedAt: serverTimestamp() }, { merge: true });
+        }
+        return patch;
+      });
+      const items = { ...found.cloud, ...found.device };
+      if (Object.keys(items).length) {
+        applyCloudBranding(businessId, items);
+        restored.branding = 1;
+      } else if (found.alreadyThere) alreadyThere++;
+    } catch (error) {
+      leftOut('branding', reasonOf(error), 1);
+    }
+  }
+
+  return { restored, alreadyThere, notRestored };
 }
 
 /**
@@ -694,6 +807,13 @@ export async function restoreBusinessFromBackupJson(
     }
   }
 
+  const extras = await restoreExtras(user.uid, targetBusinessId, parsed);
+  for (const [name, count] of Object.entries(extras.restored)) {
+    countsByCollection[name] = count;
+    restoredCount += count;
+  }
+  skippedCount += extras.alreadyThere;
+
   if (restoredCount > 0) {
     const logId = generateSafeId('log');
     const logBatch = writeBatch(db);
@@ -713,5 +833,5 @@ export async function restoreBusinessFromBackupJson(
     await logBatch.commit();
   }
 
-  return { restoredCount, skippedCount, countsByCollection };
+  return { restoredCount, skippedCount, countsByCollection, notRestored: extras.notRestored };
 }

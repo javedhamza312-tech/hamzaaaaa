@@ -197,6 +197,8 @@ export const URDU_MORE: Record<string, string> = {
   'Reminds you on this device when the last copy is that old.': 'اس ڈیوائس پر یاد دلاتا ہے جب آخری کاپی اتنی پرانی ہو جائے۔',
   'Backup reminder: no backup has been saved from this device yet.': 'بیک اپ کی یاد دہانی: اس ڈیوائس سے ابھی تک کوئی بیک اپ محفوظ نہیں ہوا۔',
   'Staff & Factory Reports': 'عملے اور فیکٹری کی رپورٹس',
+  'Data check': 'ڈیٹا چیک',
+  'Entries that may be wrong. Nothing is changed.': 'وہ اندراج جو غلط ہو سکتے ہیں۔ کچھ تبدیل نہیں ہوتا۔',
   'Staff Payroll Report': 'عملے کی تنخواہ کی رپورٹ',
   'Salary, money given, advances & what is left, per staff and month': 'ہر ملازم کی ماہ وار تنخواہ، دی گئی رقم، ایڈوانس اور بقایا',
   'Piece Work Report': 'پیس ورک رپورٹ',

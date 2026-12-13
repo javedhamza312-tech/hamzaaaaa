@@ -1,5 +1,6 @@
 import { tabFromPath } from '../lib/routing';
 import { startBrandingSync } from '../lib/brandingSync';
+import { createSnapshotRows } from '../lib/snapshotRows';
 import { DEFAULT_BUDGET_SETTINGS, type BudgetSettings } from '../lib/budgets';
 import type { InstallmentPlan } from '../lib/installments';
 import type { Employee, SalaryPayment, SalarySlip } from '../lib/payroll';
@@ -10,7 +11,7 @@ import {
   voucherTemplateKey,
   type MessageSettings,
 } from '../lib/messageTemplates';
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -166,6 +167,10 @@ interface BookContextValue {
   journalEntries: JournalEntry[];
   stockMovements: StockMovement[];
   auditLogs: AuditLog[];
+  /** False until the audit history has been read, so the screen does not say there is none too early. */
+  auditLogsLoaded: boolean;
+  /** The audit history screen is open: read it now. */
+  loadAuditLogs: () => void;
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
   messageSettings: MessageSettings;
@@ -254,6 +259,14 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLogsLoaded, setAuditLogsLoaded] = useState(false);
+  // Only the audit history screen shows these, and they grow with every action, so they are read after the rest.
+  const auditWantedRef = useRef(false);
+  const startAuditRef = useRef<(() => void) | null>(null);
+  const loadAuditLogs = useCallback(() => {
+    auditWantedRef.current = true;
+    startAuditRef.current?.();
+  }, []);
 
   const [activeTab, setActiveTab] = useState<MainTab>(() => tabFromPath(window.location.pathname) ?? 'dashboard');
   const [activeAccountId, setActiveAccountId] = useState('');
@@ -310,6 +323,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setJournalEntries([]);
     setStockMovements([]);
     setAuditLogs([]);
+    setAuditLogsLoaded(false);
     setActiveAccountId('');
     setAccountRequest(null);
     setMessageSettings(DEFAULT_MESSAGE_SETTINGS);
@@ -628,7 +642,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setter: React.Dispatch<React.SetStateAction<T[]>>,
       sortFn?: (a: T, b: T) => number,
       /** Add-on features (instalments, payroll): if the database does not allow reading yet, the list is just empty and no error banner is shown. */
-      optional = false
+      optional = false,
+      onFail?: () => void
     ) => {
       const path = `businesses/${bizId}/${subName}`;
       const colRef = collection(db, 'businesses', bizId, subName);
@@ -652,13 +667,12 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setter(list);
       };
       queries.forEach((q, idx) => {
+        const readRows = createSnapshotRows<T>();
         unsubs.push(
           onSnapshot(
             q,
             (snap) => {
-              const m = new Map<string, T>();
-              snap.docs.forEach((d) => m.set(d.id, d.data() as T));
-              partials[idx] = m;
+              partials[idx] = readRows(snap);
               emit();
             },
             (err) => {
@@ -678,6 +692,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
               } catch (e) {
                 setErrorMsg(getFriendlyErrorMessage(e, 'Unable to sync accounting data.'));
               }
+              onFail?.();
             }
           )
         );
@@ -776,13 +791,30 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSalaryPayments([]);
     }
 
+    // The audit history starts when its screen is opened, or a little later by itself so it is also kept for offline use.
+    let auditTimer: number | undefined;
     if (canViewAuditLogs) {
-      bindCollection<AuditLog>('auditLogs', setAuditLogs, (a, b) => b.id.localeCompare(a.id));
+      let started = false;
+      const startAudit = () => {
+        if (started) return;
+        started = true;
+        const show: React.Dispatch<React.SetStateAction<AuditLog[]>> = (v) => {
+          setAuditLogs(v);
+          setAuditLogsLoaded(true);
+        };
+        bindCollection<AuditLog>('auditLogs', show, (a, b) => b.id.localeCompare(a.id), false, () => setAuditLogsLoaded(true));
+      };
+      startAuditRef.current = startAudit;
+      if (auditWantedRef.current) startAudit();
+      else auditTimer = window.setTimeout(startAudit, 10000);
     } else {
       setAuditLogs([]);
+      setAuditLogsLoaded(false);
     }
 
     return () => {
+      startAuditRef.current = null;
+      window.clearTimeout(auditTimer);
       unsubs.forEach((u) => u());
     };
   }, [user, readyForListeners, activeBusinessId, canViewAuditLogs, canManagePayroll]);
@@ -1067,6 +1099,8 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         journalEntries: live.journalEntries,
         stockMovements: live.stockMovements,
         auditLogs,
+        auditLogsLoaded,
+        loadAuditLogs,
         activeTab,
         setActiveTab,
         messageSettings,

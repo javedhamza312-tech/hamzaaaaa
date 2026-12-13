@@ -3,7 +3,7 @@ import { DateField } from './DateField';
 import { buildBalanceSheet } from '../lib/balanceSheet';
 import { buildRegister, registerTable } from '../lib/registers';
 import { RegisterView } from './RegisterView';
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -74,7 +74,8 @@ type ReportKey =
   | 'purchase_report'
   | 'production_report'
   | 'payroll_report'
-  | 'piece_report';
+  | 'piece_report'
+  | 'data_check';
 
 const REPORT_MENU: Array<{
   key: ReportKey;
@@ -104,14 +105,17 @@ const REPORT_MENU: Array<{
   { key: 'payroll_report', title: 'Staff Payroll Report', desc: 'Salary, money given, advances & what is left, per staff and month', icon: <Users className="w-4 h-4" />, color: 'bg-blue-50 text-blue-600' },
   { key: 'piece_report', title: 'Piece Work Report', desc: 'Pieces, amount, paid & left for each week', icon: <Boxes className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
   { key: 'purchase_report', title: 'Purchase Register', desc: 'Purchase bills & supplier summary', icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-orange-50 text-orange-600' },
+  { key: 'data_check', title: 'Data check', desc: 'Entries that may be wrong. Nothing is changed.', icon: <Scale className="w-4 h-4" />, color: 'bg-orange-50 text-orange-700' },
 ];
 
 const REPORT_GROUPS: Array<{ title: string; keys: ReportKey[] }> = [
   { title: 'Invoice / Purchase Reports', keys: ['sales_report', 'purchase_report', 'production_report', 'day_book', 'product_profitability', 'sales_tax_register', 'tax_report'] },
   { title: 'Party / Payment Reports', keys: ['aging_report', 'party_analytics', 'account_ledger', 'cash_book', 'bank_book'] },
   { title: 'Staff & Factory Reports', keys: ['payroll_report', 'piece_report'] },
-  { title: 'Accounting Reports', keys: ['trial_balance', 'profit_loss', 'balance_sheet', 'trading_account', 'cash_flow', 'expense_report', 'inventory_valuation'] },
+  { title: 'Accounting Reports', keys: ['trial_balance', 'profit_loss', 'balance_sheet', 'trading_account', 'cash_flow', 'expense_report', 'inventory_valuation', 'data_check'] },
 ];
+
+const DataCheckPage = React.lazy(() => import('./DataCheckPage'));
 
 const computePreviousPeriod = (dateFrom: string, dateTo: string) => previousPeriod(dateFrom, dateTo, todayISO());
 
@@ -894,6 +898,14 @@ export const ReportsTab: React.FC = () => {
     salaryPayments,
     pieceRecords,
   ]);
+
+  if (activeReport === 'data_check') {
+    return (
+      <Suspense fallback={<p className="p-6 text-center text-sm text-slate-500">Loading...</p>}>
+        <DataCheckPage onBack={() => setActiveReport(null)} />
+      </Suspense>
+    );
+  }
 
   if (activeReport && reportData) {
     const period = isBalanceSheet
