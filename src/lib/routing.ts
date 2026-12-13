@@ -52,6 +52,7 @@ export const SUB_PATHS: Partial<Record<MainTab, Record<string, string>>> = {
     production_report: 'production',
     payroll_report: 'payroll',
     piece_report: 'piece-work',
+    data_check: 'data-check',
   },
   more: {
     settings: 'settings',

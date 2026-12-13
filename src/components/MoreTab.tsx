@@ -218,7 +218,7 @@ const REGIONAL_TAX_PRESETS: Array<{
 ];
 
 export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSection }) => {
-  const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, logout, t, setActiveTab } =
+  const { user, activeBusinessId, can, pendingInvites, business, accounts, journalEntries, taxRates, auditLogs, auditLogsLoaded, loadAuditLogs, logout, t, setActiveTab } =
     useBook();
 
   const moreAccess = useAccess(user);
@@ -234,6 +234,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     },
   });
   const [section, sectionTab] = page.split(':') as [MoreSection, string | undefined];
+  useEffect(() => {
+    if (section === 'audit') loadAuditLogs();
+  }, [section, loadAuditLogs]);
 
   // Business form state
   const [businessName, setBusinessName] = useState('');
@@ -1515,7 +1518,9 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
       {/* AUDIT HISTORY */}
       {section === 'audit' && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          {auditLogs.length === 0 ? (
+          {!auditLogsLoaded ? (
+            <div className="p-6 text-center text-xs text-slate-500">Loading...</div>
+          ) : auditLogs.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">No audit logs recorded yet.</div>
           ) : (
             <div className="divide-y divide-slate-100">

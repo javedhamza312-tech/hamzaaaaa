@@ -434,6 +434,15 @@ async function run(width) {
     await clean('balance sheet');
   });
 
+  await step('Data check finds nothing wrong in correct entries', async () => {
+    await page.goto(new URL('/reports/data-check', APP).href, { waitUntil: 'domcontentloaded' });
+    const box = page.getByTestId('data-check');
+    await box.waitFor({ timeout: 60000 });
+    await page.waitForTimeout(6000);
+    const text = await box.innerText();
+    if (!text.includes('Nothing to check was found')) throw new Error('it listed: ' + text.slice(0, 600));
+  });
+
   await step('the Reports button returns from an open report to the report list', async () => {
     await openReport(/^Trial Balance/);
     await goTab('Reports');
@@ -447,7 +456,7 @@ async function run(width) {
     await reportList();
     const menu = page.getByRole('searchbox', { name: 'Search reports' }).locator('xpath=following-sibling::div[1]').locator('button');
     const n = await menu.count();
-    if (n !== 21) throw new Error(`${n} reports in the menu, expected 21`);
+    if (n !== 22) throw new Error(`${n} reports in the menu, expected 22`);
     const problems = [];
     for (let i = 0; i < n; i++) {
       const title = (await menu.nth(i).innerText()).split('\n')[0];

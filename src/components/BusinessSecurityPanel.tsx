@@ -70,6 +70,7 @@ import {
   restoreBusinessFromBackupJson,
   runNonDestructiveMigration,
 } from '../services/migrationService';
+import { notRestoredLine, restoreLabel } from '../lib/restoreExtras';
 import {
   BUSINESS_ROLES,
   BusinessInvitation,
@@ -583,8 +584,11 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
       const jsonText = await file.text();
       const summary = await restoreBusinessFromBackupJson(user, activeBusinessId, jsonText);
       setRestoreSummary(summary);
+      const leftOut = summary.notRestored.reduce((total, item) => total + item.count, 0);
       showOk(
-        `Restore complete: ${summary.restoredCount} records restored, ${summary.skippedCount} existing skipped.`
+        business?.language === 'ur'
+          ? `بحالی مکمل: ${summary.restoredCount} ریکارڈ بحال ہوئے، ${summary.skippedCount} پہلے سے موجود چھوڑ دیے گئے۔${leftOut ? ` ${leftOut} بحال نہیں ہوئے، تفصیل نیچے ہے۔` : ''}`
+          : `Restore complete: ${summary.restoredCount} records restored, ${summary.skippedCount} existing skipped.${leftOut ? ` ${leftOut} not restored, see below.` : ''}`
       );
     } catch (err) {
       showErr(err, 'Failed to restore from JSON backup.');
@@ -1603,8 +1607,16 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 {Object.keys(restoreSummary.countsByCollection).length > 0 && (
                   <div className="text-slate-600">
                     {Object.entries(restoreSummary.countsByCollection)
-                      .map(([k, v]) => `${k}: ${v}`)
+                      .map(([k, v]) => `${restoreLabel(k, business?.language === 'ur')}: ${v}`)
                       .join(' · ')}
+                  </div>
+                )}
+                {restoreSummary.notRestored.length > 0 && (
+                  <div className="text-amber-800" dir={business?.language === 'ur' ? 'rtl' : 'ltr'}>
+                    <div className="font-bold">{business?.language === 'ur' ? 'بحال نہیں ہوئے' : 'Not restored'}</div>
+                    {restoreSummary.notRestored.map((item) => (
+                      <div key={`${item.name}-${item.reason}`}>{notRestoredLine(item, business?.language === 'ur')}</div>
+                    ))}
                   </div>
                 )}
               </div>
