@@ -20,6 +20,8 @@
     <!-- Opened early so signing in and the first data load start sooner. -->
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <!-- On phones, sign-in loads a Google script before it can say whether anyone is signed in. -->
+    <link rel="preconnect" href="https://apis.google.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- The fonts are only a finishing touch (text shows in the phone's own font first), so they are fetched after the

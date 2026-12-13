@@ -291,83 +291,110 @@ export function runDataCheck(input: DataCheckInput): Finding[] {
     .concat(stock(input));
 }
 
-/** The words of one finding. `amount` writes a money figure. */
-export function describeFinding(f: Finding, urdu: boolean, amount: (n: number) => string): { title: string; why: string; open: string } {
-  const m = amount;
-  const text: Record<FindingKind, [string, string, string, string]> = {
-    cash_twice: [
-      'Money may have been paid back twice',
-      `${m(f.a)} was paid back on this invoice or bill, but only ${m(f.b)} was received on it. Check the refunds and returns made against it.`,
-      'رقم شاید دو بار واپس ہوئی ہے',
-      `اس انوائس یا بل پر ${m(f.a)} واپس کیے گئے، جبکہ اس پر صرف ${m(f.b)} وصول ہوئے تھے۔ اس کے ریفنڈ اور واپسی کے اندراج دیکھیں۔`,
-    ],
-    return_amount: [
-      'Returns are more than the invoice',
-      `Returns and notes against it add up to ${m(f.a)}, but the invoice or bill is ${m(f.b)}.`,
-      'واپسی انوائس سے زیادہ ہے',
-      `اس کے خلاف واپسی اور نوٹ کل ${m(f.a)} ہیں، جبکہ انوائس یا بل ${m(f.b)} کا ہے۔`,
-    ],
-    return_qty: [
-      'More goods returned than on the invoice',
-      `${f.item}: ${f.a} came back, but the invoice or bill has ${f.b}.`,
-      'انوائس سے زیادہ مال واپس ہوا ہے',
-      `${f.item}: ${f.a} واپس آیا، جبکہ انوائس یا بل میں ${f.b} ہے۔`,
-    ],
-    edit_lost: [
-      'Edited entry with no new copy',
-      `This entry (${m(f.a)}) was removed for editing, but no corrected copy was found. It is not counted in your books. If it should be, enter it again. If you deleted the corrected copy yourself, nothing needs doing.`,
-      'ترمیم شدہ اندراج کی نئی کاپی نہیں ملی',
-      `یہ اندراج (${m(f.a)}) ترمیم کے لیے ہٹایا گیا، مگر اس کی درست کاپی نہیں ملی۔ یہ آپ کے کھاتے میں شمار نہیں ہو رہا۔ اگر ہونا چاہیے تو دوبارہ درج کریں۔ اگر درست کاپی آپ نے خود حذف کی تھی تو کچھ کرنے کی ضرورت نہیں۔`,
-    ],
-    unbalanced: [
-      'Debit and credit are not equal',
-      `The ledger lines of this entry have ${m(f.a)} debit and ${m(f.b)} credit.`,
-      'ڈیبٹ اور کریڈٹ برابر نہیں',
-      `اس اندراج کی لیجر لائنوں میں ڈیبٹ ${m(f.a)} اور کریڈٹ ${m(f.b)} ہے۔`,
-    ],
-    paid_over: [
-      'Paid is more than the total',
-      `It shows ${m(f.a)} paid on a total of ${m(f.b)}.`,
-      'ادا شدہ رقم کل رقم سے زیادہ ہے',
-      `کل ${m(f.b)} پر ${m(f.a)} ادا شدہ دکھایا گیا ہے۔`,
-    ],
-    amounts: [
-      'Paid and due do not add up to the total',
-      `Paid and remaining together make ${m(f.a)}, but the total is ${m(f.b)}.`,
-      'ادا شدہ اور بقایا مل کر کل رقم نہیں بنتے',
-      `ادا شدہ اور بقایا مل کر ${m(f.a)} بنتے ہیں، جبکہ کل رقم ${m(f.b)} ہے۔`,
-    ],
-    status: [
-      'Status does not match the payment',
-      'Nothing is left to pay, but the status still says unpaid or partly paid.',
-      'حالت ادائیگی سے میل نہیں کھاتی',
-      'کچھ بقایا نہیں، پھر بھی حالت غیر ادا شدہ یا جزوی ادا شدہ دکھا رہی ہے۔',
-    ],
-    receipt_missing: [
-      'A payment may not be counted on this invoice',
-      `The entries recorded against it show ${m(f.a)} received or paid, but the invoice counts only ${m(f.b)}.`,
-      'ایک ادائیگی شاید اس انوائس میں شمار نہیں ہوئی',
-      `اس کے خلاف درج اندراجات کے مطابق ${m(f.a)} ادا ہوئے، مگر انوائس میں صرف ${m(f.b)} شمار ہیں۔`,
-    ],
-    stock: [
-      'Stock quantity differs from its history',
-      `${f.item}: the item shows ${f.a}, but its stock entries add up to ${f.b}. Count the goods; if needed, correct it with a stock count.`,
-      'اسٹاک کی مقدار اس کی ہسٹری سے مختلف ہے',
-      `${f.item}: آئٹم میں ${f.a} دکھ رہا ہے، جبکہ اس کے اسٹاک اندراجات کا مجموعہ ${f.b} ہے۔ مال گن لیں؛ ضرورت ہو تو اسٹاک کی گنتی سے درست کریں۔`,
-    ],
+/** Menu and button names used in the steps. They are translated like the rest of the app, so they match what is on screen. */
+const NAMES = {
+  more: 'More',
+  help: 'FAQ, Help & Privacy',
+  download: 'Download All My Data',
+  transactions: 'Transactions',
+  accounts: 'Accounts',
+  inventory: 'Inventory',
+  reports: 'Reports',
+  daybook: 'Day Book',
+  cancel: 'Cancel & Reverse',
+  count: 'Stock Count',
+  open: 'Open entry',
+} as const;
+
+const PAGE_TEXT = {
+  intro: 'This page only looks. It changes nothing. It cannot catch every mistake. If the app is still loading or you have no internet, look again after a moment.',
+  clear: 'Nothing to check was found.',
+  checked: 'We checked payments, returns, edited entries, account totals and stock.',
+  total: 'Problems found: {n}',
+  backup: 'Before you correct anything, download a backup: {more} > {download}.',
+  what: 'What happened',
+  todo: 'What you should do',
+  more: 'Show more ({n} left)',
+} as const;
+
+const STEP = {
+  checkPaper: 'Tap {open} and compare it with your paper slips.',
+  cancelExtra: 'If the same thing was written twice, open {transactions}, tap the extra one, then tap {cancel}.',
+  help: 'If you are not sure, change nothing and ask for help: {more} > {help}.',
+  searchCopy: 'Look in {transactions} for the same name and amount. If it is there, do nothing.',
+  enterAgain: 'If it is not there and this deal really happened, enter it again with the same date.',
+  youDeleted: 'If you deleted it yourself, do nothing.',
+  leaveAlone: 'Do not change or delete this entry.',
+  noNeed: 'No money is wrong. You do not need to do anything.',
+  dontRepeat: 'Do not enter the payment again.',
+  account: "Open {accounts} and check this person's account.",
+  countGoods: 'Count the goods on the shelf.',
+  stockCount: 'If your count is different from the app, open {more} > {inventory}, tap the item, tap +, then {count}.',
+  mayStay: 'This message can stay here even after counting. That is all right.',
+  dayBook: 'Look for this number in {reports} > {daybook}.',
+} as const;
+
+const PROBLEMS: Record<FindingKind, { title: string; what: string; steps: Array<keyof typeof STEP> }> = {
+  cash_twice: {
+    title: 'Money may have been given back twice',
+    what: '{a} was given back on this bill, but only {b} was received on it.',
+    steps: ['checkPaper', 'cancelExtra', 'help'],
+  },
+  return_amount: { title: 'Returns are more than the bill', what: 'Returns on this bill add up to {a}, but the bill is only {b}.', steps: ['checkPaper', 'cancelExtra', 'help'] },
+  return_qty: { title: 'More goods returned than on the bill', what: '{item}: {a} came back, but the bill has only {b}.', steps: ['checkPaper', 'cancelExtra', 'help'] },
+  edit_lost: {
+    title: 'An edited entry was not saved again',
+    what: 'This entry of {a} was removed for editing, and no new copy was found. It is not counted now.',
+    steps: ['searchCopy', 'enterAgain', 'youDeleted'],
+  },
+  unbalanced: { title: 'The two sides of an entry do not match', what: 'One side of this entry is {a} and the other side is {b}.', steps: ['leaveAlone', 'help'] },
+  paid_over: { title: 'Paid is more than the bill', what: '{a} is shown as paid, but the bill is only {b}.', steps: ['checkPaper', 'cancelExtra', 'help'] },
+  amounts: { title: 'Paid and due do not match the bill', what: 'Paid and due together make {a}, but the bill is {b}.', steps: ['checkPaper', 'dontRepeat', 'help'] },
+  status: { title: 'The paid label is wrong', what: 'Nothing is left to pay, but it still says unpaid or part paid.', steps: ['noNeed'] },
+  receipt_missing: {
+    title: 'A payment may be missing from a bill',
+    what: 'Payments of {a} are saved for this bill, but the bill counts only {b}.',
+    steps: ['dontRepeat', 'account', 'help'],
+  },
+  stock: { title: 'Stock does not match its history', what: '{item}: the app shows {a}, but its stock history adds up to {b}.', steps: ['countGoods', 'stockCount', 'mayStay'] },
+};
+
+/** Every text of the Data check page, in English. Each language's word list must have all of them. */
+export const DATA_CHECK_TEXT: string[] = [
+  ...Object.values(NAMES),
+  ...Object.values(PAGE_TEXT),
+  ...Object.values(STEP),
+  ...Object.values(PROBLEMS).flatMap((p) => [p.title, p.what]),
+];
+
+/**
+ * A sentence in the person's language with its figures and names put in. `words` is that language's word list;
+ * without it (English, or a missing entry) the English is used. Each value is isolated so it reads correctly in
+ * right-to-left text.
+ */
+export function dataCheckWords(words?: Record<string, string> | null) {
+  const word = (english: string) => words?.[english] || english;
+  const say = (english: string, values: Record<string, string | number> = {}) =>
+    word(english).replace(/\{(\w+)\}/g, (whole, key: string) => {
+      if (key in values) return `\u2068${values[key]}\u2069`;
+      return key in NAMES ? `\u2068${word(NAMES[key as keyof typeof NAMES])}\u2069` : whole;
+    });
+  return {
+    page: (key: keyof typeof PAGE_TEXT, values?: Record<string, string | number>) => say(PAGE_TEXT[key], values),
+    open: () => word(NAMES.open),
+    title: (kind: FindingKind) => say(PROBLEMS[kind].title),
+    /** The words of one finding. `amount` writes a money figure. */
+    describe(f: Finding, amount: (n: number) => string): { title: string; what: string; steps: string[] } {
+      const problem = PROBLEMS[f.kind];
+      const figure = f.kind === 'return_qty' || f.kind === 'stock' ? String : amount;
+      const steps = problem.steps.map((s) => say(STEP[s]));
+      // Without a saved entry there is nothing to open here.
+      if (!f.voucher && f.kind !== 'stock') steps.unshift(say(STEP.dayBook));
+      return {
+        title: say(problem.title),
+        what: say(problem.what, { a: figure(f.a), b: figure(f.b), item: f.item || '' }),
+        steps,
+      };
+    },
   };
-  const [title, why, titleUr, whyUr] = text[f.kind];
-  const open =
-    f.kind === 'stock'
-      ? urdu
-        ? `دیکھنے کے لیے: انوینٹری میں "${f.item}" کھولیں اور اس کی ہسٹری دیکھیں۔`
-        : `To open: go to Inventory, open "${f.item}" and look at its history.`
-      : f.voucher
-        ? urdu
-          ? 'دیکھنے کے لیے "اندراج کھولیں" دبائیں۔'
-          : 'To open: tap "Open entry".'
-        : urdu
-          ? 'دیکھنے کے لیے: رپورٹس میں ڈے بک میں یہ نمبر تلاش کریں۔'
-          : 'To open: look for this number in Reports, Day Book.';
-  return urdu ? { title: titleUr, why: `براہ کرم چیک کریں۔ ${whyUr}`, open } : { title, why: `Please check. ${why}`, open };
 }

@@ -301,4 +301,30 @@ for (const [type, next, id, postToLedger] of [['in', 'in', 'tea', true], ['out',
   await assert.rejects(move(id, next, 4, { postToLedger, replaces: voucher }), /already edited or cancelled/);
 }
 
+// A return recorded for less because of a refund: the refund cannot be taken away from under it.
+from = books3();
+const s7 = await trade('sales', 'S7', 'tea', 2, 100);
+await refund(s7);
+const refundOf = (v: { id: string }) => docs('vouchers').find((x) => x.linkedVoucherId === v.id && x.voucherType === 'payment');
+const r10 = await trade('sales_return', 'R10', 'tea', 2, 100, { linkedVoucher: s7 });
+await assert.rejects(service.cancelVoucherWithReversal('u1', refundOf(s7), 'mistake'), /Cancel return #R10 first/);
+await assert.rejects(service.deleteVoucherAndReverse('u1', refundOf(s7)), /Cancel return #R10 first/);
+await service.cancelVoucherWithReversal('u1', get('vouchers', r10.id), 'redo');
+await service.cancelVoucherWithReversal('u1', refundOf(s7), 'mistake');
+check('after cancelling the return, the refund can be cancelled', since(from), [200, -200, 0, 0, 0]);
+
+// An applied advance is money held on the invoice, not a return taken off it.
+const { givenBack } = await import('../src/lib/settlement.ts');
+const s8 = await trade('sales', 'S8', 'dal', 1, 100, { partyAccount: cust, paidAmount: 0 });
+store.set(`${B}/vouchers/${s8.id}`, { ...get('vouchers', s8.id), paidAmount: 60, remainingAmount: 40, status: 'partial' });
+store.set(`${B}/payments/adv`, { id: 'adv', userId: 'u1', businessId: 'u1', voucherId: s8.id, partyAccountId: 'cust', amount: 60, recordType: 'advance_applied', isReversed: false });
+await trade('sales_return', 'R11', 'dal', 0.4, 100, { partyAccount: cust, linkedVoucher: s8, paidAmount: 0 });
+check(
+  'the advance stays counted after a return that only reduced what was due',
+  givenBack(get('vouchers', s8.id), docs('vouchers').filter((v) => v.linkedVoucherId === s8.id), undefined, docs('payments').filter((p) => p.voucherId === s8.id)).left,
+  60
+);
+await trade('sales_return', 'R12', 'dal', 0.6, 100, { partyAccount: cust, linkedVoucher: s8, paidAmount: 60 });
+check('and can be paid back with the rest of the goods', get('vouchers', s8.id).remainingAmount, 0);
+
 console.log(`All ${n} posting safety checks passed.`);

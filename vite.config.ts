@@ -28,6 +28,36 @@ export default defineConfig(() => {
           });
         },
       },
+      // A device that has signed in before will need the app and the dashboard: ask for their files while the page is
+      // being read, not after the first script has run. First-time visitors get nothing extra.
+      {
+        name: 'preload-app-for-returning',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string, ctx: {chunk?: {fileName: string}; bundle?: Record<string, unknown>}): string {
+            type Chunk = {type: string; fileName: string; imports: string[]; facadeModuleId?: string | null};
+            const chunks = (Object.values(ctx.bundle || {}) as Chunk[]).filter((c) => c.type === 'chunk');
+            const byName = new Map(chunks.map((c) => [c.fileName, c]));
+            const walk = (name: string, seen: Set<string>): Set<string> => {
+              if (!seen.has(name)) {
+                seen.add(name);
+                byName.get(name)?.imports.forEach((next) => walk(next, seen));
+              }
+              return seen;
+            };
+            const already = ctx.chunk ? walk(ctx.chunk.fileName, new Set()) : new Set<string>();
+            const wanted = new Set<string>();
+            for (const c of chunks) {
+              if (/\/src\/(App|components\/DashboardTab)\.tsx$/.test((c.facadeModuleId || '').replace(/\\/g, '/'))) walk(c.fileName, wanted);
+            }
+            const files = [...wanted].filter((f) => !already.has(f)).map((f) => '/' + f);
+            // securetoken: where an hour-old sign-in is renewed, which a returning visitor usually needs.
+            const script = `<script>try{if(localStorage.getItem('hp-returning')==='1'&&location.pathname.indexOf('/portal/')!==0){${JSON.stringify(files)}.forEach(function(f){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=f;document.head.appendChild(l)});var p=document.createElement('link');p.rel='preconnect';p.crossOrigin='';p.href='https://securetoken.googleapis.com';document.head.appendChild(p)}}catch(e){}</script>\n    `;
+            return html.replace('<script type="module"', () => script + '<script type="module"');
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

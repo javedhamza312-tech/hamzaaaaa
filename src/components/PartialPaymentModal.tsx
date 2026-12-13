@@ -204,6 +204,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
         accounts,
         business,
         reason: refundReason,
+        knownVouchers: vouchers,
       });
       setRefundingId(null);
       setSuccessMsg(`Refunded ${formatCurrency(refunded, currency)} and restored invoice balance.`);

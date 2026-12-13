@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BackCloses } from '../lib/useBackToClose';
+import { say } from '../lib/say';
 import { FileDown, MessageCircle, MessageSquare, Share2 } from 'lucide-react';
 import { PendingMessage, useBook, useFormatDate } from '../context/BookContext';
 import {
@@ -125,7 +126,7 @@ export const SendMessagePrompt: React.FC<{ pending: PendingMessage }> = ({ pendi
           {canSharePdf && (
             <button
               type="button"
-              onClick={() => void sharePdf().catch(() => window.alert('The PDF could not be made. Please try again.'))}
+              onClick={() => void sharePdf().catch(() => window.alert(say('The PDF could not be made. Please try again.')))}
               className="w-full min-h-[44px] rounded-md text-sm font-bold flex items-center justify-center gap-1.5 border border-slate-300 text-slate-700 cursor-pointer"
             >
               <FileDown className="w-4 h-4" />

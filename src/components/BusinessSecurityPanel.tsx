@@ -1606,9 +1606,12 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
                 </div>
                 {Object.keys(restoreSummary.countsByCollection).length > 0 && (
                   <div className="text-slate-600">
-                    {Object.entries(restoreSummary.countsByCollection)
-                      .map(([k, v]) => `${restoreLabel(k, business?.language === 'ur')}: ${v}`)
-                      .join(' · ')}
+                    {Object.entries(restoreSummary.countsByCollection).map(([k, v], i) => (
+                      <React.Fragment key={k}>
+                        {i > 0 && ' · '}
+                        <span>{`${restoreLabel(k, business?.language === 'ur')}: ${v}`}</span>
+                      </React.Fragment>
+                    ))}
                   </div>
                 )}
                 {restoreSummary.notRestored.length > 0 && (

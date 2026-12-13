@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { isDirectOwner, teamChangeError } from './teamRules';
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -260,13 +261,22 @@ export const inviteBusinessMember = onCall({ enforceAppCheck: false }, async (re
     throw new HttpsError('permission-denied', 'Cannot invite another Owner directly.');
   }
 
-  const { isOwner } = await assertBusinessPermission(businessId, actor.uid, 'manageTeam');
-  if (role === 'Admin' && !isOwner) {
-    throw new HttpsError('permission-denied', 'Only the Business Owner can invite Admins.');
-  }
+  const { member } = await assertBusinessPermission(businessId, actor.uid, 'manageTeam');
 
   const bizSnap = await db.doc(`businesses/${businessId}`).get();
   const biz = bizSnap.data() || {};
+  const permissions = data.permissions || {};
+  const refused = teamChangeError({
+    directOwner: isDirectOwner(businessId, actor.uid, biz),
+    actor: member,
+    role,
+    permissions,
+    existing: null,
+    status: 'active',
+  });
+  if (refused) {
+    throw new HttpsError('permission-denied', refused);
+  }
   const inviteId = safeId('inv');
   const now = admin.firestore.FieldValue.serverTimestamp();
 
@@ -280,7 +290,7 @@ export const inviteBusinessMember = onCall({ enforceAppCheck: false }, async (re
     inviteeName: String(data.inviteeName || '').slice(0, 120),
     role,
     customRoleName: String(data.customRoleName || '').slice(0, 60),
-    permissions: (data.permissions as Record<string, boolean>) || {},
+    permissions,
     status: 'pending',
     invitedBy: actor.uid,
     invitedByName: actor.name.slice(0, 120),
@@ -395,10 +405,7 @@ export const updateMemberRole = onCall({ enforceAppCheck: false }, async (reques
     throw new HttpsError('permission-denied', 'Users cannot alter their own role or privileges.');
   }
 
-  const { isOwner } = await assertBusinessPermission(businessId, actor.uid, 'manageTeam');
-  if ((role === 'Owner' || role === 'Admin') && !isOwner) {
-    throw new HttpsError('permission-denied', 'Only the Business Owner can assign Owner/Admin roles.');
-  }
+  const { member } = await assertBusinessPermission(businessId, actor.uid, 'manageTeam');
 
   const memberRef = db.doc(`businesses/${businessId}/members/${targetUid}`);
   const memberSnap = await memberRef.get();
@@ -406,8 +413,19 @@ export const updateMemberRole = onCall({ enforceAppCheck: false }, async (reques
     throw new HttpsError('not-found', 'Team member not found.');
   }
   const existingMember = memberSnap.data() || {};
-  if (existingMember.role === 'Owner' && !isOwner) {
-    throw new HttpsError('permission-denied', 'Cannot modify the Business Owner.');
+  const bizSnap = await db.doc(`businesses/${businessId}`).get();
+  const permissions = data.permissions || existingMember.permissions || {};
+  const status = data.status === 'suspended' ? 'suspended' : 'active';
+  const refused = teamChangeError({
+    directOwner: isDirectOwner(businessId, actor.uid, bizSnap.data() || {}),
+    actor: member,
+    role,
+    permissions,
+    existing: existingMember,
+    status,
+  });
+  if (refused) {
+    throw new HttpsError('permission-denied', refused);
   }
 
   const now = admin.firestore.FieldValue.serverTimestamp();
@@ -415,8 +433,8 @@ export const updateMemberRole = onCall({ enforceAppCheck: false }, async (reques
   batch.update(memberRef, {
     role,
     customRoleName: String(data.customRoleName || '').slice(0, 60),
-    permissions: (data.permissions as Record<string, boolean>) || existingMember.permissions || {},
-    status: data.status === 'suspended' ? 'suspended' : 'active',
+    permissions,
+    status,
     updatedAt: now,
   });
 
@@ -425,7 +443,7 @@ export const updateMemberRole = onCall({ enforceAppCheck: false }, async (reques
     {
       role,
       customRoleName: String(data.customRoleName || '').slice(0, 60),
-      status: data.status === 'suspended' ? 'suspended' : 'active',
+      status,
       updatedAt: now,
     },
     { merge: true }
