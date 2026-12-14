@@ -79,6 +79,8 @@ export const SignInMethodsPanel: React.FC = () => {
       <p className="text-xs text-slate-500">Every method added here opens this same account and the same books.</p>
 
       {row('Google', 'google.com', <button type="button" disabled={busy} onClick={() => addOAuth('google.com')} className={buttonClass}>Add Google</button>)}
+      {AUTH_FEATURES.facebook &&
+        row('Facebook', 'facebook.com', <button type="button" disabled={busy} onClick={() => addOAuth('facebook.com')} className={buttonClass}>Add Facebook</button>)}
       {AUTH_FEATURES.apple &&
         row('Apple', 'apple.com', <button type="button" disabled={busy} onClick={() => addOAuth('apple.com')} className={buttonClass}>Add Apple</button>)}
       {AUTH_FEATURES.email &&

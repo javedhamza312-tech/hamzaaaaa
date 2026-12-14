@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "أُعيد مال هذه الفاتورة. إذا عادت البضاعة فعلّم خانة الإرجاع إلى المخزون.",
  "This money was already paid back with a return. Nothing is left to refund.": "أُعيد هذا المال مع مرتجع. لم يبقَ ما يُعاد.",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "ألغِ المرتجع #{n} أولًا. سُجّل بأقل بسبب هذا الاسترداد، فبدونه تبقى المبيعات في الدفاتر رغم عودة البضاعة. ثم ألغِ الاسترداد وأدخل المرتجع من جديد.",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "ألغِ المرتجع #{n} أولًا. سُجّل بأقل بسبب هذا الاسترداد، فبدونه تبقى المشتريات في الدفاتر رغم عودة البضاعة. ثم ألغِ الاسترداد وأدخل المرتجع من جديد."
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "ألغِ المرتجع #{n} أولًا. سُجّل بأقل بسبب هذا الاسترداد، فبدونه تبقى المشتريات في الدفاتر رغم عودة البضاعة. ثم ألغِ الاسترداد وأدخل المرتجع من جديد.",
+  "Continue with Facebook": "المتابعة باستخدام Facebook",
+  "Add Facebook": "إضافة Facebook",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "تسجيل الدخول باستخدام Facebook غير مفعّل بعد. استخدم طريقة أخرى.",
+  "Signed up with a mobile number? Sign in here": "سجّلت برقم الجوال؟ سجّل الدخول هنا",
+  "Sign in with email instead": "تسجيل الدخول بالبريد الإلكتروني"
 }

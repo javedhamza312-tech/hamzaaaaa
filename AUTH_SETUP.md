@@ -1,7 +1,7 @@
-# Sign-in setup (Google, Apple, Email, Phone)
+# Sign-in setup (Google, Facebook, Apple, Email, Phone)
 
 Firebase project `quantum-sublime-hflln`. Website `https://hisabpro-global.vercel.app` (the old `hamzaaaaa.vercel.app` still works).
-All four options are shown on the login page. A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
+All options are shown on the login page (the mobile-number form sits behind a small link). A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_FACEBOOK`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
 
 ## Order of work
 1. Merge, then deploy rules (needed for phone users):
@@ -47,3 +47,12 @@ sign in, reload (still signed in), sign out, sign in again and confirm your exis
 
 ## Install as an app
 Android/desktop Chrome: "Install HisabPro app" button on the login page or the browser menu. iPhone: Safari → Share → Add to Home Screen. The installed iPhone app keeps its own sign-in (sign in once inside it). Google sign-in inside the installed iPhone app needs step 3 (redirect domain).
+
+## Facebook
+
+1. https://developers.facebook.com → My Apps → Create app (use case: authenticate users with Facebook Login). Copy the App ID and App Secret.
+2. Firebase console → Authentication → Sign-in method → Facebook → enable, paste both, and copy the OAuth redirect URI shown there.
+3. Meta app → Facebook Login → Settings → Valid OAuth Redirect URIs → paste that URI. Add the `email` permission to the use case.
+4. Meta app → App settings → Basic: Privacy Policy URL `https://hisabpro-global.vercel.app/privacy.html`, data deletion URL `https://hisabpro-global.vercel.app/delete-account.html`, category, icon.
+5. Publish the app (switch it to Live). Until then only the app's own admins and testers can sign in.
+6. Deploy the Firestore rules: Facebook sign-ins are accepted without a verified email.

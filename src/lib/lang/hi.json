@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "इस बिल का पैसा लौट चुका है। माल वापस आया हो तो स्टॉक में वापसी वाला खाना चुनें।",
  "This money was already paid back with a return. Nothing is left to refund.": "यह पैसा वापसी के साथ लौट चुका है। लौटाने को कुछ बाकी नहीं।",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "पहले वापसी #{n} रद्द करें। इस रिफ़ंड की वजह से वह कम लिखी गई, इसलिए रिफ़ंड के बिना माल लौटने पर भी बिक्री खाते में रहेगी। फिर रिफ़ंड रद्द करें और वापसी दोबारा दर्ज करें।",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "पहले वापसी #{n} रद्द करें। इस रिफ़ंड की वजह से वह कम लिखी गई, इसलिए रिफ़ंड के बिना माल लौटने पर भी खरीद खाते में रहेगी। फिर रिफ़ंड रद्द करें और वापसी दोबारा दर्ज करें।"
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "पहले वापसी #{n} रद्द करें। इस रिफ़ंड की वजह से वह कम लिखी गई, इसलिए रिफ़ंड के बिना माल लौटने पर भी खरीद खाते में रहेगी। फिर रिफ़ंड रद्द करें और वापसी दोबारा दर्ज करें।",
+  "Continue with Facebook": "Facebook से जारी रखें",
+  "Add Facebook": "Facebook जोड़ें",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook से साइन इन अभी चालू नहीं है। कोई दूसरा तरीका अपनाएँ।",
+  "Signed up with a mobile number? Sign in here": "मोबाइल नंबर से खाता बनाया था? यहाँ साइन इन करें",
+  "Sign in with email instead": "ईमेल से साइन इन करें"
 }

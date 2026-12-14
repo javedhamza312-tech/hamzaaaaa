@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "此单款项已退。如果货物退回，请勾选退回库存。",
  "This money was already paid back with a return. Nothing is left to refund.": "这笔钱已随退货退还，没有可退金额。",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "请先取消退货 #{n}。因有此退款，该退货少记了金额；若没有退款，货虽退回而销售仍留在账上。然后取消退款并重新录入退货。",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "请先取消退货 #{n}。因有此退款，该退货少记了金额；若没有退款，货虽退回而采购仍留在账上。然后取消退款并重新录入退货。"
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "请先取消退货 #{n}。因有此退款，该退货少记了金额；若没有退款，货虽退回而采购仍留在账上。然后取消退款并重新录入退货。",
+  "Continue with Facebook": "使用 Facebook 继续",
+  "Add Facebook": "添加 Facebook",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook 登录尚未开启，请使用其他登录方式。",
+  "Signed up with a mobile number? Sign in here": "用手机号注册的？点此登录",
+  "Sign in with email instead": "改用邮箱登录"
 }

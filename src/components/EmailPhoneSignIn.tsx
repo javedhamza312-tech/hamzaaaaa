@@ -20,7 +20,10 @@ const primaryClass =
   'w-full min-h-[48px] bg-[#087C46] hover:bg-[#066237] disabled:opacity-60 text-white font-semibold text-sm rounded-lg px-4 py-2.5 cursor-pointer shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087C46] focus-visible:ring-offset-2';
 const linkClass = 'text-xs font-semibold text-[#087C46] hover:underline cursor-pointer py-2';
 
-/** Email/password and phone OTP sign-in forms (shown only when enabled). */
+/**
+ * Email/password form (shown only when enabled). The mobile-number form stays behind a small link so that people who
+ * signed up with their number can still open their books.
+ */
 export const EmailPhoneSignIn: React.FC = () => {
   const [tab, setTab] = useState<'email' | 'phone'>(AUTH_FEATURES.email ? 'email' : 'phone');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -113,26 +116,6 @@ export const EmailPhoneSignIn: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {AUTH_FEATURES.email && AUTH_FEATURES.phone && (
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-          {(['email', 'phone'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setTab(key);
-                setMessage(null);
-              }}
-              className={`min-h-[40px] rounded-md text-sm font-semibold cursor-pointer transition-colors ${
-                tab === key ? 'bg-white text-[#087C46] shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {key === 'email' ? 'Email' : 'Mobile number'}
-            </button>
-          ))}
-        </div>
-      )}
-
       {message && (
         <div
           role="alert"
@@ -227,6 +210,19 @@ export const EmailPhoneSignIn: React.FC = () => {
           )}
           <div ref={recaptchaHostRef} />
         </>
+      )}
+
+      {AUTH_FEATURES.email && AUTH_FEATURES.phone && (
+        <button
+          type="button"
+          onClick={() => {
+            setTab(tab === 'email' ? 'phone' : 'email');
+            setMessage(null);
+          }}
+          className="block w-full text-center text-xs font-medium text-slate-500 hover:text-[#087C46] underline cursor-pointer py-2"
+        >
+          {tab === 'email' ? 'Signed up with a mobile number? Sign in here' : 'Sign in with email instead'}
+        </button>
       )}
     </div>
   );

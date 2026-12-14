@@ -80,6 +80,7 @@ const BookWorkspace: React.FC = () => {
     errorMsg,
     clearError,
     signInWithGoogle,
+    signInWithFacebook,
     signInWithApple,
     signingIn,
     activeBusinessId,
@@ -269,7 +270,7 @@ const BookWorkspace: React.FC = () => {
   }
 
   if (!user) {
-    return <AuthScreen signInWithGoogle={signInWithGoogle} signInWithApple={signInWithApple} signingIn={signingIn} errorMsg={errorMsg} clearError={clearError} />;
+    return <AuthScreen signInWithGoogle={signInWithGoogle} signInWithFacebook={signInWithFacebook} signInWithApple={signInWithApple} signingIn={signingIn} errorMsg={errorMsg} clearError={clearError} />;
   }
 
   if (emailPending) {

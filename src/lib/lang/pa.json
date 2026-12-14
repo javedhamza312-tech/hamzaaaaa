@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "ایس بل دے پیسے واپس ہو گئے۔ مال آیا اے تے سٹاک وچ واپسی والا خانہ ٹک کرو۔",
  "This money was already paid back with a return. Nothing is left to refund.": "ایہہ رقم واپسی نال پہلاں ای دتی جا چکی اے۔ کجھ باقی نہیں۔",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پہلاں واپسی #{n} کینسل کرو۔ ایس ریفنڈ کر کے اوہ گھٹ لکھی گئی، ایس لئی ریفنڈ توں بغیر وکری کھاتے وچ رہ جاوے گی۔ فیر ریفنڈ کینسل کر کے واپسی دوبارہ درج کرو۔",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پہلاں واپسی #{n} کینسل کرو۔ ایس ریفنڈ کر کے اوہ گھٹ لکھی گئی، ایس لئی ریفنڈ توں بغیر خریداری کھاتے وچ رہ جاوے گی۔ فیر ریفنڈ کینسل کر کے واپسی دوبارہ درج کرو۔"
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پہلاں واپسی #{n} کینسل کرو۔ ایس ریفنڈ کر کے اوہ گھٹ لکھی گئی، ایس لئی ریفنڈ توں بغیر خریداری کھاتے وچ رہ جاوے گی۔ فیر ریفنڈ کینسل کر کے واپسی دوبارہ درج کرو۔",
+  "Continue with Facebook": "Facebook نال جاری رکھو",
+  "Add Facebook": "Facebook جوڑو",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook نال سائن ان اجے چالو نہیں۔ کوئی ہور طریقہ ورتو۔",
+  "Signed up with a mobile number? Sign in here": "موبائل نمبر نال اکاؤنٹ بنایا سی؟ ایتھے سائن ان کرو",
+  "Sign in with email instead": "ای میل نال سائن ان کرو"
 }

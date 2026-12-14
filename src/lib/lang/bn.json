@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "এই বিলের টাকা ফেরত হয়েছে। মাল ফিরলে স্টকে ফেরতের ঘরে টিক দিন।",
  "This money was already paid back with a return. Nothing is left to refund.": "এই টাকা ফেরতের সাথে দেওয়া হয়েছে। আর কিছু বাকি নেই।",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "আগে ফেরত #{n} বাতিল করুন। এই রিফান্ডের কারণে সেটি কম লেখা, তাই রিফান্ড ছাড়া মাল ফিরলেও বিক্রি খাতায় থাকবে। তারপর রিফান্ড বাতিল করে ফেরত আবার লিখুন।",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "আগে ফেরত #{n} বাতিল করুন। এই রিফান্ডের কারণে সেটি কম লেখা, তাই রিফান্ড ছাড়া মাল ফিরলেও ক্রয় খাতায় থাকবে। তারপর রিফান্ড বাতিল করে ফেরত আবার লিখুন।"
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "আগে ফেরত #{n} বাতিল করুন। এই রিফান্ডের কারণে সেটি কম লেখা, তাই রিফান্ড ছাড়া মাল ফিরলেও ক্রয় খাতায় থাকবে। তারপর রিফান্ড বাতিল করে ফেরত আবার লিখুন।",
+  "Continue with Facebook": "Facebook দিয়ে চালিয়ে যান",
+  "Add Facebook": "Facebook যোগ করুন",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook সাইন-ইন এখনও চালু হয়নি। অন্য কোনো উপায় ব্যবহার করুন।",
+  "Signed up with a mobile number? Sign in here": "মোবাইল নম্বর দিয়ে অ্যাকাউন্ট খুলেছিলেন? এখানে সাইন ইন করুন",
+  "Sign in with email instead": "ইমেল দিয়ে সাইন ইন করুন"
 }

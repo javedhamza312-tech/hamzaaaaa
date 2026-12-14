@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "Bu faturanın parası iade edildi. Mal geri geldiyse stoğa iade kutusunu işaretleyin.",
  "This money was already paid back with a return. Nothing is left to refund.": "Bu para bir iadeyle zaten geri ödendi. İade edilecek bir şey kalmadı.",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Önce #{n} iadesini iptal edin. Bu geri ödeme yüzünden eksik yazıldı; geri ödeme olmadan mal döndüğü halde satış defterde kalır. Sonra geri ödemeyi iptal edip iadeyi yeniden girin.",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Önce #{n} iadesini iptal edin. Bu geri ödeme yüzünden eksik yazıldı; geri ödeme olmadan mal döndüğü halde alış defterde kalır. Sonra geri ödemeyi iptal edip iadeyi yeniden girin."
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Önce #{n} iadesini iptal edin. Bu geri ödeme yüzünden eksik yazıldı; geri ödeme olmadan mal döndüğü halde alış defterde kalır. Sonra geri ödemeyi iptal edip iadeyi yeniden girin.",
+  "Continue with Facebook": "Facebook ile devam et",
+  "Add Facebook": "Facebook ekle",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook ile giriş henüz açık değil. Lütfen başka bir yöntem kullanın.",
+  "Signed up with a mobile number? Sign in here": "Cep numarasıyla mı kaydoldunuz? Buradan giriş yapın",
+  "Sign in with email instead": "E-posta ile giriş yap"
 }

@@ -25,13 +25,14 @@ const Brand: React.FC = () => (
 
 export interface AuthScreenProps {
   signInWithGoogle: () => Promise<void>;
+  signInWithFacebook: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signingIn: boolean;
   errorMsg: string | null;
   clearError: () => void;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signInWithApple, signingIn, errorMsg, clearError }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signInWithFacebook, signInWithApple, signingIn, errorMsg, clearError }) => {
 
   return (
     <div className="min-h-screen bg-[#F5F8F6] text-[#17251D] flex flex-col lg:flex-row">
@@ -113,6 +114,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signIn
               </svg>
               Continue with Google
             </button>
+
+            {AUTH_FEATURES.facebook && (
+              <button
+                type="button"
+                onClick={() => void signInWithFacebook()}
+                disabled={signingIn}
+                className="w-full min-h-[48px] disabled:opacity-70 bg-[#1877F2] hover:bg-[#0F66D6] text-white font-semibold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] focus-visible:ring-offset-2"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.69.24 2.69.24v2.97h-1.52c-1.49 0-1.95.93-1.95 1.89v2.25h3.32l-.53 3.49h-2.79V24C19.61 23.1 24 18.1 24 12.07z" />
+                </svg>
+                Continue with Facebook
+              </button>
+            )}
 
             {AUTH_FEATURES.apple && (
               <button
