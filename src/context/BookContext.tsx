@@ -114,6 +114,7 @@ interface BookContextValue {
   errorMsg: string | null;
   clearError: () => void;
   signInWithGoogle: () => Promise<void>;
+  signInWithFacebook: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signingIn: boolean;
   /** Signed in with an email that is not verified yet — no business data is opened. */
@@ -1001,12 +1002,24 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const signInWithGoogle = () => signInWithOAuth('google.com');
   const appleReadyRef = useRef(true);
+  const facebookReadyRef = useRef(true);
   useEffect(() => {
-    if (!AUTH_FEATURES.apple || auth.currentUser || import.meta.env?.DEV) return;
-    void isProviderConfigured(auth.app.options.apiKey || '', 'apple.com').then((ok) => {
+    if (auth.currentUser || import.meta.env?.DEV) return;
+    const key = auth.app.options.apiKey || '';
+    if (AUTH_FEATURES.apple) void isProviderConfigured(key, 'apple.com').then((ok) => {
       appleReadyRef.current = ok;
     });
+    if (AUTH_FEATURES.facebook) void isProviderConfigured(key, 'facebook.com').then((ok) => {
+      facebookReadyRef.current = ok;
+    });
   }, []);
+  const signInWithFacebook = async () => {
+    if (!facebookReadyRef.current) {
+      setErrorMsg('Sign in with Facebook is not enabled yet. Please use another sign-in option.');
+      return;
+    }
+    await signInWithOAuth('facebook.com');
+  };
   const signInWithApple = async () => {
     if (!appleReadyRef.current) {
       setErrorMsg('Sign in with Apple is not enabled yet. Please use another sign-in option.');
@@ -1052,6 +1065,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errorMsg,
         clearError: () => setErrorMsg(null),
         signInWithGoogle,
+        signInWithFacebook,
         signInWithApple,
         signingIn,
         emailPending,

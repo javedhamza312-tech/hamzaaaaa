@@ -78,4 +78,9 @@ export const URDU_RECENT: Record<string, string> = {
   "Money was already refunded on this invoice. At most {n} can be paid back now; enter that or less as paid. The goods still come back.": "اس بل کی رقم پہلے ہی واپس ہو چکی ہے۔ اب زیادہ سے زیادہ {n} واپس ہو سکتے ہیں؛ اتنی یا کم رقم لکھیں۔ مال پھر بھی واپس آئے گا۔",
   "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پہلے واپسی #{n} منسوخ کریں۔ اس ریفنڈ کی وجہ سے وہ کم رقم کی لکھی گئی، اس لیے ریفنڈ کے بغیر مال واپس ہونے پر بھی فروخت کھاتے میں رہ جائے گی۔ پھر ریفنڈ منسوخ کریں اور واپسی دوبارہ درج کریں۔",
   "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پہلے واپسی #{n} منسوخ کریں۔ اس ریفنڈ کی وجہ سے وہ کم رقم کی لکھی گئی، اس لیے ریفنڈ کے بغیر مال واپس جانے پر بھی خریداری کھاتے میں رہ جائے گی۔ پھر ریفنڈ منسوخ کریں اور واپسی دوبارہ درج کریں۔",
+  "Continue with Facebook": "Facebook کے ساتھ جاری رکھیں",
+  "Add Facebook": "Facebook شامل کریں",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook سے سائن ان ابھی آن نہیں ہے۔ کوئی دوسرا طریقہ استعمال کریں۔",
+  "Signed up with a mobile number? Sign in here": "موبائل نمبر سے اکاؤنٹ بنایا تھا؟ یہاں سائن ان کریں",
+  "Sign in with email instead": "ای میل سے سائن ان کریں",
 };

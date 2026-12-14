@@ -17,6 +17,7 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inFlight = useRef(false);
   const appleReady = useRef(true);
+  const facebookReady = useRef(true);
 
   useEffect(() => {
     // Completes a redirect sign-in and shows its error, if there is one.
@@ -49,9 +50,13 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
 
   useEffect(() => {
     // Asked only once the form is up, so it never competes with it.
-    if (!checked || !AUTH_FEATURES.apple || auth.currentUser || import.meta.env?.DEV) return;
-    void isProviderConfigured(auth.app.options.apiKey || '', 'apple.com').then((ok) => {
+    if (!checked || auth.currentUser || import.meta.env?.DEV) return;
+    const key = auth.app.options.apiKey || '';
+    if (AUTH_FEATURES.apple) void isProviderConfigured(key, 'apple.com').then((ok) => {
       appleReady.current = ok;
+    });
+    if (AUTH_FEATURES.facebook) void isProviderConfigured(key, 'facebook.com').then((ok) => {
+      facebookReady.current = ok;
     });
   }, [checked]);
 
@@ -82,6 +87,13 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   return (
     <AuthScreen
       signInWithGoogle={() => signInWithOAuth('google.com')}
+      signInWithFacebook={async () => {
+        if (!facebookReady.current) {
+          setErrorMsg('Sign in with Facebook is not enabled yet. Please use another sign-in option.');
+          return;
+        }
+        await signInWithOAuth('facebook.com');
+      }}
       signInWithApple={async () => {
         if (!appleReady.current) {
           setErrorMsg('Sign in with Apple is not enabled yet. Please use another sign-in option.');

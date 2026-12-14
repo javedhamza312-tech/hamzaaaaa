@@ -13,10 +13,10 @@ service cloud.firestore {
 
     function isVerified() {
       return isSignedIn() && (request.auth.token.get('email_verified', false) == true
-        || request.auth.token.firebase.sign_in_provider == 'phone');
+        || request.auth.token.firebase.sign_in_provider in ['phone', 'facebook.com']);
     }
 
-    // Invitations are matched by email, so a phone sign-in is not enough here.
+    // Invitations are matched by email, so a phone or Facebook sign-in is not enough here.
     function hasVerifiedEmail() {
       return isSignedIn()
         && request.auth.token.get('email_verified', false) == true

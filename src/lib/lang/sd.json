@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "هن بل جا پئسا واپس ٿي چڪا. مال آيو هجي ته اسٽاڪ ۾ واپسي واري خاني تي نشان لڳايو.",
  "This money was already paid back with a return. Nothing is left to refund.": "هي پئسا واپسي سان گڏ ڏنا ويا. ڪجهه باقي ناهي.",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پهرين واپسي #{n} منسوخ ڪريو. هن ريفنڊ سبب اها گهٽ لکي وئي، تنهنڪري ان کان سواءِ وڪرو کاتي ۾ رهجي ويندو. پوءِ ريفنڊ منسوخ ڪري واپسي ٻيهر داخل ڪريو.",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پهرين واپسي #{n} منسوخ ڪريو. هن ريفنڊ سبب اها گهٽ لکي وئي، تنهنڪري ان کان سواءِ خريداري کاتي ۾ رهجي ويندي. پوءِ ريفنڊ منسوخ ڪري واپسي ٻيهر داخل ڪريو."
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "پهرين واپسي #{n} منسوخ ڪريو. هن ريفنڊ سبب اها گهٽ لکي وئي، تنهنڪري ان کان سواءِ خريداري کاتي ۾ رهجي ويندي. پوءِ ريفنڊ منسوخ ڪري واپسي ٻيهر داخل ڪريو.",
+  "Continue with Facebook": "Facebook سان جاري رکو",
+  "Add Facebook": "Facebook شامل ڪريو",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook سان سائن ان اڃا چالو ناهي. ٻيو طريقو استعمال ڪريو.",
+  "Signed up with a mobile number? Sign in here": "موبائيل نمبر سان کاتو ٺاهيو هو؟ هتي سائن ان ڪريو",
+  "Sign in with email instead": "اي ميل سان سائن ان ڪريو"
 }

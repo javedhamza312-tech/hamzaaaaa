@@ -12,6 +12,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import {
   applyActionCode,
   connectAuthEmulator,
+  FacebookAuthProvider,
   getAuth,
   GoogleAuthProvider,
   OAuthProvider,
@@ -205,6 +206,26 @@ async function main() {
     await createWorkspace(a.db, user.uid, user.email!);
     await deleteApp(a.app);
   });
+
+  // ---------------- Facebook (never marks an email as verified; some accounts have no email) ----------------
+  for (const [label, claims] of [
+    ["with an email", { sub: "f-1", email: "fb@example.com" }],
+    ["without an email", { sub: "f-2" }],
+  ] as const) {
+    await test(`FACEBOOK ${label}: signs in, can open a business and keeps the same books after logout`, async () => {
+      const f = client();
+      const cred = FacebookAuthProvider.credential(JSON.stringify(claims));
+      const { user } = await signInWithCredential(f.auth, cred);
+      assert.equal(await needsEmailVerification(user), false);
+      await createWorkspace(f.db, user.uid, user.email || "");
+      await signOut(f.auth);
+      assert.equal((await signInWithCredential(f.auth, cred)).user.uid, user.uid);
+      assert.equal((await getDoc(doc(f.db, "businesses", user.uid))).data()?.businessName, "Test Business");
+      await assert.rejects(getDoc(doc(f.db, "businesses", e.auth.currentUser!.uid)), /PERMISSION_DENIED|permission/i);
+      await assert.rejects(getDoc(doc(f.db, "businessInvites", "inv_x")), /PERMISSION_DENIED|permission/i);
+      await deleteApp(f.app);
+    });
+  }
 
   // ---------------- Linking / duplicate accounts ----------------
   await test('LINKING: adding a password to a Google account keeps one account', async () => {

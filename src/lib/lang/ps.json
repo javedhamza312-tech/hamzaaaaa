@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "د دې بل پیسې ورکړل شوې. که مال راغلی، زېرمې ته د ستنولو خانه نښه کړئ.",
  "This money was already paid back with a return. Nothing is left to refund.": "دا پیسې له بېرته ستنېدنې سره ورکړل شوې. هیڅ پاتې نه دي.",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "لومړی بېرته ستنېدنه #{n} لغوه کړئ. د دې ورکړې له امله کمه لیکل شوې، نو پرته له هغې به پلور په کتاب کې پاتې شي. بیا ریفنډ لغوه او ستنېدنه بیا ولیکئ.",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "لومړی بېرته ستنېدنه #{n} لغوه کړئ. د دې ورکړې له امله کمه لیکل شوې، نو پرته له هغې به پېر په کتاب کې پاتې شي. بیا ریفنډ لغوه او ستنېدنه بیا ولیکئ."
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "لومړی بېرته ستنېدنه #{n} لغوه کړئ. د دې ورکړې له امله کمه لیکل شوې، نو پرته له هغې به پېر په کتاب کې پاتې شي. بیا ریفنډ لغوه او ستنېدنه بیا ولیکئ.",
+  "Continue with Facebook": "د Facebook سره دوام ورکړئ",
+  "Add Facebook": "Facebook اضافه کړئ",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "د Facebook له لارې ننوتل لا فعال نه دي. بله لاره وکاروئ.",
+  "Signed up with a mobile number? Sign in here": "په موبایل شمېره مو حساب جوړ کړی و؟ دلته ننوځئ",
+  "Sign in with email instead": "په بریښنالیک ننوځئ"
 }

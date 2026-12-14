@@ -988,5 +988,10 @@
  "The money of this invoice was already refunded. If goods came back, tick the return to stock box.": "El dinero de esta factura ya se devolvió. Si volvió mercancía, marca devolver al stock.",
  "This money was already paid back with a return. Nothing is left to refund.": "Este dinero ya se devolvió con una devolución. No queda nada.",
  "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the sale would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Primero anula la devolución #{n}. Se anotó por menos a causa de este reembolso; sin él la venta seguiría aunque la mercancía volvió. Luego anula el reembolso y anota la devolución otra vez.",
- "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Primero anula la devolución #{n}. Se anotó por menos a causa de este reembolso; sin él la compra seguiría aunque la mercancía volvió. Luego anula el reembolso y anota la devolución otra vez."
+ "Cancel return #{n} first. It was recorded for less because of this refund, so without the refund the purchase would stay in the books although the goods went back. After that, cancel the refund and enter the return again.": "Primero anula la devolución #{n}. Se anotó por menos a causa de este reembolso; sin él la compra seguiría aunque la mercancía volvió. Luego anula el reembolso y anota la devolución otra vez.",
+  "Continue with Facebook": "Continuar con Facebook",
+  "Add Facebook": "Añadir Facebook",
+  "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "El inicio de sesión con Facebook aún no está activado. Usa otra opción.",
+  "Signed up with a mobile number? Sign in here": "¿Te registraste con un número de móvil? Inicia sesión aquí",
+  "Sign in with email instead": "Iniciar sesión con correo"
 }

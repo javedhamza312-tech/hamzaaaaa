@@ -1,5 +1,5 @@
 /**
- * Sign-in options on the login page. All are shown; set VITE_AUTH_APPLE / _EMAIL / _PHONE to
+ * Sign-in options on the login page. All are shown; set VITE_AUTH_APPLE / _FACEBOOK / _EMAIL / _PHONE to
  * "false" to hide one. A method that is not yet enabled in the Firebase console tells the user
  * so when used (see AUTH_SETUP.md).
  */
@@ -7,6 +7,7 @@ const env = (import.meta as unknown as { env?: Record<string, string | undefined
 
 export const AUTH_FEATURES = {
   apple: env.VITE_AUTH_APPLE !== 'false',
+  facebook: env.VITE_AUTH_FACEBOOK !== 'false',
   email: env.VITE_AUTH_EMAIL !== 'false',
   phone: env.VITE_AUTH_PHONE !== 'false',
 };

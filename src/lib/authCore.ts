@@ -11,6 +11,7 @@ import {
   ConfirmationResult,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  FacebookAuthProvider,
   GoogleAuthProvider,
   linkWithCredential,
   linkWithPhoneNumber,
@@ -27,13 +28,18 @@ import {
   User,
 } from 'firebase/auth';
 
-export type OAuthMethod = 'google.com' | 'apple.com';
+export type OAuthMethod = 'google.com' | 'facebook.com' | 'apple.com';
 
 export function oauthProvider(method: OAuthMethod): AuthProvider {
   if (method === 'google.com') {
     const google = new GoogleAuthProvider();
     google.setCustomParameters({ prompt: 'select_account' });
     return google;
+  }
+  if (method === 'facebook.com') {
+    const facebook = new FacebookAuthProvider();
+    facebook.addScope('email');
+    return facebook;
   }
   const apple = new OAuthProvider('apple.com');
   apple.addScope('email');
@@ -106,12 +112,13 @@ export async function linkEmailPassword(user: User, email: string, password: str
 
 /**
  * Unverified emails must not open a business (the security rules reject their writes too).
- * Phone sign-in is already verified by the OTP.
+ * Phone sign-in is already verified by the OTP, and Facebook sign-in by Facebook itself (Firebase never marks a
+ * Facebook email as verified, and some Facebook accounts have no email).
  */
 export async function needsEmailVerification(user: User): Promise<boolean> {
   if (!user.email || user.emailVerified) return false;
   const token = await user.getIdTokenResult();
-  return token.signInProvider !== 'phone';
+  return token.signInProvider !== 'phone' && token.signInProvider !== 'facebook.com';
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +154,9 @@ export function pendingLinkFromError(error: unknown): PendingLink | null {
   const err = error as { code?: string; customData?: { email?: string } };
   if (err?.code !== 'auth/account-exists-with-different-credential') return null;
   const credential: AuthCredential | null =
-    GoogleAuthProvider.credentialFromError(error as never) || OAuthProvider.credentialFromError(error as never);
+    GoogleAuthProvider.credentialFromError(error as never) ||
+    FacebookAuthProvider.credentialFromError(error as never) ||
+    OAuthProvider.credentialFromError(error as never);
   const email = err.customData?.email;
   if (!credential || !email) return null;
   return { email: cleanEmail(email), credential: credential.toJSON() as Record<string, unknown> };
