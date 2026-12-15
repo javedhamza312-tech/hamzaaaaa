@@ -34,6 +34,7 @@ import { getFriendlyErrorMessage } from './lib/errorUtils';
 import { completeDropboxConnect, DROPBOX_APP_KEY, getDropboxConnection, getLastDropboxBackup, uploadBackupToDropbox, dropboxBackupExistsToday } from './lib/dropbox';
 import { preloadExportLibs } from './lib/exportLibs';
 import { MainTab } from './types/accounting';
+import { IS_PLAY_STORE_APP } from './lib/androidApp';
 
 // Screens other than the dashboard are downloaded separately, so the app opens sooner.
 // The PDF and Excel libraries travel with them instead of blocking the first screen.
@@ -428,7 +429,7 @@ const BookWorkspace: React.FC = () => {
       )}
       {access.reason === 'paid' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
-          {`Subscription: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left. Renew from More > Buy Subscription.`}
+          {`Subscription: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left.${IS_PLAY_STORE_APP ? '' : ' Renew from More > Buy Subscription.'}`}
         </div>
       )}
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
