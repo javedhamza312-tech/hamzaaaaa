@@ -14,7 +14,7 @@
  * one PIN). Note this runs in the browser, so it keeps honest users in order; it is not a
  * replacement for a server-side check once real payments are connected.
  */
-export const TRIAL_DAYS = 5;
+export const TRIAL_DAYS = 15;
 /** A plan price for people to read: whole rupees, no ".00" (accounting screens keep their two decimals). */
 export function formatPlanPrice(amount: number): string {
   return `PKR ${Math.round(amount).toLocaleString('en-PK')}`;
