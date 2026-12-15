@@ -57,6 +57,56 @@
   }
 }
 
+/* App mode (installed / Google Play app): feel like an app, not a web page. Browsers are unchanged. */
+html[data-app-mode] .web-only {
+  display: none !important;
+}
+html[data-app-mode] body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  animation: hp-app-open 220ms ease-out;
+}
+html[data-app-mode] input,
+html[data-app-mode] textarea,
+html[data-app-mode] [contenteditable='true'],
+html[data-app-mode] .selectable,
+html[data-app-mode] .invoice-preview,
+html[data-app-mode] .invoice-preview * {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html[data-app-mode] img,
+html[data-app-mode] a {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+html[data-app-mode] button,
+html[data-app-mode] a,
+html[data-app-mode] [role='button'] {
+  transition: transform 90ms ease, opacity 90ms ease;
+}
+html[data-app-mode] button:active:not(:disabled),
+html[data-app-mode] [role='button']:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+html[data-app-mode] * {
+  scrollbar-width: none;
+}
+html[data-app-mode] *::-webkit-scrollbar {
+  display: none;
+}
+@keyframes hp-app-open {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-app-mode] body { animation: none; }
+  html[data-app-mode] button:active:not(:disabled) { transform: none; }
+}
+
 @media print {
   .no-print {
     display: none !important;

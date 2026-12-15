@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { detectAppMode } from '../src/lib/appMode.ts';
+
+const mem = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
+const ok = (name: string, fn: () => void) => { fn(); console.log('PASS ' + name); };
+
+ok('a normal browser tab is not app mode', () => assert.equal(detectAppMode('https://www.google.com/', false, mem()), false));
+ok('the Play Store app (TWA) is app mode and is remembered for later pages', () => {
+  const s = mem();
+  assert.equal(detectAppMode('android-app://com.hisabproglobal.app', false, s), true);
+  assert.equal(detectAppMode('', false, s), true);
+});
+ok('an installed home-screen app (standalone) is app mode', () => assert.equal(detectAppMode('', true, mem()), true));
+ok('no storage: still works for this page', () => {
+  assert.equal(detectAppMode('android-app://x', false, null), true);
+  assert.equal(detectAppMode('', false, null), false);
+});
