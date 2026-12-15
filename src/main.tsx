@@ -4,6 +4,7 @@ import './index.css';
 import {registerAppShell} from './lib/pwa';
 import {repairAndReload} from './lib/chunkRecovery';
 import {startErrorReporting} from './lib/errorReport';
+import {applyAppMode} from './lib/appMode';
 
 // After a new deployment an open page may ask for a file that no longer exists: load the new
 // version, at most once a minute so a real outage cannot cause a reload loop.
@@ -16,6 +17,7 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 startErrorReporting();
+applyAppMode();
 // Someone who signed in on this device before is about to see the dashboard: start fetching it now, alongside the
 // sign-in check, instead of after it. (A first-time visitor never downloads it until they sign in.)
 try {
