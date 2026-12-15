@@ -83,4 +83,5 @@ export const URDU_RECENT: Record<string, string> = {
   "Sign in with Facebook is not enabled yet. Please use another sign-in option.": "Facebook سے سائن ان ابھی آن نہیں ہے۔ کوئی دوسرا طریقہ استعمال کریں۔",
   "Signed up with a mobile number? Sign in here": "موبائل نمبر سے اکاؤنٹ بنایا تھا؟ یہاں سائن ان کریں",
   "Sign in with email instead": "ای میل سے سائن ان کریں",
+  "Your data is safe. Subscriptions are not sold inside this app.": "آپ کا ڈیٹا محفوظ ہے۔ اس ایپ کے اندر سبسکرپشن نہیں بیچی جاتی۔",
 };

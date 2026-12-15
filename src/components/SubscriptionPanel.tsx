@@ -5,6 +5,7 @@ import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
 import { PLAN_PRICES, formatPlanPrice } from '../lib/subscription';
 import { useAccess } from '../lib/useAccess';
+import { IS_PLAY_STORE_APP } from '../lib/androidApp';
 import { AccountIdBox } from './AccountIdBox';
 
 const FEATURES = [
@@ -61,7 +62,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
 
   return (
     <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
-      <div className="flex border-b border-slate-200" role="tablist">
+      {!IS_PLAY_STORE_APP && <div className="flex border-b border-slate-200" role="tablist">
         {(
           [
             ['about', ur ? 'ہمارے بارے میں' : 'About Us'],
@@ -81,9 +82,9 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
-      <div className="bg-[#087C46] text-white px-4 py-5 space-y-3">
+      {!IS_PLAY_STORE_APP && <div className="bg-[#087C46] text-white px-4 py-5 space-y-3">
         <p className="font-bold">Buy HISABPRO GLOBAL Subscription</p>
         <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
           {FEATURES.map((f) => (
@@ -92,7 +93,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
 
       <div className={`mx-4 mt-3 rounded-md border px-3 py-2.5 ${tone}`} role="status" data-testid="subscription-status">
         <p className="text-sm font-bold">{heading}</p>
@@ -105,12 +106,16 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
           </p>
         )}
         {access.reason === 'expired' && (
-          <p className="text-xs mt-1">{ur ? 'آپ کا ڈیٹا محفوظ ہے۔ دوبارہ کھولنے کے لیے سبسکرپشن خریدیں۔' : 'Your data is safe. Buy a subscription to open it again.'}</p>
+          <p className="text-xs mt-1">
+            {IS_PLAY_STORE_APP
+              ? ur ? 'آپ کا ڈیٹا محفوظ ہے۔ اس ایپ کے اندر سبسکرپشن نہیں بیچی جاتی۔' : 'Your data is safe. Subscriptions are not sold inside this app.'
+              : ur ? 'آپ کا ڈیٹا محفوظ ہے۔ دوبارہ کھولنے کے لیے سبسکرپشن خریدیں۔' : 'Your data is safe. Buy a subscription to open it again.'}
+          </p>
         )}
         <p className="sr-only">{status}</p>
       </div>
 
-      {tab === 'about' ? (
+      {tab === 'about' || IS_PLAY_STORE_APP ? (
         <div className="p-4 text-sm text-slate-700 space-y-2">
           <p>
             HISABPRO GLOBAL is a complete accounting app for your business: invoices, purchases, stock, reports and

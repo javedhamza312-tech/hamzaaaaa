@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, KeyRound, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useBook } from '../context/BookContext';
+import { IS_PLAY_STORE_APP } from '../lib/androidApp';
 import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
@@ -61,13 +62,15 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
           <div className="space-y-1.5">
             <h1 className="text-xl font-semibold">Trial Period/Subscription Expired</h1>
             <p className="text-sm text-slate-600">
-              {`Your ${TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is safe and will not be deleted.`}
+              {IS_PLAY_STORE_APP
+                ? 'Your data is safe. Subscriptions are not sold inside this app.'
+                : `Your ${TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is safe and will not be deleted.`}
             </p>
             {endedOn && <p className="text-sm font-semibold text-amber-800">{`Your subscription ended on ${endedOn}.`}</p>}
           </div>
         </section>
 
-        <div className="grid md:grid-cols-2 gap-4 items-start">
+        {!IS_PLAY_STORE_APP && <div className="grid md:grid-cols-2 gap-4 items-start">
           <section className="bg-white rounded-lg shadow p-5 space-y-4">
             <h2 className="font-semibold">Choose how many devices</h2>
             <div className="space-y-2" role="radiogroup" aria-label="Number of devices">
@@ -130,7 +133,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
               </p>
             )}
           </section>
-        </div>
+        </div>}
 
         <form onSubmit={unlock} className="bg-white rounded-lg shadow p-5 space-y-2 md:max-w-md">
           <label htmlFor="access-pin" className="flex items-center gap-1.5 text-sm font-medium">

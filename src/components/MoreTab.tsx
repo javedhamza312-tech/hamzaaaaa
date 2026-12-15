@@ -36,6 +36,7 @@ import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
 import { SubscriptionPanel } from './SubscriptionPanel';
+import { IS_PLAY_STORE_APP } from '../lib/androidApp';
 import { useAccess } from '../lib/useAccess';
 import { LANGUAGES, normalizeLanguage } from '../lib/languages';
 import { AppLockSettings } from './AppLockSettings';
@@ -616,7 +617,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     payroll: ur ? 'عملے کی تنخواہ' : 'Staff Payroll',
     pieceWork: ur ? 'پیس ورک' : 'Piece Work',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
-    subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
+    subscription: IS_PLAY_STORE_APP ? (ur ? 'ہمارے بارے میں' : 'About Us') : ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
     // Shown in a few scripts so a person who is stuck in another language can still find it.
     lock: ur ? 'ایپ لاک (پن)' : 'App Lock (PIN)',
     language: ur ? 'زبان تبدیل کریں' : 'Change Language · زبان · 语言 · भाषा',
