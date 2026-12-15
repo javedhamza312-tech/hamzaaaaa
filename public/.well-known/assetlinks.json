@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.hisabpro_global.twa",
+    "sha256_cert_fingerprints": ["93:E2:F0:18:2C:26:3B:18:6B:8D:34:77:F0:B4:E0:B1:77:EA:65:85:7D:A0:6A:37:9B:9B:91:3F:04:5C:79:70"]
+  }
+}]
