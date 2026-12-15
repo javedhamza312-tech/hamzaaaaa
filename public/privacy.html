@@ -9,7 +9,17 @@
   body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;color:#1e293b;margin:0;background:#f5f8f6}
   main{max-width:760px;margin:0 auto;padding:24px 18px 60px}
   header{background:#087c46;color:#fff;padding:18px}
-  header div{max-width:760px;margin:0 auto;font-weight:700}
+  header div{max-width:760px;margin:0 auto;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .contact{display:inline-flex;align-items:center;gap:7px;background:#fff;color:#087c46;text-decoration:none;font-weight:700;font-size:.9rem;padding:8px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s,box-shadow .15s}
+  .contact:hover,.contact:focus-visible{transform:translateY(-1px);box-shadow:0 4px 10px rgba(0,0,0,.25)}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;margin-top:10px;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+  .card p{margin:.2em 0 .9em}
+  .card .row{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#087c46;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;min-height:46px;box-sizing:border-box;transition:transform .15s,box-shadow .15s}
+  .btn:hover,.btn:focus-visible{transform:translateY(-1px);box-shadow:0 4px 10px rgba(8,124,70,.3)}
+  .btn.gmail{background:#fff;color:#1e293b;border:1px solid #cbd5e1}
+  .btn.gmail:hover,.btn.gmail:focus-visible{box-shadow:0 4px 10px rgba(15,23,42,.15)}
+  @media(max-width:480px){.card .row{flex-direction:column}.btn{width:100%}}
   h1{font-size:1.6rem;margin:.2em 0 .1em}
   h2{font-size:1.1rem;margin:1.6em 0 .3em;color:#087c46}
   p,li{font-size:.97rem}
@@ -18,7 +28,7 @@
 </style>
 </head>
 <body>
-<header><div>HISABPRO GLOBAL</div></header>
+<header><div>HISABPRO GLOBAL <a class="contact" href="mailto:support.hisbproglobal@gmail.com?subject=HISABPRO%20GLOBAL%20support&body=%0A%0A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 7 9 6 9-6"/></svg> Contact us</a></div></header>
 <main>
 <h1>Privacy Policy</h1>
 <p class="updated">Last updated: 7 December 2026</p>
@@ -59,7 +69,10 @@
 <p>If this policy changes, the new version will be published on this page with a new date.</p>
 
 <h2>Contact</h2>
-<p>For questions about your data or this policy, write to <a href="mailto:support.hisbproglobal@gmail.com">support.hisbproglobal@gmail.com</a>.</p>
+<div class="card">
+<p>Questions about your data or this policy? We are happy to help. Write to <a href="mailto:support.hisbproglobal@gmail.com">support.hisbproglobal@gmail.com</a>.</p>
+<div class="row"><a class="btn" href="mailto:support.hisbproglobal@gmail.com?subject=HISABPRO%20GLOBAL%20support&body=%0A%0A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 7 9 6 9-6"/></svg> Contact us by email</a><a class="btn gmail" href="https://mail.google.com/mail/?view=cm&fs=1&to=support.hisbproglobal@gmail.com&su=HISABPRO%20GLOBAL%20support" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg> Open in Gmail</a></div>
+</div>
 </main>
 </body>
 </html>
