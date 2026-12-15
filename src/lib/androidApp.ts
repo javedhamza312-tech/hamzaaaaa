@@ -5,7 +5,7 @@
  */
 
 /** Must be the package name used when the Android app is built (see PLAY_STORE.md). */
-export const ANDROID_PACKAGE = 'app.vercel.hisabpro_global.twa';
+export const ANDROID_PACKAGE = 'com.hisabproglobal.app';
 
 const KEY = 'hp-android-app';
 
