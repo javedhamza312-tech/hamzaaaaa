@@ -1,8 +1,17 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "com.hisabproglobal.app",
-    "sha256_cert_fingerprints": ["13:19:63:0B:3E:9F:CA:53:59:B8:F2:D7:EB:41:3E:52:D7:1D:EB:F8:47:3E:50:A6:10:E7:B8:16:62:E9:28:A5"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.hisabproglobal.app",
+      "sha256_cert_fingerprints": [
+        "D1:AC:39:0A:FA:7A:2E:F1:67:86:D1:FA:F4:3F:3E:F0:84:4C:DF:AB:4E:13:FE:80:1B:19:4A:F0:F8:94:70:9F",
+        "BE:E5:E7:6B:51:1F:F7:B2:AB:09:63:20:08:5E:DC:A4:8D:07:C8:1E:97:EC:4E:B8:3A:BF:8C:53:7F:45:26:B1",
+        "74:C2:1B:6B:D8:BD:32:C1:9E:B0:46:9B:50:5F:89:4C:22:2E:D9:B2:F3:9D:DF:B1:B6:AF:D2:7A:EB:20:22:31",
+        "13:19:63:0B:3E:9F:CA:53:59:B8:F2:D7:EB:41:3E:52:D7:1D:EB:F8:47:3E:50:A6:10:E7:B8:16:62:E9:28:A5"
+      ]
+    }
   }
-}]
+]
