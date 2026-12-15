@@ -1,5 +1,6 @@
 import React from 'react';
-import { emailFeedbackUrl, readSupportContact, whatsappFeedbackUrl } from '../lib/support';
+import { Mail, MessageCircle } from 'lucide-react';
+import { emailFeedbackUrl, gmailFeedbackUrl, readSupportContact, whatsappFeedbackUrl } from '../lib/support';
 import { useBook } from '../context/BookContext';
 
 /** Keep these texts true to what the app does, in both languages: update them when a feature changes. */
@@ -148,15 +149,34 @@ export const HelpPanel: React.FC = () => {
   return (
     <div className="space-y-3">
       {(contact.whatsapp || contact.email) && (
-        <div className="bg-white border border-slate-200 rounded-md p-4 space-y-2" data-testid="feedback-card">
-          <h3 className="text-sm font-bold text-slate-900">{ur ? 'رائے یا مسئلہ بھیجیں' : 'Send feedback or report a problem'}</h3>
-          <p className="text-xs text-slate-600">{ur ? 'کوئی غلطی، مشورہ یا ترجمے کی کمی ہو تو ہمیں بتائیں۔' : 'Found a mistake, a wrong translation or have an idea? Tell us.'}</p>
-          <div className="flex flex-wrap gap-2">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3" data-testid="feedback-card">
+          <div className="flex items-start gap-3">
+            <span className="shrink-0 w-10 h-10 rounded-full bg-emerald-50 text-[#087C46] flex items-center justify-center" aria-hidden="true">
+              <Mail className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">{ur ? 'رائے یا مسئلہ بھیجیں' : 'Send feedback or report a problem'}</h3>
+              <p className="text-xs text-slate-600 mt-0.5">{ur ? 'کوئی غلطی، مشورہ یا ترجمے کی کمی ہو تو ہمیں بتائیں۔' : 'Found a mistake, a wrong translation or have an idea? Tell us.'}</p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2">
             {contact.whatsapp && (
-              <a href={whatsappFeedbackUrl(contact, lang)} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-md bg-[#087C46] text-white text-sm font-semibold">WhatsApp</a>
+              <a href={whatsappFeedbackUrl(contact, lang)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-xl bg-[#25D366] text-white text-sm font-semibold inline-flex items-center justify-center gap-2">
+                <MessageCircle className="w-4 h-4" /> WhatsApp
+              </a>
             )}
             {contact.email && (
-              <a href={emailFeedbackUrl(contact, lang)} className="px-3 py-2 rounded-md border border-slate-300 text-sm font-semibold text-slate-800">Email</a>
+              <>
+                <a href={emailFeedbackUrl(contact, lang)} className="min-h-[44px] px-4 rounded-xl bg-[#087C46] text-white text-sm font-semibold inline-flex items-center justify-center gap-2">
+                  <Mail className="w-4 h-4" /> Email
+                </a>
+                <a href={gmailFeedbackUrl(contact, lang)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-2">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z" />
+                  </svg>
+                  Open in Gmail
+                </a>
+              </>
             )}
           </div>
         </div>
