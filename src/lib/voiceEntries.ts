@@ -6,7 +6,7 @@ import { normalizeSpeech } from './voiceCommands';
 import { inCommonWords, joiners, withoutRequestWords } from './voiceLanguages';
 import type { AppLanguage } from '../types/accounting';
 
-export type EntryKind = 'account' | 'sale' | 'purchase' | 'expense' | 'receipt' | 'payment' | 'employee' | 'salary' | 'item' | 'delete';
+export type EntryKind = 'account' | 'sale' | 'purchase' | 'expense' | 'receipt' | 'payment' | 'employee' | 'salary' | 'item' | 'delete' | 'edit';
 export type NewCategory = 'Customers' | 'Suppliers' | 'Expense Accounts';
 
 export interface HeardEntry {
@@ -123,6 +123,8 @@ const INTO = ['mein', 'me', 'main', 'in', 'میں'];
 
 // Removing only ever lists what was named; the person presses its own Delete button.
 const REMOVE = ['delete', 'remove', 'mitao', 'mita', 'mitado', 'mitaa', 'hatao', 'hata', 'hatado', 'khatam', 'khatm', 'ڈیلیٹ', 'حذف', 'مٹاؤ', 'مٹا', 'ہٹاؤ', 'ہٹا', 'ختم'];
+// Changing lists what was named, to be corrected on screen.
+const CHANGE = ['edit', 'change', 'update', 'correct', 'badlo', 'badal', 'badlein', 'tabdeel', 'durust', 'theek', 'sahi', 'ایڈٹ', 'بدلو', 'بدل', 'تبدیل', 'درست', 'ٹھیک', 'صحیح'];
 const LAST = ['last', 'aakhri', 'akhri', 'pichli', 'pichla', 'آخری', 'پچھلی', 'پچھلا'];
 const STAFF = ['employee', 'staff', 'worker', 'mulazim', 'mulazam', 'mazdoor', 'ملازم', 'مزدور', 'سٹاف', 'اسٹاف'];
 const SALARY = ['salary', 'tankhwah', 'tankhah', 'tankha', 'تنخواہ'];
@@ -145,11 +147,16 @@ function otherRequest(text: string, known: readonly NamedAccount[], language: Ap
   const spoken = normalizeSpeech(apart(text));
   const amount = amountIn(common);
   const note = text.trim();
-  if (has(said, ...REMOVE)) {
+  const removing = has(said, ...REMOVE);
+  // "change language" and the like name a screen, not a record.
+  const changing = !removing && has(said, ...CHANGE);
+  if (removing || changing) {
     // "Ahmed" names the account, staff member or item; a voucher number or "last entry" names an entry.
     const named = accountNamed(spoken, known.filter((a) => !a.id.startsWith('new:')), 'Customers', 'Suppliers', 'Expense Accounts', 'Account', 'Staff', 'Item', 'Voucher');
     const last = has(said, ...LAST) ? known.find((a) => a.category === 'Voucher')?.id : '';
-    return { kind: 'delete', amount: 0, accountId: named || last || '', note };
+    if (removing) return { kind: 'delete', amount: 0, accountId: named || last || '', note };
+    if (named || last || amount > 0 || has(said, 'entry', 'account', 'khata', ...STAFF, ...ITEM, 'اندراج', 'کھاتہ')) return { kind: 'edit', amount, accountId: named || last || '', note };
+    return undefined;
   }
   const making = has(said, ...MADE_NEW, ...ADDED);
   if (has(said, ...STAFF) && making) {
@@ -247,7 +254,7 @@ function moneyEntry(text: string, accounts: readonly NamedAccount[], asked: bool
 function steps(text: string, language: AppLanguage): string[] {
   const means = (part: string) => {
     const said = normalizeSpeech(inCommonWords(part, language));
-    return amountIn(said) > 0 || has(said, ...ACCOUNT_WORDS, ...SALE, ...PURCHASE, ...REMOVE, ...STAFF, ...ITEM);
+    return amountIn(said) > 0 || has(said, ...ACCOUNT_WORDS, ...SALE, ...PURCHASE, ...REMOVE, ...CHANGE, ...STAFF, ...ITEM);
   };
   const words = ['aur', 'or', 'and', 'phir', 'اور', 'پھر', ...joiners(language)].join('|');
   // Chinese is written without spaces between words.

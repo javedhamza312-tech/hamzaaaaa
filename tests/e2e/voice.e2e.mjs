@@ -142,6 +142,37 @@ for (const [width, height] of [[390, 844], [1366, 800]]) {
     await page.evaluate(() => (window.__interim = false));
     console.log('OK  ', width, 'result without a final mark is used');
 
+    // Staff: added, changed and removed, each only on its own press.
+    await page.evaluate(() => (window.__say = ''));
+    await button('Voice command').click();
+    await box.fill('naya mulazim Ahmed tankhwah 30000');
+    await button('Add').click();
+    await button('Save all (1)').click();
+    await page.getByText('1 entry saved').waitFor({ timeout: 60000 });
+    await box.fill('Ahmed ki salary 40000 change karo');
+    await button('Add').click();
+    await button('Save change').click();
+    await lines.first().waitFor({ state: 'detached', timeout: 60000 });
+    await box.fill('Ahmed ko 5000 advance do');
+    await button('Add').click();
+    await button('Save all (1)').click();
+    await lines.first().waitFor({ state: 'detached', timeout: 60000 });
+    await box.fill('new item Ghee 500');
+    await button('Add').click();
+    await button('Save all (1)').click();
+    await lines.first().waitFor({ state: 'detached', timeout: 60000 });
+    await box.fill('Ghee delete karo');
+    await button('Add').click();
+    await button('Yes, delete').click();
+    await page.getByText('Deleted ✓ Ghee').waitFor({ timeout: 60000 });
+    await box.fill('aakhri entry delete karo');
+    await button('Add').click();
+    await button('Yes, delete').click();
+    await page.getByText(/Deleted ✓/).waitFor({ timeout: 60000 });
+    await lines.first().waitFor({ state: 'detached', timeout: 60000 });
+    await button('Close voice').click();
+    console.log('OK  ', width, 'staff, salary, item: add, change, delete');
+
     await say('new invoice');
     await page.getByText('Create Invoice', { exact: true }).waitFor({ timeout: 30000 });
     await page.waitForTimeout(2500);

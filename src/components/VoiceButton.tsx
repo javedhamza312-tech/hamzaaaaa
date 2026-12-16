@@ -9,7 +9,8 @@ import type { AppLanguage } from '../types/accounting';
 import { CATEGORY_OF, freeNumber, parseEntries, type EntryKind, type HeardEntry, type NewCategory } from '../lib/voiceEntries';
 
 import { findSystemAccount } from '../lib/chartOfAccounts';
-import { cancelVoucherWithReversal, createAccount, deleteEmployee, deleteProduct, deleteVoucherAndReverse, formatDocSequenceNumber, postVoucher, recordSalaryPayment, removeAccount, saveEmployee, saveProduct } from '../services/firestoreService';
+import { canCorrectVoucher, correctVoucher } from '../lib/correctVoucher';
+import { cancelVoucherWithReversal, createAccount, deleteEmployee, deleteProduct, deleteVoucherAndReverse, formatDocSequenceNumber, postVoucher, recordSalaryPayment, removeAccount, saveEmployee, saveProduct, updateAccount } from '../services/firestoreService';
 import { generateSafeId, todayISO, type Account } from '../types/accounting';
 import { formatNumber } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
@@ -36,7 +37,7 @@ interface Props {
 }
 
 export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransactions, addAccount }) => {
-  const { accounts, can, openVoucherModal, openCommercialModal, openAccount, activeBusinessId, business, products, vouchers, employees } = useBook();
+  const { accounts, can, openVoucherModal, openCommercialModal, openAccount, activeBusinessId, business, products, vouchers, employees, salaryPayments } = useBook();
   // What was spoken, waiting to be checked. Kept until saved or removed, also while the panel is closed.
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [saving, setSaving] = useState(false);
@@ -99,6 +100,7 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
   const mayEnter = (kind: EntryKind) => {
     if (kind === 'employee' || kind === 'salary') return can('manageExpenses');
     if (kind === 'item') return can('manageInventory');
+    if (kind === 'edit') return can('manageAccounts') || can('createInvoices') || can('postJournals') || can('manageInventory') || can('manageExpenses');
     if (kind === 'delete') return can('manageAccounts') || can('deleteInvoices') || can('manageInventory');
     if (kind === 'account') return can('manageAccounts');
     if (kind === 'sale') return can('createInvoices');
@@ -132,6 +134,58 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     ['Staff', isUrdu ? 'ملازم' : 'Staff'],
     ['Item', isUrdu ? 'آئٹمز' : 'Items'],
   ];
+
+  const mayChange = (target: { category: string; id: string }) => {
+    if (target.category === 'Voucher') return can('createInvoices') || can('postJournals');
+    if (target.category === 'Account') return can('manageAccounts');
+    if (target.category === 'Staff') return can('manageExpenses');
+    return can('manageInventory');
+  };
+  // The person's own change to the name and figure shown; what was not touched stays as it is saved.
+  const nowOf = (id: string) => {
+    const account = accounts.find((a) => a.id === id);
+    const employee = employees.find((e) => e.id === id);
+    const product = products.find((p) => p.id === id);
+    return { account, employee, product, name: account?.name || employee?.name || product?.name || '', figure: employee ? employee.monthlySalary : product ? product.saleRate : 0 };
+  };
+  const chooseForChange = (key: string, id: string, heardAmount: string) => {
+    const now = nowOf(id);
+    change(key, { accountId: id, name: now.name, amount: heardAmount || String(now.figure || '') });
+  };
+
+  const openEntry = (draft: Draft) => {
+    const voucher = vouchers.find((v) => v.id === draft.accountId);
+    if (!voucher) return;
+    setDrafts((list) => list.filter((d) => d.key !== draft.key));
+    setOpen(false);
+    // A salary is corrected on the payroll page, which keeps the staff member's record right.
+    if (salaryPayments.some((p) => p.voucherId === voucher.id)) goTo(pagePath('more', 'payroll'));
+    else if (canCorrectVoucher(voucher)) void correctVoucher(activeBusinessId, voucher, openVoucherModal);
+    else openTransactions({});
+  };
+
+  const changeNow = async (draft: Draft) => {
+    const now = nowOf(draft.accountId);
+    const name = (draft.name ?? now.name).trim();
+    const figure = draft.amount === '' || draft.amount === undefined ? now.figure : Math.round((Number(draft.amount) || 0) * 100) / 100;
+    if (saving) return;
+    stop();
+    setSaving(true);
+    setRemoved('');
+    try {
+      if (!name) throw new Error('Enter the name.');
+      if (now.account) await updateAccount(activeBusinessId, now.account.id, { ...now.account, name });
+      else if (now.employee) await saveEmployee(activeBusinessId, { ...now.employee, name, monthlySalary: figure });
+      else if (now.product) await saveProduct(activeBusinessId, { ...now.product, name, saleRate: figure });
+      else throw new Error('Choose what to change.');
+      setDrafts((list) => list.filter((d) => d.key !== draft.key));
+      setSaved((n) => n + 1);
+    } catch (err) {
+      const text = getFriendlyErrorMessage(err, 'Could not save. Please try again.');
+      setDrafts((list) => list.map((d) => (d.key === draft.key ? { ...d, error: text } : d)));
+    }
+    setSaving(false);
+  };
 
   // Each removal has its own button, so it can never happen together with the things being saved.
   const removeNow = async (draft: Draft) => {
@@ -233,7 +287,7 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
       }
     }
     const cash = findSystemAccount(accounts, 'CASH_MAIN') || accounts.find((a) => a.category === 'Cash-in-hand') || null;
-    for (const draft of drafts.filter((d) => d.kind !== 'account' && d.kind !== 'delete')) {
+    for (const draft of drafts.filter((d) => d.kind !== 'account' && d.kind !== 'delete' && d.kind !== 'edit')) {
       if (await saveOther(draft, chart, known)) continue;
       const amount = Math.round((Number(draft.amount) || 0) * 100) / 100;
       const party = chart.find((a) => a.id === (made.get(draft.accountId) || draft.accountId));
@@ -475,7 +529,9 @@ onChange={(e) => setHeard(e.target.value)}
                     <div key={d.key} data-testid="voice-line" className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 shrink-0 rounded-full bg-emerald-100 text-[#087C46] text-xs font-bold flex items-center justify-center">{index + 1}</span>
-                        {d.kind === 'delete' ? (
+                        {d.kind === 'edit' ? (
+                          <span className="flex-1 text-sm font-bold text-[#087C46]">{isUrdu ? 'تبدیلی' : 'Change'}</span>
+                        ) : d.kind === 'delete' ? (
                           <span className="flex-1 text-sm font-bold text-red-700">{isUrdu ? 'حذف کرنا' : 'Delete'}</span>
                         ) : d.kind === 'employee' || d.kind === 'item' ? (
                           <span className="flex-1 text-sm font-bold text-[#087C46]">{d.kind === 'employee' ? (isUrdu ? 'نیا ملازم' : 'New staff member') : isUrdu ? 'نیا آئٹم' : 'New item'}</span>
@@ -499,7 +555,38 @@ onChange={(e) => setHeard(e.target.value)}
                           <X className="w-4 h-4" />
                         </button>
                       </div>
-                      {d.kind === 'delete' ? (
+                      {d.kind === 'edit' ? (
+                        <>
+                          <select aria-label="What to change" value={d.accountId} disabled={saving} onChange={(e) => chooseForChange(d.key, e.target.value, '')} className="h-10 w-full border border-slate-300 rounded-lg text-sm bg-white">
+                            <option value="">{isUrdu ? '— کیا بدلنا ہے؟ —' : '— Choose what to change —'}</option>
+                            {groups.map(([category, title]) => (
+                              <optgroup key={category} label={title}>
+                                {targets.filter((x) => x.category === category && mayChange(x)).map((x) => (
+                                  <option key={x.id} value={x.id}>{x.label}</option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                          {vouchers.some((v) => v.id === d.accountId) ? (
+                            <button type="button" disabled={saving} onClick={() => openEntry(d)} className="w-full h-11 rounded-xl bg-[#087C46] text-white text-sm font-bold cursor-pointer">
+                              {isUrdu ? 'اندراج کھول کر بدلیں' : 'Open the entry to change it'}
+                            </button>
+                          ) : nowOf(d.accountId).name ? (
+                            <>
+                              <input aria-label="New name" dir="auto" value={d.name ?? nowOf(d.accountId).name} disabled={saving} onChange={(e) => change(d.key, { name: e.target.value })} className="h-10 w-full border border-slate-300 rounded-lg px-2 text-sm font-bold" />
+                              {!nowOf(d.accountId).account && (
+                                <label className="block text-xs text-slate-600">
+                                  {nowOf(d.accountId).employee ? (isUrdu ? 'ماہانہ تنخواہ' : 'Monthly salary') : isUrdu ? 'فروخت کا ریٹ' : 'Sale rate'}
+                                  <input aria-label="New amount" type="number" inputMode="decimal" value={d.amount || String(nowOf(d.accountId).figure || '')} disabled={saving} onChange={(e) => change(d.key, { amount: e.target.value })} className="mt-1 h-10 w-full border border-slate-300 rounded-lg px-2 text-sm font-bold" />
+                                </label>
+                              )}
+                              <button type="button" disabled={saving} onClick={() => void changeNow(d)} className="w-full h-11 rounded-xl bg-[#087C46] text-white text-sm font-bold disabled:opacity-50 cursor-pointer">
+                                {isUrdu ? 'تبدیلی محفوظ کریں' : 'Save change'}
+                              </button>
+                            </>
+                          ) : null}
+                        </>
+                      ) : d.kind === 'delete' ? (
                         <>
                           <select aria-label="What to delete" value={d.accountId} disabled={saving} onChange={(e) => change(d.key, { accountId: e.target.value })} className="h-10 w-full border border-red-300 rounded-lg text-sm bg-red-50">
                             <option value="">{isUrdu ? '— کیا حذف کرنا ہے؟ —' : '— Choose what to delete —'}</option>
@@ -572,11 +659,11 @@ onChange={(e) => setHeard(e.target.value)}
               )}
             </div>
 
-            {drafts.some((d) => d.kind !== 'delete') && (
+            {drafts.some((d) => d.kind !== 'delete' && d.kind !== 'edit') && (
               <div className="p-4 pt-2 bg-white border-t border-slate-200 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
-                <p className="flex justify-between text-sm font-bold"><span>{isUrdu ? 'کل رقم' : 'Total'}</span><span>{formatNumber(drafts.reduce((sum, d) => sum + (d.kind === 'account' || d.kind === 'delete' || d.kind === 'employee' || d.kind === 'item' ? 0 : Number(d.amount) || 0), 0))}</span></p>
+                <p className="flex justify-between text-sm font-bold"><span>{isUrdu ? 'کل رقم' : 'Total'}</span><span>{formatNumber(drafts.reduce((sum, d) => sum + (d.kind === 'account' || d.kind === 'delete' || d.kind === 'edit' || d.kind === 'employee' || d.kind === 'item' ? 0 : Number(d.amount) || 0), 0))}</span></p>
                 <button type="button" disabled={saving} onClick={() => void saveAll()} className="w-full h-12 rounded-xl bg-[#087C46] text-white text-base font-bold disabled:opacity-60 cursor-pointer">
-                  {isUrdu ? `سب محفوظ کریں (${drafts.filter((d) => d.kind !== 'delete').length})` : `Save all (${drafts.filter((d) => d.kind !== 'delete').length})`}
+                  {isUrdu ? `سب محفوظ کریں (${drafts.filter((d) => d.kind !== 'delete' && d.kind !== 'edit').length})` : `Save all (${drafts.filter((d) => d.kind !== 'delete' && d.kind !== 'edit').length})`}
                 </button>
                 <p className="text-xs text-slate-500 text-center">{isUrdu ? 'آج کی تاریخ پر، ٹیکس کے بغیر محفوظ ہوگا۔ پہلے جانچ لیں۔' : 'Saved with today’s date, without tax. Check each line first.'}</p>
               </div>
