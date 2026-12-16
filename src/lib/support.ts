@@ -2,7 +2,7 @@
  * Where "Send feedback" goes. Set VITE_SUPPORT_WHATSAPP (country code and number, digits only, e.g. 923001234567)
  * and/or VITE_SUPPORT_EMAIL on the host. Without them the support email below is used.
  */
-export const DEFAULT_SUPPORT_EMAIL = 'support.hisbproglobal@gmail.com';
+export const DEFAULT_SUPPORT_EMAIL = 'support.bookgenius@gmail.com';
 
 export interface SupportContact {
   whatsapp: string;
