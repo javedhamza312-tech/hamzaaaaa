@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { VoiceButton } from './components/VoiceButton';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -627,6 +628,19 @@ const BookWorkspace: React.FC = () => {
           {isUrdu ? 'اخراجات' : 'Add Expense'}
         </button>
       )}
+
+      {/* Speak to open a screen or an empty form. Nothing is ever saved by voice. */}
+      <VoiceButton
+        isUrdu={isUrdu}
+        openAccounts={openAccounts}
+        openTransactions={openTransactions}
+        addAccount={() => {
+          openSectionRoot('accounts');
+          setAccountCategoryPreset('All');
+          setAutoOpenAddAccount(true);
+          setActiveTab('accounts');
+        }}
+      />
 
       {/* Bottom navigation on phones and tablets */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-5 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
