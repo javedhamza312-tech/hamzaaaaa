@@ -18,7 +18,7 @@ const fake = () => {
   window.webkitSpeechRecognition = window.SpeechRecognition = class {
     start() {
       setTimeout(() => {
-        const result = Object.assign([{ transcript: window.__say }], { isFinal: true });
+        const result = Object.assign([{ transcript: window.__say }], { isFinal: !window.__interim });
         this.onresult?.({ results: [result] });
         this.onend?.();
       }, 200);
@@ -134,6 +134,13 @@ for (const [width, height] of [[390, 844], [1366, 800]]) {
     await page.getByLabel('Voice language').selectOption('en');
     await button('Close voice').click();
     console.log('OK  ', width, 'Hindi: new customer and a sale saved');
+
+    // A phone that never marks its result as final still gets it used.
+    await page.evaluate(() => (window.__interim = true));
+    await say('dashboard');
+    await page.waitForURL((u) => u.pathname === '/dashboard', { timeout: 30000 });
+    await page.evaluate(() => (window.__interim = false));
+    console.log('OK  ', width, 'result without a final mark is used');
 
     await say('new invoice');
     await page.getByText('Create Invoice', { exact: true }).waitFor({ timeout: 30000 });

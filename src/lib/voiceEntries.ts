@@ -6,7 +6,7 @@ import { normalizeSpeech } from './voiceCommands';
 import { inCommonWords, joiners, withoutRequestWords } from './voiceLanguages';
 import type { AppLanguage } from '../types/accounting';
 
-export type EntryKind = 'account' | 'sale' | 'purchase' | 'expense' | 'receipt' | 'payment';
+export type EntryKind = 'account' | 'sale' | 'purchase' | 'expense' | 'receipt' | 'payment' | 'employee' | 'salary' | 'item' | 'delete';
 export type NewCategory = 'Customers' | 'Suppliers' | 'Expense Accounts';
 
 export interface HeardEntry {
@@ -21,6 +21,8 @@ export interface HeardEntry {
   category?: NewCategory;
   /** A sale or purchase paid in cash on the spot, not left on the account. */
   paid?: boolean;
+  /** A salary given ahead of time. */
+  advance?: boolean;
 }
 
 export interface NamedAccount {
@@ -93,7 +95,9 @@ function accountNamed(said: string, accounts: readonly NamedAccount[], ...catego
     // "Rent Expense" is also meant by just "rent".
     const full = normalizeSpeech(a.name);
     const short = full.replace(/ (expense|expenses|account)$/, '');
-    if (short.length >= 3 && (has(said, full) || has(said, short)) && (!best || full.length > normalizeSpeech(best.name).length)) best = a;
+    // Chinese is written without spaces, so there a name is looked for anywhere.
+    const found = /\p{Script=Han}/u.test(full) ? said.includes(full) : short.length >= 3 && (has(said, full) || has(said, short));
+    if (found && (!best || full.length > normalizeSpeech(best.name).length)) best = a;
   }
   return best?.id ?? '';
 }
@@ -117,11 +121,63 @@ const MADE_NEW = ['new', 'create', 'naya', 'nayi', 'nai', 'banao', 'bnao', 'bana
 const ADDED = ['add', 'make', 'داخل', 'شامل'];
 const INTO = ['mein', 'me', 'main', 'in', 'میں'];
 
+// Removing only ever lists what was named; the person presses its own Delete button.
+const REMOVE = ['delete', 'remove', 'mitao', 'mita', 'mitado', 'mitaa', 'hatao', 'hata', 'hatado', 'khatam', 'khatm', 'ڈیلیٹ', 'حذف', 'مٹاؤ', 'مٹا', 'ہٹاؤ', 'ہٹا', 'ختم'];
+const LAST = ['last', 'aakhri', 'akhri', 'pichli', 'pichla', 'آخری', 'پچھلی', 'پچھلا'];
+const STAFF = ['employee', 'staff', 'worker', 'mulazim', 'mulazam', 'mazdoor', 'ملازم', 'مزدور', 'سٹاف', 'اسٹاف'];
+const SALARY = ['salary', 'tankhwah', 'tankhah', 'tankha', 'تنخواہ'];
+const ADVANCE = ['advance', 'peshgi', 'ایڈوانس', 'پیشگی'];
+const ITEM = ['item', 'product', 'آئٹم', 'پروڈکٹ'];
+
+/** The new name in a request such as "naya mulazim Ahmed tankhwah 30000": what is left without the request's words. */
+function nameIn(text: string, language: AppLanguage): string {
+  return withoutRequestWords(text, language)
+    .split(/[\s,.۔،]+/)
+    .filter((word) => word && !NOT_A_NAME.has(normalizeSpeech(word)) && !/^\d+$/.test(word))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+/** Removing something, adding staff, paying a salary or adding an item. Undefined: the sentence is none of these. */
+function otherRequest(text: string, known: readonly NamedAccount[], language: AppLanguage): HeardEntry | null | undefined {
+  const common = inCommonWords(text, language);
+  const said = normalizeSpeech(common);
+  const spoken = normalizeSpeech(apart(text));
+  const amount = amountIn(common);
+  const note = text.trim();
+  if (has(said, ...REMOVE)) {
+    // "Ahmed" names the account, staff member or item; a voucher number or "last entry" names an entry.
+    const named = accountNamed(spoken, known.filter((a) => !a.id.startsWith('new:')), 'Customers', 'Suppliers', 'Expense Accounts', 'Account', 'Staff', 'Item', 'Voucher');
+    const last = has(said, ...LAST) ? known.find((a) => a.category === 'Voucher')?.id : '';
+    return { kind: 'delete', amount: 0, accountId: named || last || '', note };
+  }
+  const making = has(said, ...MADE_NEW, ...ADDED);
+  if (has(said, ...STAFF) && making) {
+    const name = nameIn(text, language);
+    return name.length < 2 ? null : { kind: 'employee', amount, accountId: '', name, note };
+  }
+  if (has(said, ...ITEM) && making) {
+    const name = nameIn(text, language);
+    return name.length < 2 ? null : { kind: 'item', amount, accountId: '', name, note };
+  }
+  if (amount > 0 && has(said, ...SALARY, ...ADVANCE)) {
+    const employee = accountNamed(spoken, known, 'Staff');
+    // A salary with no staff list is an ordinary expense.
+    if (employee || (has(said, ...ADVANCE) && known.some((a) => a.category === 'Staff'))) return { kind: 'salary', amount, accountId: employee, note, advance: has(said, ...ADVANCE) };
+  }
+  return undefined;
+}
+
+/** "删除Ahmed": a space where Chinese meets letters or figures, so a name there can be found. */
+const apart = (text: string): string => text.replace(/(\p{Script=Han})(?=[A-Za-z0-9])|([A-Za-z0-9])(?=\p{Script=Han})/gu, '$1$2 ');
+
 /** Words that belong to the request and not to the name of the new account. */
 const NOT_A_NAME = new Set(
   [
     'new', 'create', 'add', 'make', 'naya', 'nayi', 'nai', 'banao', 'bnao', 'banado', 'banana', 'bana', 'kholo', 'open', 'do', 'de', 'dein', 'dain', 'den', 'dijiye', 'kar', 'karo', 'kardo', 'karen', 'krdo', 'kro',
     'account', 'accounts', 'customer', 'supplier', 'gahak', 'khata', 'expense', 'kharcha', 'kharche', 'naam', 'nam', 'name', 'named', 'called', 'with', 'ka', 'ke', 'ki', 'ko', 'sa', 'se', 'say', 'is', 'iss', 'ek', 'aik', 'a', 'an', 'the', 'of', 'please', 'mera', 'mujhe', 'wala', 'aur', 'or', 'and', 'phir',
+    'employee', 'staff', 'worker', 'mulazim', 'mulazam', 'mazdoor', 'item', 'product', 'salary', 'tankhwah', 'tankhah', 'tankha', 'monthly', 'mahana', 'rate', 'price', 'qeemat', 'keemat', 'rupees', 'rupay', 'rs', 'hazar', 'hazaar', 'thousand', 'lakh', 'sau', 'hundred',
+    'ملازم', 'مزدور', 'سٹاف', 'آئٹم', 'پروڈکٹ', 'تنخواہ', 'ماہانہ', 'ریٹ', 'قیمت', 'روپے', 'ہزار', 'لاکھ', 'سو',
     'نیا', 'نئی', 'نئے', 'بناؤ', 'بنانا', 'بنا', 'کھولو', 'دو', 'دیں', 'کر', 'کرو', 'کریں', 'اکاؤنٹ', 'کھاتہ', 'گاہک', 'کسٹمر', 'سپلائر', 'خرچ', 'نام', 'کا', 'کے', 'کی', 'کو', 'سے', 'اس', 'ایک', 'والا', 'اور', 'پھر', 'شامل', 'داخل',
   ].map(normalizeSpeech)
 );
@@ -156,7 +212,7 @@ function moneyEntry(text: string, accounts: readonly NamedAccount[], asked: bool
   const amount = amountIn(common);
   const said = normalizeSpeech(common);
   // Names are matched in the words as they were spoken.
-  const spoken = normalizeSpeech(text);
+  const spoken = normalizeSpeech(apart(text));
   if (has(said, ...OWN_FORM)) return null;
   const sale = has(said, ...SALE);
   const purchase = has(said, ...PURCHASE);
@@ -191,7 +247,7 @@ function moneyEntry(text: string, accounts: readonly NamedAccount[], asked: bool
 function steps(text: string, language: AppLanguage): string[] {
   const means = (part: string) => {
     const said = normalizeSpeech(inCommonWords(part, language));
-    return amountIn(said) > 0 || has(said, ...ACCOUNT_WORDS, ...SALE, ...PURCHASE);
+    return amountIn(said) > 0 || has(said, ...ACCOUNT_WORDS, ...SALE, ...PURCHASE, ...REMOVE, ...STAFF, ...ITEM);
   };
   const words = ['aur', 'or', 'and', 'phir', 'اور', 'پھر', ...joiners(language)].join('|');
   // Chinese is written without spaces between words.
@@ -216,6 +272,11 @@ export function parseEntries(text: string, accounts: readonly NamedAccount[] = [
   const parts = steps(text, language);
   const asked = parts.some((p) => newAccountIn(p, language));
   for (const part of parts) {
+    const other = otherRequest(part, known, language);
+    if (other !== undefined) {
+      if (other) result.push(other);
+      continue;
+    }
     const made = newAccountIn(part, language);
     if (made) {
       const id = `new:${result.length}`;

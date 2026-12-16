@@ -68,4 +68,19 @@ for (const [language, said, kind, amount] of [
   ["ar", "مصروف 500", "expense", 500], ["hi", "500 का खर्च", "expense", 500], ["hi", "२ हज़ार खर्च", "expense", 2000], ["bn", "৫০০ খরচ", "expense", 500], ["tr", "2 bin gider", "expense", 2000],
   ["id", "pengeluaran 20 ribu", "expense", 20000], ["fr", "dépense de 45", "expense", 45], ["es", "gasto de 3 mil", "expense", 3000], ["zh", "支出2万", "expense", 20000], ["fa", "دریافت 700", "receipt", 700],
 ] as const) assert.deepEqual(full(said, language).map((e) => e.slice(0, 2)), [[kind, amount]], language + ": " + said);
+// Staff, salary, items and removing.
+const more = [...accounts, { id: 'emp1', name: 'Ahmed', category: 'Staff' }, { id: 'vch1', name: 'PAY-0001', category: 'Voucher' }, { id: 'prd1', name: 'Cheeni', category: 'Item' }];
+const other = (said: string, language: any = 'en') => parseEntries(said, more, language).map((e) => [e.kind, e.amount, e.name ?? e.accountId]);
+assert.deepEqual(other('naya mulazim Bilal tankhwah 30000'), [['employee', 30000, 'Bilal']]);
+assert.deepEqual(other('Ahmed ko 5000 advance do'), [['salary', 5000, 'emp1']]);
+assert.deepEqual(other('Ahmed ki tankhwah 20000'), [['salary', 20000, 'emp1']]);
+assert.deepEqual(other('naya item Ghee 500'), [['item', 500, 'Ghee']]);
+assert.deepEqual(other('Ali ka account delete karo'), [['delete', 0, 'c1']]);
+assert.deepEqual(other('Ahmed ko hata do'), [['delete', 0, 'emp1']]);
+assert.deepEqual(other('cheeni item delete karo'), [['delete', 0, 'prd1']]);
+assert.deepEqual(other('PAY-0001 delete karo'), [['delete', 0, 'vch1']]);
+assert.deepEqual(other('aakhri entry mita do'), [['delete', 0, 'vch1']]);
+assert.deepEqual(other('delete karo'), [['delete', 0, '']]);
+for (const [language, said] of [['hi', 'Ahmed को हटाओ'], ['ar', 'احذف Ahmed'], ['bn', 'Ahmed মুছুন'], ['fa', 'Ahmed حذف کن'], ['ps', 'Ahmed ړنګ کړه'], ['sd', 'Ahmed ڊاهيو'], ['pa', 'Ahmed مٹاؤ'], ['tr', 'Ahmed sil'], ['id', 'hapus Ahmed'], ['fr', 'supprime Ahmed'], ['es', 'borra Ahmed'], ['zh', '删除Ahmed']] as const)
+  assert.deepEqual(other(said, language), [['delete', 0, 'emp1']], language + ': ' + said);
 console.log('voice entries: all checks passed');

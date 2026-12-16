@@ -14,7 +14,7 @@ export const SPEECH_CODE: Record<AppLanguage, string> = {
 
 type Word =
   | 'new' | 'account' | 'customer' | 'supplier' | 'sale' | 'purchase' | 'expense' | 'received' | 'paid' | 'cash' | 'name' | 'and' | 'open' | 'report'
-  | 'profit' | 'trial balance' | 'balance sheet' | 'dashboard' | 'settings' | 'stock' | 'back' | 'thousand' | 'hundred' | 'filler';
+  | 'profit' | 'trial balance' | 'balance sheet' | 'dashboard' | 'settings' | 'stock' | 'back' | 'thousand' | 'hundred' | 'delete' | 'employee' | 'salary' | 'advance' | 'item' | 'last' | 'filler';
 
 /** Ways of saying each word, separated by "|". "filler" words belong to the request, never to a name. */
 const WORDS: Partial<Record<AppLanguage, Partial<Record<Word, string>>>> = {
@@ -89,13 +89,29 @@ const WORDS: Partial<Record<AppLanguage, Partial<Record<Word, string>>>> = {
   },
 };
 
+/** Removing, staff, salary and item words, added to each language's list above. */
+const MORE: Partial<Record<AppLanguage, Partial<Record<Word, string>>>> = {
+  ar: { delete: 'احذف|امسح|حذف', employee: 'موظف|الموظف|عامل', salary: 'راتب|الراتب', advance: 'سلفة', item: 'منتج|صنف', last: 'آخر|الأخير' },
+  hi: { delete: 'हटाओ|हटा|मिटाओ|डिलीट', employee: 'कर्मचारी|मज़दूर|मजदूर|स्टाफ', salary: 'तनख्वाह|तनख़्वाह|वेतन|सैलरी', advance: 'एडवांस|पेशगी', item: 'आइटम|प्रोडक्ट|वस्तु', last: 'आखिरी|पिछली' },
+  bn: { delete: 'মুছুন|মুছে ফেলো|ডিলিট|বাদ দাও', employee: 'কর্মচারী|শ্রমিক|স্টাফ', salary: 'বেতন', advance: 'অগ্রিম', item: 'পণ্য|আইটেম', last: 'শেষ' },
+  fa: { delete: 'حذف کن|پاک کن|حذف', employee: 'کارمند|کارگر', salary: 'حقوق|دستمزد', advance: 'مساعده|پیش پرداخت', item: 'کالا|محصول', last: 'آخرین' },
+  ps: { delete: 'ړنګ کړه|لرې کړه|ډیلیټ', employee: 'کارمند|کارکوونکی|مزدور', salary: 'معاش|تنخوا', advance: 'پیشکي|اډوانس', item: 'توکی|جنس', last: 'وروستی|وروستۍ' },
+  sd: { delete: 'ڊاهيو|هٽايو|ڊليٽ', employee: 'ملازم|مزدور', salary: 'پگهار', advance: 'ايڊوانس', item: 'شيءِ|آئٽم', last: 'آخري' },
+  pa: { delete: 'مٹاؤ|ہٹاؤ|ڈیلیٹ', employee: 'ملازم|کامے', salary: 'تنخواہ', advance: 'ایڈوانس', item: 'آئٹم', last: 'آخری|پچھلی' },
+  tr: { delete: 'sil|kaldır', employee: 'çalışan|personel|işçi', salary: 'maaş|maaşı', advance: 'avans', item: 'ürün|mal', last: 'son' },
+  id: { delete: 'hapus|buang', employee: 'karyawan|pegawai', salary: 'gaji', advance: 'kasbon|uang muka', item: 'barang|produk', last: 'terakhir' },
+  fr: { delete: 'supprime|supprimer|efface|effacer', employee: 'employé|employée|salarié', salary: 'salaire', advance: 'avance', item: 'article|produit', last: 'dernière|dernier' },
+  es: { delete: 'elimina|eliminar|borra|borrar', employee: 'empleado|empleada|trabajador', salary: 'sueldo|salario', advance: 'adelanto|anticipo', item: 'artículo|producto', last: 'última|último' },
+  zh: { delete: '删除|删掉|移除', employee: '员工|工人', salary: '工资|薪水', advance: '预支|预付', item: '商品|产品|物品', last: '最后|上一笔' },
+};
+
 const clean = (text: string): string => text.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The longest ways of saying things first, so "neraca saldo" is not read as "neraca". */
 function phrases(language: AppLanguage): Array<[RegExp, Word]> {
   const list: Array<[string, Word]> = [];
-  for (const [word, ways] of Object.entries(WORDS[language] || {}) as Array<[Word, string]>) for (const way of ways.split('|')) list.push([clean(way), word]);
+  for (const [word, ways] of [...Object.entries(WORDS[language] || {}), ...Object.entries(MORE[language] || {})] as Array<[Word, string]>) for (const way of ways.split('|')) list.push([clean(way), word]);
   return list
     .sort((a, b) => b[0].length - a[0].length)
     .map(([way, word]) => [language === 'zh' ? new RegExp(escape(way), 'g') : new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escape(way)}(?![\\p{L}\\p{M}\\p{N}])`, 'gu'), word]);
