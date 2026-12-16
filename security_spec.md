@@ -1,4 +1,4 @@
-# HISABPRO GLOBAL — Multi-Business & RBAC Security Specification
+# BOOK GENIUS — Multi-Business & RBAC Security Specification
 
 ## 1. Architecture & Tenant Isolation Invariants
 1. **Multi-Business Root Isolation**:

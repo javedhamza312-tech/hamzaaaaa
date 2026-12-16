@@ -1,13 +1,13 @@
-# Google Play listing: HISABPRO GLOBAL
+# Google Play listing: BOOK GENIUS
 
 Everything below describes features the app really has. Check it again before each release.
 
 ## Basics
-- **App name (max 30):** HISABPRO GLOBAL – Accounting
+- **App name (max 30):** BOOK GENIUS – Accounting
 - **Category:** Business (alternative: Finance)
 - **Languages to add:** English, Urdu (اردو)
-- **Privacy Policy URL:** https://hisabpro-global.vercel.app/privacy
-- **Account deletion URL (Data safety form):** https://hisabpro-global.vercel.app/delete-account
+- **Privacy Policy URL:** https://bookgeniusglobal.vercel.app/privacy
+- **Account deletion URL (Data safety form):** https://bookgeniusglobal.vercel.app/delete-account
 - **Contact email / website:** add your own in Play Console (also add it at the bottom of `public/privacy.html`)
 - **Price:** free to install; 5-day free trial, then a yearly subscription (see "Payments" below)
 
@@ -17,7 +17,7 @@ Everything below describes features the app really has. Check it again before ea
 Invoices, stock, ledgers and reports for your business. English and Urdu.
 
 **Full description (max 4000)**
-HISABPRO GLOBAL is a complete accounting app for shops, traders and small businesses. Record sales and purchases, track stock, see who owes you and whom you owe, and get proper financial reports, on your phone and your computer.
+BOOK GENIUS is a complete accounting app for shops, traders and small businesses. Record sales and purchases, track stock, see who owes you and whom you owe, and get proper financial reports, on your phone and your computer.
 
 WHAT YOU CAN DO
 • Sales and purchase invoices with discount, tax and other charges; print or share as PDF
@@ -48,7 +48,7 @@ First release on Google Play.
 کاروبار کے بل، اسٹاک، کھاتے اور رپورٹیں۔ اردو اور انگلش۔
 
 **مکمل تفصیل**
-حساب پرو گلوبل دکانداروں، تاجروں اور چھوٹے کاروبار کے لیے مکمل اکاؤنٹنگ ایپ ہے۔ سیل اور خریداری لکھیں، اسٹاک دیکھیں، جانیں کس سے کتنا لینا ہے اور کس کو کتنا دینا ہے، اور درست مالی رپورٹیں اپنے موبائل اور کمپیوٹر پر حاصل کریں۔
+بک جینیئس دکانداروں، تاجروں اور چھوٹے کاروبار کے لیے مکمل اکاؤنٹنگ ایپ ہے۔ سیل اور خریداری لکھیں، اسٹاک دیکھیں، جانیں کس سے کتنا لینا ہے اور کس کو کتنا دینا ہے، اور درست مالی رپورٹیں اپنے موبائل اور کمپیوٹر پر حاصل کریں۔
 
 آپ کیا کر سکتے ہیں
 • سیل اور خریداری کے بل: رعایت، ٹیکس اور دیگر اخراجات کے ساتھ، PDF بنائیں یا شیئر کریں
@@ -86,5 +86,5 @@ Google's rules say digital subscriptions sold inside an app must use Google Play
 
 ## Before the first upload
 1. Add contact details in `public/privacy.html`.
-2. Make the Android wrapper (PWABuilder or Bubblewrap) from https://hisabpro-global.vercel.app and publish `/.well-known/assetlinks.json` with the SHA-256 fingerprint of the signing key Google gives you.
+2. Make the Android wrapper (PWABuilder or Bubblewrap) from https://bookgeniusglobal.vercel.app and publish `/.well-known/assetlinks.json` with the SHA-256 fingerprint of the signing key Google gives you.
 3. Upload to the Internal testing track first and test on a real phone, including opening it with no internet.

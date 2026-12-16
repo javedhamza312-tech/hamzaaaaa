@@ -75,7 +75,7 @@ export function reminderText(
       ].join('\n')
     : '';
   return fillTemplate(template, {
-    company: business?.businessName || 'HISABPRO',
+    company: business?.businessName || 'BOOK GENIUS',
     phone: business?.phone || '',
     name: account.name,
     outstanding: `${formatCurrency(account.netBalance, currency)} (${account.balanceSide})`,

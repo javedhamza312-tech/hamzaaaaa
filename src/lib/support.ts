@@ -20,17 +20,17 @@ export function readSupportContact(env: Record<string, unknown> = import.meta.en
 export function feedbackNote(language: string): string {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent.slice(0, 120);
   const screen = typeof window === 'undefined' ? '' : `${window.innerWidth}x${window.innerHeight}`;
-  return `\n\n---\nHISABPRO feedback\nLanguage: ${language}\nScreen: ${screen}\nDevice: ${ua}`;
+  return `\n\n---\nBOOK GENIUS feedback\nLanguage: ${language}\nScreen: ${screen}\nDevice: ${ua}`;
 }
 
 export const whatsappFeedbackUrl = (c: SupportContact, language: string): string =>
-  c.whatsapp ? `https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Hello, my feedback about HISABPRO:' + feedbackNote(language))}` : '';
+  c.whatsapp ? `https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Hello, my feedback about BOOK GENIUS:' + feedbackNote(language))}` : '';
 
 export const emailFeedbackUrl = (c: SupportContact, language: string): string =>
-  c.email ? `mailto:${c.email}?subject=${encodeURIComponent('HISABPRO feedback')}&body=${encodeURIComponent('My feedback:' + feedbackNote(language))}` : '';
+  c.email ? `mailto:${c.email}?subject=${encodeURIComponent('BOOK GENIUS feedback')}&body=${encodeURIComponent('My feedback:' + feedbackNote(language))}` : '';
 
 /** Opens Gmail's own compose window (for computers that have no mail program set up). */
 export const gmailFeedbackUrl = (c: SupportContact, language: string): string =>
   c.email
-    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${encodeURIComponent('HISABPRO feedback')}&body=${encodeURIComponent('My feedback:' + feedbackNote(language))}`
+    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${encodeURIComponent('BOOK GENIUS feedback')}&body=${encodeURIComponent('My feedback:' + feedbackNote(language))}`
     : '';

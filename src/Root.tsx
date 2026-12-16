@@ -16,7 +16,7 @@ const hasSignedInBefore = (): boolean => {
 };
 
 const loading = (
-  <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">Loading HISABPRO GLOBAL...</div>
+  <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">Loading BOOK GENIUS...</div>
 );
 
 export default function Root() {

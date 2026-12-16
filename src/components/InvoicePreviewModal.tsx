@@ -439,7 +439,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 )}
                 <div className="min-w-0">
                   <h4 className="text-base font-bold truncate">
-                    {business?.businessName || 'HISABPRO'}
+                    {business?.businessName || 'BOOK GENIUS'}
                   </h4>
                   <div className={`text-[11px] space-y-0.5 ${isMinimal ? 'text-slate-600' : 'text-white/90'}`}>
                     {(business?.address || business?.city || business?.country) && (

@@ -60,7 +60,7 @@ export class ErrorBoundary extends React.Component<
                 className="w-full min-h-[44px] bg-[#087C46] hover:bg-[#087C46] text-white font-bold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                Reload HISABPRO GLOBAL
+                Reload BOOK GENIUS
               </button>
             </div>
           </div>

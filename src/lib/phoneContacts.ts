@@ -39,7 +39,7 @@ export interface DuplicateCustomerMatch {
 }
 
 /**
- * Required native manifest / Info.plist permission entries when packaging HISABPRO with Capacitor.
+ * Required native manifest / Info.plist permission entries when packaging BOOK GENIUS with Capacitor.
  */
 export const CAPACITOR_PLATFORM_PERMISSIONS = {
   android: {
@@ -49,7 +49,7 @@ export const CAPACITOR_PLATFORM_PERMISSIONS = {
   ios: {
     infoPlistKey: 'NSContactsUsageDescription',
     usageDescription:
-      'HISABPRO accesses only the contact you select to pre-fill customer details on your invoice.',
+      'BOOK GENIUS accesses only the contact you select to pre-fill customer details on your invoice.',
     plugin: '@capacitor-community/contacts',
   },
 } as const;
@@ -242,7 +242,7 @@ export function detectContactPickerCapability(): ContactPickerCapability {
       supportsMultiple: true,
       label: 'Browser Contact Picker',
       description:
-        'Opens your phone’s native contact sheet so only contacts you select are shared with HISABPRO.',
+        'Opens your phone’s native contact sheet so only contacts you select are shared with BOOK GENIUS.',
     };
   }
 

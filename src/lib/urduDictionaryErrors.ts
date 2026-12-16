@@ -88,7 +88,7 @@ export const URDU_ERRORS: Record<string, string> = {
   'Backup file does not contain collections data.': 'بیک اپ فائل میں ڈیٹا نہیں ہے۔',
   'Backup stopped: could not reach the server. Check your internet and try again.': 'بیک اپ رک گیا: سرور سے رابطہ نہیں ہوا۔ انٹرنیٹ دیکھ کر دوبارہ کوشش کریں۔',
   'Business profile not found for backup.': 'بیک اپ کے لیے کاروبار کی معلومات نہیں ملیں۔',
-  'Invalid JSON backup file. Please select a valid HISABPRO backup snapshot.': 'بیک اپ فائل درست نہیں۔ حساب پرو کی صحیح بیک اپ فائل چنیں۔',
+  'Invalid JSON backup file. Please select a valid BOOK GENIUS backup snapshot.': 'بیک اپ فائل درست نہیں۔ بک جینیئس کی صحیح بیک اپ فائل چنیں۔',
   'Dropbox access was removed. Please connect Dropbox again.': 'ڈراپ باکس کی رسائی ختم ہو گئی۔ دوبارہ ڈراپ باکس جوڑیں۔',
   'Dropbox did not return a lasting connection. Please try again.': 'ڈراپ باکس نے مستقل رابطہ نہیں دیا۔ دوبارہ کوشش کریں۔',
   'Dropbox is not connected.': 'ڈراپ باکس جڑا ہوا نہیں۔',

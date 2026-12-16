@@ -108,7 +108,7 @@ export const AppLockGate: React.FC<{ uid: string; onForgot: () => void }> = ({ u
       <div className="w-14 h-14 rounded-full bg-[#087C46] text-white flex items-center justify-center mb-3">
         <Lock className="w-7 h-7" />
       </div>
-      <h1 className="text-lg font-bold mb-1">HISABPRO GLOBAL</h1>
+      <h1 className="text-lg font-bold mb-1">BOOK GENIUS</h1>
       <p className="text-sm text-slate-600 mb-4">Enter your PIN</p>
       <input
         type="password"

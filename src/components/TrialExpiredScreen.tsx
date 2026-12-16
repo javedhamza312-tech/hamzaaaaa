@@ -47,7 +47,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
   return (
     <div className="min-h-screen bg-[#F5F8F6] text-[#17251D]">
       <header className="h-14 bg-[#087C46] text-white flex items-center justify-between px-4">
-        <span className="font-semibold tracking-wide">HISABPRO GLOBAL</span>
+        <span className="font-semibold tracking-wide">BOOK GENIUS</span>
         <button type="button" onClick={() => void logout()} className="text-xs underline opacity-90">
           Sign out of this account
         </button>

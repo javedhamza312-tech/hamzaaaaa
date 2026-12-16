@@ -545,7 +545,7 @@ export const AddCustomerSheet: React.FC<AddCustomerSheetProps> = ({
               <div className="flex items-start gap-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <ShieldCheck className="w-4 h-4 text-[#087C46] shrink-0 mt-0.5" />
                 <span>
-                  Privacy first: HISABPRO requests contact permission only when you tap Import from
+                  Privacy first: BOOK GENIUS requests contact permission only when you tap Import from
                   Phone Contacts, and saves only the contacts you confirm.
                 </span>
               </div>

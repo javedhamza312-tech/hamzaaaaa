@@ -84,7 +84,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
       </div>
 
       <div className="bg-[#087C46] text-white px-4 py-5 space-y-3">
-        <p className="font-bold">Buy HISABPRO GLOBAL Subscription</p>
+        <p className="font-bold">Buy BOOK GENIUS Subscription</p>
         <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
           {FEATURES.map((f) => (
             <li key={f} className="flex items-center gap-2">
@@ -113,7 +113,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
       {tab === 'about' ? (
         <div className="p-4 text-sm text-slate-700 space-y-2">
           <p>
-            HISABPRO GLOBAL is a complete accounting app for your business: invoices, purchases, stock, reports and
+            BOOK GENIUS is a complete accounting app for your business: invoices, purchases, stock, reports and
             more, on your phone and your computer.
           </p>
           <p>Your records are saved to your account and are never deleted when a trial ends.</p>

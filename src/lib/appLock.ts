@@ -168,8 +168,8 @@ export async function enableBiometric(uid: string): Promise<boolean> {
     const cred = (await navigator.credentials.create({
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp: { name: 'HISABPRO' },
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'hisabpro-device-lock', displayName: 'HISABPRO lock' },
+        rp: { name: 'BOOK GENIUS' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'hisabpro-device-lock', displayName: 'BOOK GENIUS lock' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
         timeout: 60_000,

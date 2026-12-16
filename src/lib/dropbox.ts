@@ -118,7 +118,7 @@ export const asciiJson = (value: unknown) =>
  */
 export const dropboxBackupPath = (businessId: string): string => {
   const folder = businessId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-  return `/${folder}/hisabpro-backup-${businessId.slice(0, 12)}-${todayISO()}.json`;
+  return `/${folder}/book-genius-backup-${businessId.slice(0, 12)}-${todayISO()}.json`;
 };
 
 /** True when today's backup file is already in Dropbox (saved from this or another device). */

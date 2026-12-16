@@ -919,7 +919,7 @@ export const ReportsTab: React.FC = () => {
           ? showDate(dateFrom)
           : `${dateFrom ? showDate(dateFrom) : 'Start'} To ${dateTo ? showDate(dateTo) : 'Today'}`
         : 'All dates';
-    const heading = [business?.businessName || 'HISABPRO', reportData.title.toUpperCase(), period];
+    const heading = [business?.businessName || 'BOOK GENIUS', reportData.title.toUpperCase(), period];
     const totals = reportData.footer || reportData.layout?.footer;
     const subtitle = `${
       isBalanceSheet
@@ -960,7 +960,7 @@ export const ReportsTab: React.FC = () => {
             <button
               onClick={() =>
                 exportReportExcel({
-                  filename: `hisabpro_${activeReport}`,
+                  filename: `book-genius_${activeReport}`,
                   sheetName: reportData.title,
                   heading,
                   footer: totals,
@@ -975,7 +975,7 @@ export const ReportsTab: React.FC = () => {
             <button
               onClick={() =>
                 exportReportCSV({
-                  filename: `hisabpro_${activeReport}`,
+                  filename: `book-genius_${activeReport}`,
                   heading,
                   footer: totals,
                   columns: reportData.columns,
