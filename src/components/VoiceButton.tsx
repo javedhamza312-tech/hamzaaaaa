@@ -3,11 +3,14 @@ import { Mic, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { parseVoice, type VoiceAction, type VoiceForm } from '../lib/voiceCommands';
 import { pagePath } from '../lib/routing';
-import { CATEGORY_OF, freeNumber, parseEntries, type EntryKind, type HeardEntry } from '../lib/voiceEntries';
+import { LANGUAGES, normalizeLanguage } from '../lib/languages';
+import { SPEECH_CODE } from '../lib/voiceLanguages';
+import type { AppLanguage } from '../types/accounting';
+import { CATEGORY_OF, freeNumber, parseEntries, type EntryKind, type HeardEntry, type NewCategory } from '../lib/voiceEntries';
 
 import { findSystemAccount } from '../lib/chartOfAccounts';
-import { formatDocSequenceNumber, postVoucher } from '../services/firestoreService';
-import { generateSafeId, todayISO } from '../types/accounting';
+import { createAccount, formatDocSequenceNumber, postVoucher } from '../services/firestoreService';
+import { generateSafeId, todayISO, type Account } from '../types/accounting';
 import { formatNumber } from '../lib/accountingEngine';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 
@@ -42,15 +45,17 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState('');
   const [message, setMessage] = useState('');
-  const [lang, setLang] = useState<'ur-PK' | 'en-IN'>(() => {
+  // The mic listens in the app's language until another one is picked here.
+  const [picked, setPicked] = useState<AppLanguage | null>(() => {
     try {
       const saved = localStorage.getItem(LANG_KEY);
-      if (saved === 'ur-PK' || saved === 'en-IN') return saved;
+      if (saved) return saved === 'ur-PK' ? 'ur' : saved === 'en-IN' ? 'en' : normalizeLanguage(saved);
     } catch {
       // Private mode: the app's language decides.
     }
-    return isUrdu ? 'ur-PK' : 'en-IN';
+    return null;
   });
+  const lang: AppLanguage = picked || normalizeLanguage(business?.language || (isUrdu ? 'ur' : 'en'));
   const session = useRef<any>(null);
   const closing = useRef(0);
 
@@ -85,11 +90,26 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
   };
 
-  const mayEnter = (kind: EntryKind) => can('recordPayments') || (kind === 'expense' && can('manageExpenses'));
+  const mayEnter = (kind: EntryKind) => {
+    if (kind === 'account') return can('manageAccounts');
+    if (kind === 'sale') return can('createInvoices');
+    if (kind === 'purchase') return can('createInvoices') || can('manageSuppliers');
+    return can('recordPayments') || (kind === 'expense' && can('manageExpenses'));
+  };
 
   const change = (key: string, patch: Partial<Draft>) => setDrafts((list) => list.map((d) => (d.key === key ? { ...d, ...patch, error: '' } : d)));
 
-  const activeOf = (kind: EntryKind) => accounts.filter((a) => a.category === CATEGORY_OF[kind] && a.isActive !== false);
+  // Goods can be bought from or sold to either; the usual side is listed first.
+  const categoriesOf = (kind: EntryKind): string[] => {
+    if (kind === 'sale') return ['Customers', 'Suppliers'];
+    if (kind === 'purchase') return ['Suppliers', 'Customers'];
+    return kind === 'account' ? [] : [CATEGORY_OF[kind]];
+  };
+  const activeOf = (kind: EntryKind) => categoriesOf(kind).flatMap((c) => accounts.filter((a) => a.category === c && a.isActive !== false));
+  const newOnes = drafts.filter((d) => d.kind === 'account');
+  const newFor = (kind: EntryKind) => newOnes.filter((d) => categoriesOf(kind).includes(d.category || ''));
+  const same = (name: string, category: string) => accounts.find((a) => a.category === category && a.isActive !== false && a.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const remove = (key: string) => setDrafts((list) => list.filter((x) => x.key !== key).map((x) => (x.accountId === `new:${key}` && x.kind !== 'account' ? { ...x, accountId: '' } : x)));
 
   // Saved one by one, exactly as the payment and receipt forms save them. Each line carries its own key,
   // so pressing Save again after a failure can never enter the same line twice.
@@ -100,36 +120,59 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     setSaved(0);
     setMessage('');
     const known = [...vouchers];
+    const chart: Account[] = [...accounts];
+    // New accounts first, so that what goes into them can follow. A line that used one is pointed at the real account.
+    const made = new Map<string, string>();
+    for (const draft of drafts.filter((d) => d.kind === 'account')) {
+      const name = (draft.name || '').trim();
+      const category = draft.category || 'Customers';
+      try {
+        const account = same(name, category) || (await createAccount(activeBusinessId, { name, category, openingBalance: 0, openingType: category === 'Suppliers' ? 'Cr' : 'Dr' }));
+        if (!chart.some((a) => a.id === account.id)) chart.push(account);
+        const ref = `new:${draft.key}`;
+        made.set(ref, account.id);
+        setSaved((n) => n + 1);
+        setDrafts((list) => list.filter((d) => d.key !== draft.key).map((d) => (d.accountId === ref ? { ...d, accountId: account.id } : d)));
+      } catch (err) {
+        const text = getFriendlyErrorMessage(err, 'Failed to save account.');
+        setDrafts((list) => list.map((d) => (d.key === draft.key ? { ...d, error: text } : d)));
+      }
+    }
     const cash = findSystemAccount(accounts, 'CASH_MAIN') || accounts.find((a) => a.category === 'Cash-in-hand') || null;
-    for (const draft of drafts) {
+    for (const draft of drafts.filter((d) => d.kind !== 'account')) {
       const amount = Math.round((Number(draft.amount) || 0) * 100) / 100;
-      const party = accounts.find((a) => a.id === draft.accountId);
-      if (!(amount > 0) || !party || !cash) {
+      const party = chart.find((a) => a.id === (made.get(draft.accountId) || draft.accountId));
+      const trade = draft.kind === 'sale' || draft.kind === 'purchase';
+      const noName = trade && draft.accountId === 'cash';
+      if (!(amount > 0) || (!party && !noName) || !cash) {
         setDrafts((list) => list.map((d) => (d.key === draft.key ? { ...d, error: isUrdu ? 'رقم اور کھاتہ چنیں۔' : 'Choose the account and enter the amount.' } : d)));
         continue;
       }
-      const type = draft.kind === 'receipt' ? 'receipt' : 'payment';
+      const type = trade ? (draft.kind === 'sale' ? 'sales' : 'purchase') : draft.kind === 'receipt' ? 'receipt' : 'payment';
+      const goodsAccount = trade ? findSystemAccount(chart, draft.kind === 'sale' ? 'SALES_MAIN' : 'PURCHASE_MAIN') : null;
+      const paid = !trade || noName || draft.paid ? amount : 0;
+      const itemName = draft.kind === 'sale' ? (isUrdu ? 'فروخت' : 'Sale') : isUrdu ? 'خریداری' : 'Purchase';
       const used = new Set(known.filter((v) => v.voucherType === type).map((v) => (v.voucherNumber || '').trim().toLowerCase()));
       try {
         const voucher = await postVoucher(activeBusinessId, {
           voucherType: type,
           voucherNumber: freeNumber(formatDocSequenceNumber(business, type), used),
           date: todayISO(),
-          partyAccount: party,
-          primaryAccount: null,
-          paymentAccount: cash,
-          items: [],
+          partyAccount: party || null,
+          primaryAccount: goodsAccount,
+          paymentAccount: paid > 0 ? cash : null,
+          items: trade ? [{ productId: '', name: itemName, unit: 'pcs', quantity: 1, rate: amount, discountPercent: 0, discountAmount: 0, taxRateId: '', taxName: '', taxRate: 0, taxAmount: 0, lineTotal: amount }] : [],
           manualLines: [],
           subtotal: amount,
           discountAmount: 0,
           taxAmount: 0,
           otherCharges: 0,
           grandTotal: amount,
-          paidAmount: amount,
+          paidAmount: paid,
           paymentMethod: 'Cash',
-          paymentAccountName: cash.name,
+          paymentAccountName: paid > 0 ? cash.name : '',
           narration: draft.note,
-          accounts,
+          accounts: chart,
           products,
           business,
           knownVouchers: known,
@@ -169,12 +212,20 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
   // Money with an amount goes into the list; everything else opens a screen or an empty form.
   const take = (guesses: string[]) => {
     setMessage('');
-    const entries = guesses.map((g) => parseEntries(g, accounts)).find((list) => list.length > 0);
+    // Accounts already waiting in the list can be named again ("us mein 500 aur").
+    const waiting = newOnes.map((d) => ({ id: `new:${d.key}`, name: d.name || '', category: d.category || 'Customers' }));
+    const everyone = [...accounts, ...waiting];
+    const entries = guesses.map((g) => parseEntries(g, everyone, lang)).find((list) => list.length > 0);
     const allowedEntries = entries?.filter((e) => mayEnter(e.kind));
-    const action = entries ? null : guesses.map((g) => parseVoice(g, accounts)).find(Boolean);
+    const action = entries ? null : guesses.map((g) => parseVoice(g, accounts, lang)).find(Boolean);
     if (allowedEntries?.length) {
       setSaved(0);
-      setDrafts((list) => [...list, ...allowedEntries.map((e) => ({ ...e, amount: String(e.amount), key: generateSafeId('idem'), error: '' }))]);
+      // "new:2" in what was heard means the third thing in it; in the list it is named after that line's own key.
+      const keys = entries!.map(() => generateSafeId('idem'));
+      const added = entries!
+        .map((e, i) => ({ ...e, amount: e.amount > 0 ? String(e.amount) : '', key: keys[i], error: '', accountId: e.accountId.replace(/^new:(\d+)$/, (_, n) => `new:${keys[Number(n)]}`) }))
+        .filter((d) => mayEnter(d.kind));
+      setDrafts((list) => [...list, ...added]);
     } else if (entries) say('You do not have permission for that.', 'آپ کو اس کی اجازت نہیں ہے۔');
     else if (action) closing.current = window.setTimeout(() => run(action), 250);
     else say('I did not understand. Please say it again.', 'سمجھ نہیں آیا۔ دوبارہ بولیں۔');
@@ -185,26 +236,27 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     if (heard.trim()) take([heard.trim()]);
   };
 
-  const start = (language: 'ur-PK' | 'en-IN') => {
+  const start = (language: AppLanguage) => {
     stop();
     setOpen(true);
     setHeard('');
     setMessage('');
     const recognition = new Recognition();
-    recognition.lang = language;
+    recognition.lang = SPEECH_CODE[language];
     recognition.interimResults = true;
     recognition.maxAlternatives = 3;
     session.current = recognition;
     recognition.onresult = (event: any) => {
       if (session.current !== recognition) return;
       const result = event.results[event.results.length - 1];
-      setHeard(result[0].transcript);
+      setHeard(result[0]?.transcript || '');
       if (!result.isFinal) return;
-      take(Array.from(result as ArrayLike<{ transcript: string }>, (g) => g.transcript));
+      take(Array.from(result as ArrayLike<{ transcript: string }>, (g) => g.transcript || ''));
     };
     recognition.onerror = (event: any) => {
       if (session.current !== recognition) return;
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') say('Allow the microphone to use voice.', 'آواز کے لیے مائیکروفون کی اجازت دیں۔');
+      else if (event.error === 'language-not-supported') say('This phone cannot hear this language. Choose another one above.', 'یہ فون یہ زبان نہیں سن سکتا۔ اوپر سے دوسری زبان چنیں۔');
       else if (event.error === 'network') say('Voice needs the internet.', 'آواز کے لیے انٹرنیٹ چاہیے۔');
       else say('I could not hear you. Tap the mic and try again.', 'آواز نہیں آئی۔ مائک دبا کر دوبارہ بولیں۔');
     };
@@ -219,8 +271,8 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     }
   };
 
-  const changeLanguage = (language: 'ur-PK' | 'en-IN') => {
-    setLang(language);
+  const changeLanguage = (language: AppLanguage) => {
+    setPicked(language);
     try {
       localStorage.setItem(LANG_KEY, language);
     } catch {
@@ -245,22 +297,17 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
             <div className="flex items-center justify-between gap-2 px-4 py-3 bg-[#087C46] text-white">
               <p className="text-base font-bold">{isUrdu ? 'آواز اسسٹنٹ' : 'Voice Assistant'}</p>
               <div className="flex items-center gap-2" dir="ltr">
-                {(
-                  [
-                    ['en-IN', 'English'],
-                    ['ur-PK', 'اردو'],
-                  ] as const
-                ).map(([code, label]) => (
-                  <button
-                    key={code}
-                    type="button"
-                    aria-pressed={lang === code}
-                    onClick={() => changeLanguage(code)}
-                    className={`px-3 h-8 rounded-full text-xs font-semibold border cursor-pointer ${lang === code ? 'bg-white border-white text-[#087C46]' : 'border-white/50 text-white'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                <select
+                  aria-label="Voice language"
+                  value={lang}
+                  disabled={saving}
+                  onChange={(e) => changeLanguage(normalizeLanguage(e.target.value))}
+                  className="h-8 px-2 rounded-full text-xs font-semibold bg-white text-[#087C46] cursor-pointer"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>{l.native}</option>
+                  ))}
+                </select>
                 <button type="button" onClick={close} aria-label="Close voice" className="p-1 cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
@@ -288,8 +335,9 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
                   aria-label="Spoken text"
                   dir="auto"
                   value={heard}
-                  onChange={(e) => setHeard(e.target.value)}
-                  placeholder={lang === 'ur-PK' ? '500 خرچ چائے' : '500 expense tea'}
+                  onFocus={() => listening && stop()}
+onChange={(e) => setHeard(e.target.value)}
+                  placeholder={lang === 'ur' ? '500 خرچ چائے' : '500 expense tea'}
                   className="flex-1 min-w-0 h-11 px-3 bg-white border border-slate-300 rounded-xl text-sm"
                 />
                 <button type="submit" disabled={!heard.trim() || saving} className="h-11 px-4 rounded-xl border border-[#087C46] text-[#087C46] text-sm font-bold disabled:opacity-50 cursor-pointer">
@@ -306,8 +354,8 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
               {drafts.length === 0 ? (
                 <div className="text-xs text-slate-500 bg-white border border-dashed border-slate-300 rounded-xl p-3 space-y-1">
                   <p className="font-semibold">{isUrdu ? 'ایسے بولیں:' : 'Say things like:'}</p>
-                  <p dir="auto">{lang === 'ur-PK' ? '«500 خرچ چائے» • «علی سے 2000 وصول»' : '"500 expense tea" • "2000 received from Ali"'}</p>
-                  <p dir="auto">{lang === 'ur-PK' ? '«نیا انوائس» • «نیا گاہک» • «منافع کی رپورٹ»' : '"new invoice" • "new customer" • "profit report"'}</p>
+                  <p dir="auto">{lang === 'ur' ? '«علی نام کا نیا اکاؤنٹ بناؤ اور اس میں 5000 کی خریداری» • «500 خرچ چائے»' : '"Ali naam ka account banao aur us mein 5000 ki purchase" • "500 expense tea"'}</p>
+                  <p dir="auto">{lang === 'ur' ? '«نیا انوائس» • «نیا گاہک» • «منافع کی رپورٹ»' : '"new invoice" • "new customer" • "profit report"'}</p>
                 </div>
               ) : (
                 <div className="space-y-2" data-testid="voice-list">
@@ -315,22 +363,52 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
                     <div key={d.key} data-testid="voice-line" className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 shrink-0 rounded-full bg-emerald-100 text-[#087C46] text-xs font-bold flex items-center justify-center">{index + 1}</span>
+                        {d.kind === 'account' ? (
+                          <span className="flex-1 text-sm font-bold text-[#087C46]">{isUrdu ? 'نیا کھاتہ' : 'New account'}</span>
+                        ) : (
+                          <>
                         <select aria-label="Entry type" value={d.kind} disabled={saving} onChange={(e) => change(d.key, { kind: e.target.value as EntryKind, accountId: '' })} className="h-10 border border-slate-300 rounded-lg text-sm bg-white">
+                          <option value="sale">{isUrdu ? 'فروخت' : 'Sale'}</option>
+                          <option value="purchase">{isUrdu ? 'خریداری' : 'Purchase'}</option>
                           <option value="expense">{isUrdu ? 'خرچ' : 'Expense'}</option>
                           <option value="receipt">{isUrdu ? 'وصولی' : 'Received'}</option>
                           <option value="payment">{isUrdu ? 'ادائیگی' : 'Paid'}</option>
                         </select>
                         <input aria-label="Amount" type="number" inputMode="decimal" value={d.amount} disabled={saving} onChange={(e) => change(d.key, { amount: e.target.value })} className="h-10 w-full min-w-0 border border-slate-300 rounded-lg px-2 text-sm font-bold" />
-                        <button type="button" aria-label="Remove entry" disabled={saving} onClick={() => setDrafts((list) => list.filter((x) => x.key !== d.key))} className="p-2 text-slate-500 cursor-pointer">
+                          </>
+                        )}
+                        <button type="button" aria-label="Remove entry" disabled={saving} onClick={() => remove(d.key)} className="p-2 text-slate-500 cursor-pointer">
                           <X className="w-4 h-4" />
                         </button>
                       </div>
+                      {d.kind === 'account' ? (
+                        <>
+                          <input aria-label="Account name" dir="auto" value={d.name || ''} disabled={saving} onChange={(e) => change(d.key, { name: e.target.value })} className="h-10 w-full border border-slate-300 rounded-lg px-2 text-sm font-bold" />
+                          <select aria-label="Account kind" value={d.category} disabled={saving} onChange={(e) => change(d.key, { category: e.target.value as NewCategory })} className="h-10 w-full border border-slate-300 rounded-lg text-sm bg-white">
+                            <option value="Customers">{isUrdu ? 'گاہک' : 'Customer'}</option>
+                            <option value="Suppliers">{isUrdu ? 'سپلائر' : 'Supplier'}</option>
+                            <option value="Expense Accounts">{isUrdu ? 'خرچ کا کھاتہ' : 'Expense account'}</option>
+                          </select>
+                          {same(d.name || '', d.category || '') && <p className="text-xs text-amber-700">{isUrdu ? 'یہ کھاتہ پہلے سے موجود ہے، وہی استعمال ہوگا۔' : 'This account already exists; it will be used.'}</p>}
+                        </>
+                      ) : (
                       <select aria-label="Account" value={d.accountId} disabled={saving} onChange={(e) => change(d.key, { accountId: e.target.value })} className={`h-10 w-full border rounded-lg text-sm ${d.accountId ? 'border-slate-300 bg-white' : 'border-amber-500 bg-amber-50'}`}>
                         <option value="">{isUrdu ? '— کھاتہ چنیں —' : '— Choose account —'}</option>
+                        {(d.kind === 'sale' || d.kind === 'purchase') && <option value="cash">{isUrdu ? 'نقد (بغیر نام)' : 'Cash (no name)'}</option>}
+                        {newFor(d.kind).map((n) => (
+                          <option key={n.key} value={`new:${n.key}`}>{n.name} ({isUrdu ? 'نیا' : 'new'})</option>
+                        ))}
                         {activeOf(d.kind).map((a) => (
                           <option key={a.id} value={a.id}>{a.name}</option>
                         ))}
                       </select>
+                      )}
+                      {(d.kind === 'sale' || d.kind === 'purchase') && d.accountId !== 'cash' && (
+                        <select aria-label="Payment" value={d.paid ? 'cash' : 'credit'} disabled={saving} onChange={(e) => change(d.key, { paid: e.target.value === 'cash' })} className="h-10 w-full border border-slate-300 rounded-lg text-sm bg-white">
+                          <option value="credit">{isUrdu ? 'ادھار' : 'On credit (udhar)'}</option>
+                          <option value="cash">{isUrdu ? 'نقد ادا' : 'Paid in cash'}</option>
+                        </select>
+                      )}
                       <p className="text-xs text-slate-500" dir="auto">{d.note}</p>
                       {d.error && <p className="text-xs text-red-700" role="alert">{d.error}</p>}
                     </div>
@@ -341,11 +419,11 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
 
             {drafts.length > 0 && (
               <div className="p-4 pt-2 bg-white border-t border-slate-200 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
-                <p className="flex justify-between text-sm font-bold"><span>{isUrdu ? 'کل رقم' : 'Total'}</span><span>{formatNumber(drafts.reduce((sum, d) => sum + (Number(d.amount) || 0), 0))}</span></p>
+                <p className="flex justify-between text-sm font-bold"><span>{isUrdu ? 'کل رقم' : 'Total'}</span><span>{formatNumber(drafts.reduce((sum, d) => sum + (d.kind === 'account' ? 0 : Number(d.amount) || 0), 0))}</span></p>
                 <button type="button" disabled={saving} onClick={() => void saveAll()} className="w-full h-12 rounded-xl bg-[#087C46] text-white text-base font-bold disabled:opacity-60 cursor-pointer">
                   {isUrdu ? `سب محفوظ کریں (${drafts.length})` : `Save all (${drafts.length})`}
                 </button>
-                <p className="text-xs text-slate-500 text-center">{isUrdu ? 'نقد میں، آج کی تاریخ پر محفوظ ہوگا۔ پہلے جانچ لیں۔' : 'Saved as cash, dated today. Check each line first.'}</p>
+                <p className="text-xs text-slate-500 text-center">{isUrdu ? 'آج کی تاریخ پر، ٹیکس کے بغیر محفوظ ہوگا۔ پہلے جانچ لیں۔' : 'Saved with today’s date, without tax. Check each line first.'}</p>
               </div>
             )}
           </div>

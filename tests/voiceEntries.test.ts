@@ -26,9 +26,46 @@ assert.deepEqual(one('Ali se 2000 wasool'), [['receipt', 2000, 'c1']]);
 assert.deepEqual(one('Karachi Mills ko 7000 diye'), [['payment', 7000, 's1']]);
 assert.deepEqual(one('Bilal se 300 wasool'), [['receipt', 300, '']]);
 assert.deepEqual(one('500 tea aur 20000 rent'), [['expense', 500, 'e2'], ['expense', 20000, 'e1']]);
-assert.deepEqual(one('new invoice 500'), []);
+assert.deepEqual(one('new invoice 500'), [['sale', 500, '']]);
+assert.deepEqual(one('new invoice'), []);
+assert.deepEqual(one('invoice 105 kholo'), []);
+assert.deepEqual(one('sales return 500'), []);
 assert.deepEqual(one('profit report'), []);
 
 assert.equal(freeNumber('PV-009', new Set()), 'PV-009');
 assert.equal(freeNumber('PV-009', new Set(['pv-009', 'pv-010'])), 'PV-011');
+// One sentence, several jobs: a new account and what goes into it.
+const full = (said: string, language: any = "en") => parseEntries(said, accounts, language).map((e) => [e.kind, e.amount, e.name ?? e.accountId, e.category ?? ""]);
+const boughtFromNew = [["account", 0, "Bilal Traders", "Suppliers"], ["purchase", 5000, "new:0", ""]];
+for (const said of [
+  "Bilal Traders naam ka naya account banao aur us mein 5000 ki purchase add karo",
+  "Bilal Traders naam ka account banao us mein 5000 purchase",
+  "create new account named bilal traders and add purchase 5000",
+  "naya account banao bilal traders naam sa or usko 5000 ki purchase add kardo",
+]) assert.deepEqual(full(said), boughtFromNew, said);
+assert.deepEqual(full("بلال نام کا نیا اکاؤنٹ بناؤ اور اس میں 5000 کی خریداری"), [["account", 0, "بلال", "Suppliers"], ["purchase", 5000, "new:0", ""]]);
+assert.deepEqual(full("naya customer Sara aur usko 700 ki sale"), [["account", 0, "Sara", "Customers"], ["sale", 700, "new:0", ""]]);
+assert.deepEqual(full("Ali ko 900 ki sale cash"), [["sale", 900, "c1", ""]]);
+assert.deepEqual(full("500 petrol ka kharcha aur 1000 bijli ka bill").map((e) => e.slice(0, 2)), [["expense", 500], ["expense", 1000]]);
+assert.deepEqual(full("Ali ke account mein 500 add karo").map((e) => e[0]), ["receipt"]);
+assert.deepEqual(full("new customer"), []);
+// The other languages of the app.
+for (const [language, said] of [
+  ["ar", "أنشئ حساب جديد باسم Bilal ثم شراء 5000"],
+  ["hi", "Bilal नाम का नया खाता बनाओ और 5000 की खरीद"],
+  ["bn", "Bilal নামে নতুন অ্যাকাউন্ট বানাও এবং 5000 ক্রয়"],
+  ["fa", "حساب جدید به نام Bilal بساز سپس خرید 5000"],
+  ["ps", "Bilal په نوم نوی حساب جوړ کړه او 5000 خرید"],
+  ["sd", "Bilal نالي نئون کاتو ٺاهيو ۽ 5000 خريداري"],
+  ["pa", "Bilal ناں دا نواں کھاتہ بناؤ تے فیر 5000 دی خریداری"],
+  ["tr", "Bilal adında yeni hesap oluştur ve 5000 alış"],
+  ["id", "buat akun baru bernama Bilal dan pembelian 5000"],
+  ["fr", "crée un nouveau compte nommé Bilal et ajoute un achat de 5000"],
+  ["es", "crea una cuenta nueva llamada Bilal y una compra de 5000"],
+  ["zh", "新建账户叫Bilal然后采购5000元"],
+]) assert.deepEqual(full(said, language), [["account", 0, "Bilal", "Suppliers"], ["purchase", 5000, "new:0", ""]], language + ": " + said);
+for (const [language, said, kind, amount] of [
+  ["ar", "مصروف 500", "expense", 500], ["hi", "500 का खर्च", "expense", 500], ["hi", "२ हज़ार खर्च", "expense", 2000], ["bn", "৫০০ খরচ", "expense", 500], ["tr", "2 bin gider", "expense", 2000],
+  ["id", "pengeluaran 20 ribu", "expense", 20000], ["fr", "dépense de 45", "expense", 45], ["es", "gasto de 3 mil", "expense", 3000], ["zh", "支出2万", "expense", 20000], ["fa", "دریافت 700", "receipt", 700],
+] as const) assert.deepEqual(full(said, language).map((e) => e.slice(0, 2)), [[kind, amount]], language + ": " + said);
 console.log('voice entries: all checks passed');
