@@ -83,4 +83,12 @@ assert.deepEqual(other('aakhri entry mita do'), [['delete', 0, 'vch1']]);
 assert.deepEqual(other('delete karo'), [['delete', 0, '']]);
 for (const [language, said] of [['hi', 'Ahmed को हटाओ'], ['ar', 'احذف Ahmed'], ['bn', 'Ahmed মুছুন'], ['fa', 'Ahmed حذف کن'], ['ps', 'Ahmed ړنګ کړه'], ['sd', 'Ahmed ڊاهيو'], ['pa', 'Ahmed مٹاؤ'], ['tr', 'Ahmed sil'], ['id', 'hapus Ahmed'], ['fr', 'supprime Ahmed'], ['es', 'borra Ahmed'], ['zh', '删除Ahmed']] as const)
   assert.deepEqual(other(said, language), [['delete', 0, 'emp1']], language + ': ' + said);
+// Changing something that exists.
+assert.deepEqual(other('Ahmed ki salary 40000 change karo'), [['edit', 40000, 'emp1']]);
+assert.deepEqual(other('cheeni item ka rate 200 badlo'), [['edit', 200, 'prd1']]);
+assert.deepEqual(other('Ali ka account edit karo'), [['edit', 0, 'c1']]);
+assert.deepEqual(other('aakhri entry theek karo'), [['edit', 0, 'vch1']]);
+assert.deepEqual(other('change language'), []);
+for (const [language, said] of [['hi', 'Ahmed बदलो'], ['ar', 'عدل Ahmed'], ['bn', 'Ahmed পরিবর্তন'], ['fa', 'ویرایش Ahmed'], ['ps', 'Ahmed سم کړه'], ['sd', 'Ahmed بدلايو'], ['pa', 'Ahmed بدلو'], ['tr', 'Ahmed düzenle'], ['id', 'ubah Ahmed'], ['fr', 'modifie Ahmed'], ['es', 'edita Ahmed'], ['zh', '修改Ahmed']] as const)
+  assert.deepEqual(other(said, language), [['edit', 0, 'emp1']], language + ': ' + said);
 console.log('voice entries: all checks passed');
