@@ -36,8 +36,8 @@ for (const [width, height] of [[390, 844], [1366, 800]]) {
     await card.waitFor({ timeout: 60000 });
     const mail = await card.getByRole('link', { name: 'Email' }).getAttribute('href');
     const gmail = await card.getByRole('link', { name: 'Open in Gmail' }).getAttribute('href');
-    if (!mail.startsWith('mailto:support.hisbproglobal@gmail.com?')) throw new Error('wrong mail address: ' + mail);
-    if (!gmail.includes('to=support.hisbproglobal%40gmail.com')) throw new Error('wrong Gmail address: ' + gmail);
+    if (!mail.startsWith('mailto:support.bookgenius@gmail.com?')) throw new Error('wrong mail address: ' + mail);
+    if (!gmail.includes('to=support.bookgenius%40gmail.com')) throw new Error('wrong Gmail address: ' + gmail);
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/help-${width}.png` });
     console.log('OK  ', width);
