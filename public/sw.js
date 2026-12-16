@@ -1,7 +1,7 @@
 // App shell cache. Pages are always fetched from the network first, so a new deployment is
 // picked up immediately; the cache is only used when offline. Accounting data is handled by
 // Firestore's own offline cache and is never stored here.
-const CACHE = 'hisabpro-shell-v2';
+const CACHE = 'hisabpro-shell-v3';
 // The addresses that all serve the app itself, with their sub-pages (see src/lib/routing.ts).
 const APP_PAGE = /^\/((dashboard|accounts|transactions|inventory|reports|more)(\/.*)?)?$/;
 
