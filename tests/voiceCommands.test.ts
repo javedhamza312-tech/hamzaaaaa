@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { parseVoice } from '../src/lib/voiceCommands';
+
+const accounts = [{ id: '1', name: 'Ali' }, { id: '2', name: 'Ali Traders' }, { id: '3', name: 'رحمان برادرز' }];
+const is = (said: string, expected: unknown) => assert.deepEqual(parseVoice(said, accounts), expected, said);
+
+for (const s of ['new invoice', 'Create a bill', 'invoice banao', 'نیا انوائس بناؤ']) is(s, { kind: 'form', form: 'sales' });
+for (const s of ['add expense', 'kharcha likho', 'خرچ لکھو']) is(s, { kind: 'form', form: 'expense' });
+for (const s of ['new receipt', 'wasooli', 'وصولی']) is(s, { kind: 'form', form: 'receipt' });
+is('new payment', { kind: 'form', form: 'supplier_payment' });
+is('new purchase', { kind: 'form', form: 'purchase' });
+is('new customer', { kind: 'form', form: 'account' });
+is('show invoices', { kind: 'sales-list' });
+is('show customers', { kind: 'people', category: 'Customers' });
+is('گاہک دکھاؤ', { kind: 'people', category: 'Customers' });
+is('profit report', { kind: 'screen', tab: 'reports', page: 'profit_loss' });
+is('منافع کی رپورٹ', { kind: 'screen', tab: 'reports', page: 'profit_loss' });
+is('open trial balance', { kind: 'screen', tab: 'reports', page: 'trial_balance' });
+is('expense report', { kind: 'screen', tab: 'reports', page: 'expense_report' });
+is('open reports', { kind: 'screen', tab: 'reports' });
+is('stock', { kind: 'screen', tab: 'inventory' });
+is('payroll', { kind: 'screen', tab: 'more', page: 'payroll' });
+is('settings', { kind: 'screen', tab: 'more', page: 'settings' });
+is('go back', { kind: 'back' });
+is('Ali Traders ka khata', { kind: 'account', id: '2', name: 'Ali Traders' });
+is('open ali', { kind: 'account', id: '1', name: 'Ali' });
+is('رحمان برادرز کا کھاتہ', { kind: 'account', id: '3', name: 'رحمان برادرز' });
+is('low stock', { kind: 'screen', tab: 'inventory', page: 'alerts' });
+is('team', { kind: 'screen', tab: 'more', page: 'workspace:team' });
+is('tax', { kind: 'screen', tab: 'more', page: 'taxes' });
+is('budget', { kind: 'screen', tab: 'more', page: 'budgets' });
+is('recurring', { kind: 'screen', tab: 'transactions', page: 'recurring' });
+is('sales return', { kind: 'form', form: 'sales_return' });
+is('purchase order', { kind: 'form', form: 'purchase_order' });
+is('delivery challan', { kind: 'form', form: 'delivery_challan' });
+// Nothing that would delete or save.
+is('delete everything', null);
+is('hello how are you', null);
+is('', null);
+console.log('voice commands: all checks passed');
