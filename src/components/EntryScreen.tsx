@@ -81,6 +81,7 @@ export const EntryScreen: React.FC<{
               </button>
             )}
             <button
+              data-tour="entry-save"
               type="button"
               disabled={saving}
               onClick={onSave}

@@ -32,6 +32,8 @@ let failed = 0;
 for (const [width, height] of [[390, 844], [1366, 800]]) {
   const context = await browser.newContext({ viewport: { width, height } });
   await context.addInitScript(fake);
+  // The first-visit guide would cover the buttons; it has its own test.
+  await context.addInitScript(() => localStorage.setItem('hp-tour-off', '1'));
   const page = await context.newPage();
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
   const email = `voice-${width}-${Date.now()}@example.com`;

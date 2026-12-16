@@ -1054,6 +1054,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           )}
 
           <div
+            data-tour="add"
             className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 z-50 flex flex-col gap-2.5 no-print ${
               isUrdu ? 'left-4 lg:left-2 items-start' : 'right-4 lg:right-2 items-end'
             }`}

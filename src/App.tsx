@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { VoiceButton } from './components/VoiceButton';
+import { AppTour } from './components/AppTour';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -531,6 +532,7 @@ const BookWorkspace: React.FC = () => {
               return (
                 <button
                   key={item.key}
+                  data-tour={`side-${item.key}`}
                   onClick={() => {
                     openAccount(null);
                     openSectionRoot(item.key);
@@ -642,11 +644,14 @@ const BookWorkspace: React.FC = () => {
         }}
       />
 
+      <AppTour />
+
       {/* Bottom navigation on phones and tablets */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-5 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
         {phoneNav.map((item) => (
           <button
             key={item.key}
+            data-tour={`nav-${item.key}`}
             onClick={item.onClick}
             aria-current={item.active ? 'page' : undefined}
             className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 cursor-pointer ${

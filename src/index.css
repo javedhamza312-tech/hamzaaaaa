@@ -340,3 +340,12 @@ html[data-app-mode] *::-webkit-scrollbar {
     --color-amber-300:  oklch(87.9% 0.169 91.605);
   }
 }
+
+/* iPhone and iPad zoom the page in when a box with small text is tapped, and do not zoom back out. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 1023px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+  }
+}
