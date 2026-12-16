@@ -41,6 +41,7 @@ export function TabHeader<K extends string>({
             {action && (
               <button
                 type="button"
+                data-tour="header-add"
                 aria-label={action.label}
                 title={action.label}
                 onClick={action.onClick}
@@ -87,6 +88,7 @@ export function TabHeader<K extends string>({
         {action ? (
           <button
             type="button"
+            data-tour="header-add"
             aria-label={action.label}
             title={action.label}
             onClick={action.onClick}

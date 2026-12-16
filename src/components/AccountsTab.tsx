@@ -1203,6 +1203,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   type="text"
                   required
                   aria-label="Account Name"
+                  data-tour="account-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className={ENTRY_INPUT}

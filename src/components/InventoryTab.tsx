@@ -833,7 +833,7 @@ export const InventoryTab: React.FC = () => {
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
               placeholder="New category name (e.g., Electronics, Groceries)"
-              className="flex-1 border border-slate-300 rounded px-3 py-2 text-sm"
+              className="flex-1 min-w-0 border border-slate-300 rounded px-3 py-2 text-sm"
             />
             <button
               type="submit"
