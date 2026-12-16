@@ -17,7 +17,7 @@ const Brand: React.FC = () => (
       <BookOpen className="w-6 h-6 text-white" />
     </div>
     <div>
-      <h1 className="text-xl font-bold tracking-tight leading-none text-white">HISABPRO GLOBAL</h1>
+      <h1 className="text-xl font-bold tracking-tight leading-none text-white">BOOK GENIUS</h1>
       <p className="text-xs text-emerald-100 mt-1">Complete Business Accounting &amp; Management.</p>
     </div>
   </div>
@@ -67,7 +67,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signIn
       {/* Sign-in card: pulled up over the banner on phones, centred beside the panel on laptops. */}
       <main className="relative z-10 flex-1 flex flex-col items-center px-4 pb-10 -mt-10 lg:mt-0 lg:justify-center lg:px-10 lg:py-12">
         <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg lg:shadow-md p-6 sm:p-8">
-          <h2 className="text-2xl font-bold text-[#17251D]">Sign in to HISABPRO GLOBAL</h2>
+          <h2 className="text-2xl font-bold text-[#17251D]">Sign in to BOOK GENIUS</h2>
           <p className="text-sm text-slate-600 mt-1.5 mb-6">
             Your books are private to your account and update in real time.
           </p>

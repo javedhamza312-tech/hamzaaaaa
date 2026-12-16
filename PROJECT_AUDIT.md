@@ -1,4 +1,4 @@
-# Project Audit — HISABPRO (Book Keeper-style accounting)
+# Project Audit — BOOK GENIUS (Book Keeper-style accounting)
 
 Audited: 2026-11-29, branch `feat/audit-and-hardening`.
 

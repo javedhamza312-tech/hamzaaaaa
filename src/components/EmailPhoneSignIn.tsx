@@ -182,7 +182,7 @@ export const EmailPhoneSignIn: React.FC = () => {
                 {busy ? 'Sending…' : 'Send code'}
               </button>
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Already use HisabPro with Google or email? Sign in that way first, then add your number under More. A new number
+                Already use Book Genius with Google or email? Sign in that way first, then add your number under More. A new number
                 sign-in starts a separate, empty account. Standard SMS charges may apply.
               </p>
             </form>

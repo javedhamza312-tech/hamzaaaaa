@@ -2,7 +2,7 @@
   "name": "hisabpro-functions",
   "private": true,
   "version": "1.0.0",
-  "description": "Firebase Cloud Functions v2 for HISABPRO multi-business RBAC, approvals, and migrations.",
+  "description": "Firebase Cloud Functions v2 for BOOK GENIUS multi-business RBAC, approvals, and migrations.",
   "main": "lib/index.js",
   "engines": {
     "node": "20"

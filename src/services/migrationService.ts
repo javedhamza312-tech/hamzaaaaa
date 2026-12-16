@@ -303,7 +303,7 @@ export async function exportFullBusinessBackupJson(
 
   const jsonString = JSON.stringify(snapshot, null, 2);
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const fileName = `hisabpro-backup-${businessId.slice(0, 12)}-${stamp}.json`;
+  const fileName = `book-genius-backup-${businessId.slice(0, 12)}-${stamp}.json`;
 
   return {
     backupMeta: backupPayload as unknown as BackupSnapshotMeta,
@@ -687,7 +687,7 @@ async function restoreExtras(
 }
 
 /**
- * Restores records from an exported HISABPRO JSON backup non-destructively:
+ * Restores records from an exported BOOK GENIUS JSON backup non-destructively:
  * - Never overwrites or deletes existing documents (skips matching IDs).
  * - Commits collections in strict topological stage order to satisfy Firestore rules `existsAfter` dependencies.
  */
@@ -700,7 +700,7 @@ export async function restoreBusinessFromBackupJson(
   try {
     parsed = JSON.parse(jsonText) as Record<string, unknown>;
   } catch {
-    throw new Error('Invalid JSON backup file. Please select a valid HISABPRO backup snapshot.');
+    throw new Error('Invalid JSON backup file. Please select a valid BOOK GENIUS backup snapshot.');
   }
 
   const collections = parsed?.collections as Record<string, unknown> | undefined;

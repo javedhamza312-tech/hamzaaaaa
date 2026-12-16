@@ -264,7 +264,7 @@ const BookWorkspace: React.FC = () => {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
-        Loading HISABPRO GLOBAL...
+        Loading BOOK GENIUS...
       </div>
     );
   }
@@ -282,7 +282,7 @@ const BookWorkspace: React.FC = () => {
     if (!access.loaded) {
       return (
         <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
-          Loading HISABPRO GLOBAL...
+          Loading BOOK GENIUS...
         </div>
       );
     }
@@ -580,7 +580,7 @@ const BookWorkspace: React.FC = () => {
 
           {dataLoading ? (
             <div className="bg-white border border-slate-200 rounded-md p-8 text-center text-sm text-slate-500">
-              Setting up your private HISABPRO GLOBAL ledger...
+              Setting up your private BOOK GENIUS ledger...
             </div>
           ) : (
             <Suspense fallback={screenLoading}>

@@ -1,4 +1,4 @@
-# HISABPRO GLOBAL — Non-Destructive Multi-Business Data Migration Plan
+# BOOK GENIUS — Non-Destructive Multi-Business Data Migration Plan
 
 ## Core Guarantee
 **Zero Deletion / Zero Balance Alteration:** All existing single-user workspaces stored at `/businesses/{uid}` remain immediately readable, writable, and intact. No existing ledger balances, vouchers, customers, products, journal entries, or stock movements are overwritten, reset, or deleted.

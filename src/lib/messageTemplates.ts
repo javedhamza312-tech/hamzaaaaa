@@ -120,7 +120,7 @@ export function voucherValues(
 ): Record<string, string> {
   const currency = v.currencyCode || business?.currency || 'PKR';
   return {
-    company: business?.businessName || 'HISABPRO',
+    company: business?.businessName || 'BOOK GENIUS',
     phone: business?.phone || '',
     name: v.partyName || 'Customer',
     number: v.voucherNumber,
@@ -143,7 +143,7 @@ export function documentValues(
 ): Record<string, string> {
   const currency = business?.currency || 'PKR';
   return {
-    company: business?.businessName || 'HISABPRO',
+    company: business?.businessName || 'BOOK GENIUS',
     phone: business?.phone || '',
     name: d.partyName || 'Customer',
     number: d.docNumber,

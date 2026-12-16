@@ -805,7 +805,7 @@ export const BusinessSecurityPanel: React.FC<BusinessSecurityPanelProps> = ({
               )}
               <div>
                 <div className="font-bold text-slate-900">
-                  {userProfile?.displayName || user?.displayName || 'HISABPRO User'}
+                  {userProfile?.displayName || user?.displayName || 'BOOK GENIUS User'}
                 </div>
                 <div className="text-xs text-slate-500">
                   UID: <span className="font-mono-num">{user?.uid}</span> · Status:{' '}

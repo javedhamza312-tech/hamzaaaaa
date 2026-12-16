@@ -44,7 +44,7 @@ export const InstallAppButton: React.FC = () => {
         })}
         className="w-full min-h-[44px] border border-[#087C46] text-[#087C46] font-semibold text-sm rounded-md flex items-center justify-center gap-2 cursor-pointer"
       >
-        <Download className="w-4 h-4" /> Install HisabPro app
+        <Download className="w-4 h-4" /> Install Book Genius app
       </button>
     );
   }

@@ -90,7 +90,7 @@ export const TRANSLATIONS: Record<
   }
 > = {
   en: {
-    appName: 'HISABPRO GLOBAL',
+    appName: 'BOOK GENIUS',
     appTagline: 'Complete Business Accounting & Management.',
     tabs: {
       dashboard: 'Dashboard',
@@ -198,7 +198,7 @@ export const TRANSLATIONS: Record<
     },
   },
   ur: {
-    appName: 'حساب پرو گلوبل',
+    appName: 'بک جینیئس',
     appTagline: 'مکمل بزنس اکاؤنٹنگ اور مینجمنٹ',
     tabs: {
       dashboard: 'ڈیش بورڈ',

@@ -1,4 +1,4 @@
-# Database Architecture — HISABPRO
+# Database Architecture — BOOK GENIUS
 
 Firestore (named database `ai-studio-bfa43aec-0b62-4e0a-abc4-c7cab306998d` in project
 `quantum-sublime-hflln`), accessed directly from the React client through

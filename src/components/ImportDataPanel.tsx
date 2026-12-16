@@ -35,7 +35,7 @@ export const ImportDataPanel: React.FC = () => {
     const XLSX = await loadExcel();
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([IMPORT_COLUMNS[kind]]), LABELS[kind]);
-    XLSX.writeFile(book, `hisabpro-${kind}-template.xlsx`);
+    XLSX.writeFile(book, `book-genius-${kind}-template.xlsx`);
   };
 
   const readFile = async (file: File) => {

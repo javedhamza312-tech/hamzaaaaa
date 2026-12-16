@@ -51,8 +51,8 @@ export function generateQrDataUrl(text: string, sizePx = 128): string {
 export function buildVoucherQrPayload(voucher: Voucher, business: BusinessProfile | null): string {
   const currency = voucher.currencyCode || business?.currency || 'PKR';
   return [
-    `HISABPRO`,
-    `Seller: ${business?.businessName || 'HISABPRO'}`,
+    `BOOK GENIUS`,
+    `Seller: ${business?.businessName || 'BOOK GENIUS'}`,
     business?.ntn ? `Tax ID: ${business.ntn}` : '',
     `Doc: ${voucher.voucherType.toUpperCase()} #${voucher.voucherNumber}`,
     `Date: ${voucher.date}`,
@@ -135,7 +135,7 @@ export async function exportInvoicePDF(
     doc.setFontSize(11);
     doc.setFont(fontFam, 'bold');
     doc.setTextColor(15, 23, 42);
-    doc.text(business?.businessName || 'HISABPRO', 40, y, { align: 'center' });
+    doc.text(business?.businessName || 'BOOK GENIUS', 40, y, { align: 'center' });
     y += 4.5;
     doc.setFontSize(7.5);
     doc.setFont(fontFam, 'normal');
@@ -267,7 +267,7 @@ export async function exportInvoicePDF(
   doc.setTextColor(isMinimal ? 15 : 255, isMinimal ? 23 : 255, isMinimal ? 42 : 255);
   doc.setFontSize(15);
   doc.setFont(fontFam, 'bold');
-  doc.text(business?.businessName || 'HISABPRO', textLeftX, 13);
+  doc.text(business?.businessName || 'BOOK GENIUS', textLeftX, 13);
 
   doc.setFontSize(8);
   doc.setFont(fontFam, 'normal');
@@ -689,7 +689,7 @@ export async function exportPaymentReceiptPDF(
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(15);
   doc.setFont('helvetica', 'bold');
-  doc.text(business?.businessName || 'HISABPRO', 14, 13);
+  doc.text(business?.businessName || 'BOOK GENIUS', 14, 13);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.text('OFFICIAL PAYMENT RECEIPT', 196, 13, { align: 'right' });
@@ -724,7 +724,7 @@ export function buildWhatsAppInvoiceText(
 ): string {
   const currency = business?.currency || 'PKR';
   const lines: string[] = [];
-  lines.push(`*${business?.businessName || 'HISABPRO'}*`);
+  lines.push(`*${business?.businessName || 'BOOK GENIUS'}*`);
   lines.push(`*${resolveVoucherTitle(voucher)} #${voucher.voucherNumber}*`);
   lines.push(`Date: ${fdate(voucher.date, business)}${voucher.dueDate ? ` | Due: ${fdate(voucher.dueDate, business)}` : ''}`);
   lines.push(`Party: ${voucher.partyName || 'Cash Sale'}`);
@@ -771,7 +771,7 @@ export function buildEmailShareUrl(
   message: string = buildWhatsAppInvoiceText(voucher, business)
 ): string {
   const subject = encodeURIComponent(
-    `${resolveVoucherTitle(voucher)} #${voucher.voucherNumber} from ${business?.businessName || 'HISABPRO'}`
+    `${resolveVoucherTitle(voucher)} #${voucher.voucherNumber} from ${business?.businessName || 'BOOK GENIUS'}`
   );
   const body = encodeURIComponent(message.replace(/\*/g, ''));
   return `mailto:${emailTo || ''}?subject=${subject}&body=${body}`;
@@ -795,7 +795,7 @@ export async function exportReportPDF(params: {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(0, 62, 110);
-  doc.text((business?.businessName || 'HISABPRO').toUpperCase(), 14, 12);
+  doc.text((business?.businessName || 'BOOK GENIUS').toUpperCase(), 14, 12);
   doc.setFontSize(12);
   doc.setTextColor(15, 23, 42);
   doc.text(title.toUpperCase(), 14, 18);
@@ -826,7 +826,7 @@ export async function exportReportPDF(params: {
   }
 
   const safeName = title.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  doc.save(`hisabpro_${safeName}.pdf`);
+  doc.save(`book-genius_${safeName}.pdf`);
 }
 
 /** The name, report title and dates above the table, and the totals line below it. */

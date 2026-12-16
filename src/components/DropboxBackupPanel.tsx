@@ -70,7 +70,7 @@ export const DropboxBackupPanel: React.FC = () => {
       <div>
         <h3 className="text-sm font-bold text-slate-900">Backup</h3>
         <p className="text-xs text-slate-500">
-          A full copy of this business. Dropbox only gives HISABPRO its own app folder, not your other files.
+          A full copy of this business. Dropbox only gives BOOK GENIUS its own app folder, not your other files.
         </p>
       </div>
 

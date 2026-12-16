@@ -458,4 +458,4 @@ runTest('Integer minor-unit math prevents float drift and computes FIFO, Cash Fl
   assert.equal(aging.totals.bucket90Plus, 400);
 });
 
-console.log('All HISABPRO Multi-Tenant Security, RBAC, Storage, and Ledger checks passed!');
+console.log('All BOOK GENIUS Multi-Tenant Security, RBAC, Storage, and Ledger checks passed!');

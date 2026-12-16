@@ -79,7 +79,7 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   if (!checked) {
     return (
       <div className="min-h-screen bg-[#F5F8F6] flex items-center justify-center text-sm text-[#17251D]">
-        Loading HISABPRO GLOBAL...
+        Loading BOOK GENIUS...
       </div>
     );
   }

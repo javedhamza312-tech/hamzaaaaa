@@ -487,7 +487,7 @@ export const InvoiceTemplatesPanel: React.FC = () => {
                       }}
                     >
                       <div>
-                        <div className="font-bold text-xs">{business?.businessName || 'HISABPRO GLOBAL'}</div>
+                        <div className="font-bold text-xs">{business?.businessName || 'BOOK GENIUS'}</div>
                         <div className="text-[9px] opacity-85">{business?.phone || '+92-300-0000000'}</div>
                         {headerNote && <div className="text-[9px] italic opacity-85">{headerNote}</div>}
                       </div>

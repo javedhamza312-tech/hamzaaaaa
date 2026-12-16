@@ -455,7 +455,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const handleExportRegisterExcel = () => {
     exportReportExcel({
-      filename: `HISABPRO_Invoices_${today}`,
+      filename: `BookGenius_Invoices_${today}`,
       sheetName: 'Invoices',
       columns: ['Number', 'Type', 'Customer / Party', 'Date', 'Due Date', 'Subtotal', 'Discount', 'Tax', 'Total', 'Paid', 'Balance', 'Status'],
       rows: filteredVouchers.map((v) => [
@@ -477,7 +477,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
 
   const handleExportRegisterCSV = () => {
     exportReportCSV({
-      filename: `HISABPRO_Invoices_${today}`,
+      filename: `BookGenius_Invoices_${today}`,
       columns: ['Number', 'Type', 'Customer / Party', 'Date', 'Due Date', 'Subtotal', 'Discount', 'Tax', 'Total', 'Paid', 'Balance', 'Status'],
       rows: filteredVouchers.map((v) => [
         v.voucherNumber,
