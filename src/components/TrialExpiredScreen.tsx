@@ -140,7 +140,10 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
             <input
               id="access-pin"
               type="password"
-              inputMode="numeric"
+              inputMode="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoComplete="off"
               value={pin}
               onChange={(e) => {
