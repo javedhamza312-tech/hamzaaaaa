@@ -1374,5 +1374,15 @@
  "Paid in cash": "نقد دتے",
  "Save all": "سارے محفوظ کرو",
  "Saved with today’s date, without tax. Check each line first.": "اج دی تاریخ تے، ٹیکس توں بغیر محفوظ ہووے گا۔ پہلاں ہر لائن ویکھ لوو۔",
- "Voice command": "آواز نال حکم"
+ "Voice command": "آواز نال حکم",
+  "Fiscal Year": "مالی سال",
+  "items tracked": "چیزاں درج",
+  "Low Stock Alerts": "گھٹ سٹاک دی خبرداری",
+  "Items at or below minimum stock": "گھٹو گھٹ حد یا اوہدے توں گھٹ چیزاں",
+  "alerts": "خبرداریاں",
+  "Total Income": "کل آمدنی",
+  "Total Expenses": "کل خرچے",
+  "SALES VS. EXPENSES": "وکری تے خرچے",
+  "RECENT TRANSACTIONS": "تازہ لین دین",
+  "Select an account to see its statement here.": "حساب ویکھن لئی کوئی کھاتہ چنو۔"
 }

@@ -1374,5 +1374,15 @@
  "Paid in cash": "مدفوع نقداً",
  "Save all": "حفظ الكل",
  "Saved with today’s date, without tax. Check each line first.": "يُحفظ بتاريخ اليوم وبدون ضريبة. راجع كل سطر أولاً.",
- "Voice command": "أمر صوتي"
+ "Voice command": "أمر صوتي",
+ "Fiscal Year": "السنة المالية",
+ "items tracked": "أصناف مسجلة",
+ "Low Stock Alerts": "تنبيهات نقص المخزون",
+ "Items at or below minimum stock": "أصناف عند الحد الأدنى أو أقل",
+ "alerts": "تنبيهات",
+ "Total Income": "إجمالي الدخل",
+ "Total Expenses": "إجمالي المصروفات",
+ "SALES VS. EXPENSES": "المبيعات مقابل المصروفات",
+ "RECENT TRANSACTIONS": "أحدث المعاملات",
+ "Select an account to see its statement here.": "اختر حساباً لعرض كشفه هنا."
 }

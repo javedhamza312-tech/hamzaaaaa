@@ -1374,5 +1374,15 @@
  "Paid in cash": "نقد ادا",
  "Save all": "سڀ محفوظ ڪريو",
  "Saved with today’s date, without tax. Check each line first.": "اڄ جي تاريخ تي، ٽيڪس کان سواءِ محفوظ ٿيندو. پهرين هر لائن جاچيو.",
- "Voice command": "آواز سان حڪم"
+ "Voice command": "آواز سان حڪم",
+  "Fiscal Year": "مالي سال",
+  "items tracked": "شيون داخل",
+  "Low Stock Alerts": "گهٽ اسٽاڪ جون خبرداريون",
+  "Items at or below minimum stock": "گهٽ ۾ گهٽ حد يا ان کان هيٺ شيون",
+  "alerts": "خبرداريون",
+  "Total Income": "ڪل آمدني",
+  "Total Expenses": "ڪل خرچ",
+  "SALES VS. EXPENSES": "وڪرو بمقابله خرچ",
+  "RECENT TRANSACTIONS": "تازيون ٽرانزيڪشنون",
+  "Select an account to see its statement here.": "تفصيل ڏسڻ لاءِ ڪو کاتو چونڊيو."
 }

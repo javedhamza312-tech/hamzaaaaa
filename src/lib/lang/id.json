@@ -385,5 +385,15 @@
  "Paid in cash": "Dibayar tunai",
  "Save all": "Simpan semua",
  "Saved with today’s date, without tax. Check each line first.": "Disimpan dengan tanggal hari ini, tanpa pajak. Periksa tiap baris dulu.",
- "Voice command": "Perintah suara"
+ "Voice command": "Perintah suara",
+"Fiscal Year": "Tahun Buku",
+"items tracked": "barang dipantau",
+"Low Stock Alerts": "Peringatan Stok Menipis",
+"Items at or below minimum stock": "Barang pada atau di bawah stok minimum",
+"alerts": "peringatan",
+"Total Income": "Total Pendapatan",
+"Total Expenses": "Total Pengeluaran",
+"SALES VS. EXPENSES": "PENJUALAN VS PENGELUARAN",
+"RECENT TRANSACTIONS": "TRANSAKSI TERBARU",
+"Select an account to see its statement here.": "Pilih akun untuk melihat rekeningnya di sini."
 }

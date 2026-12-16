@@ -1374,5 +1374,15 @@
  "Paid in cash": "现金支付",
  "Save all": "全部保存",
  "Saved with today’s date, without tax. Check each line first.": "将按今天日期保存，不含税。请先逐行核对。",
- "Voice command": "语音指令"
+ "Voice command": "语音指令",
+ "Fiscal Year": "财年",
+ "items tracked": "个商品",
+ "Low Stock Alerts": "库存不足提醒",
+ "Items at or below minimum stock": "达到或低于最低库存的商品",
+ "alerts": "条提醒",
+ "Total Income": "总收入",
+ "Total Expenses": "总支出",
+ "SALES VS. EXPENSES": "销售与支出对比",
+ "RECENT TRANSACTIONS": "最近交易",
+ "Select an account to see its statement here.": "选择一个账户，在此查看对账单。"
 }

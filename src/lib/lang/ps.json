@@ -1374,5 +1374,15 @@
  "Paid in cash": "نغد ورکړل شوی",
  "Save all": "ټول خوندي کړئ",
  "Saved with today’s date, without tax. Check each line first.": "د نن په نېټه، بې مالیې خوندي کیږي. لومړی هره کرښه وګورئ.",
- "Voice command": "غږیز امر"
+ "Voice command": "غږیز امر",
+  "Fiscal Year": "مالي کال",
+  "items tracked": "ثبت شوي توکي",
+  "Low Stock Alerts": "د کمې ذخیرې خبرتیاوې",
+  "Items at or below minimum stock": "هغه توکي چې لږ تر لږه حد ته رسېدلي",
+  "alerts": "خبرتیاوې",
+  "Total Income": "ټول عاید",
+  "Total Expenses": "ټول لګښتونه",
+  "SALES VS. EXPENSES": "پلور او لګښتونه",
+  "RECENT TRANSACTIONS": "وروستۍ راکړې ورکړې",
+  "Select an account to see its statement here.": "د حساب لیدو لپاره یو حساب وټاکئ."
 }

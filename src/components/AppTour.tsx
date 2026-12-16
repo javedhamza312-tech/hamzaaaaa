@@ -57,11 +57,11 @@ export const showTour = () => window.dispatchEvent(new Event('hp-tour'));
 
 const NEW_FOR = 3 * 24 * 60 * 60 * 1000;
 
-const onScreen = (step: Step): DOMRect | null => {
+const targetOf = (step: Step): Element | null => {
   for (const name of TARGETS[step] || []) {
     for (const el of document.querySelectorAll(`[data-tour="${name}"]`)) {
       const box = el.getBoundingClientRect();
-      if (box.width && box.height) return box;
+      if (box.width && box.height) return el;
     }
   }
   return null;
@@ -71,6 +71,8 @@ export const AppTour: React.FC = () => {
   const { user, business } = useBook();
   const [at, setAt] = useState(-1);
   const [box, setBox] = useState<DOMRect | null>(null);
+  // The screen a step points at may still be opening: nothing is dimmed or blamed for a moment.
+  const [looking, setLooking] = useState(false);
   const language = normalizeLanguage(business?.language);
   const words = WORDS[language];
   const key = `hp-tour-${user?.uid || ''}`;
@@ -83,7 +85,7 @@ export const AppTour: React.FC = () => {
     } catch {
       return; // Without storage it would come back on every visit.
     }
-    const timer = window.setTimeout(() => setAt(0), 1200);
+    const timer = window.setTimeout(() => setAt(0), 300);
     return () => window.clearTimeout(timer);
   }, [user?.uid, Boolean(business)]);
 
@@ -92,7 +94,7 @@ export const AppTour: React.FC = () => {
       // The buttons it points at are all on the first page.
       window.history.pushState({ hpFrom: window.location.pathname }, '', '/dashboard');
       window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
-      window.setTimeout(() => setAt(0), 600);
+      window.setTimeout(() => setAt(0), 100);
     };
     window.addEventListener('hp-tour', again);
     return () => window.removeEventListener('hp-tour', again);
@@ -102,19 +104,22 @@ export const AppTour: React.FC = () => {
   // Looks again a few times a second: the screens it points at open and close as the person presses things.
   useLayoutEffect(() => {
     if (!step) return;
+    const began = Date.now();
+    setBox(null);
     const look = () => {
       // A form closed (or saved) from the name step is past the Save step too.
       if (step === 'name' && !nameBox()) return setAt(STEPS.indexOf('reports'));
       if (DONE[step]?.()) return setAt((i) => (STEPS[i] === step ? i + 1 : i));
-      const found = onScreen(step);
-      setBox((old) => (old && found && old.top === found.top && old.left === found.left && old.width === found.width ? old : found));
+      const found = targetOf(step)?.getBoundingClientRect() ?? null;
+      setLooking(!found && Boolean(TARGETS[step]) && Date.now() - began < 2500);
+      setBox((old) => (old && found && old.top === found.top && old.left === found.left && old.width === found.width && old.height === found.height ? old : found));
     };
     look();
-    const every = window.setInterval(look, 250);
+    const every = window.setInterval(look, 100);
     return () => window.clearInterval(every);
   }, [step]);
 
-  if (!step) return null;
+  if (!step || looking) return null;
 
   const finish = () => {
     try {
@@ -124,30 +129,48 @@ export const AppTour: React.FC = () => {
     }
     setAt(-1);
   };
-  const next = () => (at + 1 >= STEPS.length ? finish() : setAt(at + 1));
+  // On a step the person does themselves, Next presses the same button for them, so nobody is left stuck.
+  // Save is never pressed for anyone.
+  const next = () => {
+    const button = DONE[step] && step !== 'save' ? targetOf(step) : null;
+    if (button instanceof HTMLElement) return button.click();
+    if (at + 1 >= STEPS.length) finish();
+    else setAt(at + 1);
+  };
   const last = at === STEPS.length - 1;
   // A button this person does not have (no permission, no microphone) can always be passed with Next.
-  const waiting = Boolean(DONE[step]) && Boolean(box);
+  const waiting = step === 'save' && Boolean(box);
 
   const wide = window.innerWidth;
   const tall = window.innerHeight;
   const width = Math.min(300, wide - 24);
+  const beside = Boolean(box) && wide >= 1024 && box!.right < wide / 4;
   const below = box ? box.top + box.height / 2 < tall / 2 : false;
-  const left = box ? Math.min(Math.max(12, box.left + box.width / 2 - width / 2), wide - width - 12) : (wide - width) / 2;
-  const bubble: React.CSSProperties = box
-    ? { width, left, ...(below ? { top: box.bottom + 16 } : { bottom: tall - box.top + 16 }) }
-    : { width, left, top: tall / 2 - 90 };
+  const left = !box ? (wide - width) / 2 : beside ? box.right + 18 : Math.min(Math.max(12, box.left + box.width / 2 - width / 2), wide - width - 12);
+  const bubble: React.CSSProperties = !box
+    ? { width, left, top: tall / 2 - 90 }
+    : beside
+      ? { width, left, top: Math.min(Math.max(12, box.top - 12), tall - 180) }
+      : { width, left, ...(below ? { top: box.bottom + 16 } : { bottom: tall - box.top + 16 }) };
+  // Four plain panels around the button: a huge shadow made slower phones stutter.
+  const dim = 'absolute bg-slate-900/60';
 
   return (
     <div className="fixed inset-0 z-[70] no-print pointer-events-none" role="dialog" aria-label="App guide" data-no-translate>
       {box ? (
-        <div className="absolute rounded-2xl ring-4 ring-amber-400 pointer-events-none" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8, boxShadow: '0 0 0 9999px rgba(15,23,42,0.62)' }} />
+        <>
+          <div className={dim} style={{ left: 0, right: 0, top: 0, height: Math.max(0, box.top - 4) }} />
+          <div className={dim} style={{ left: 0, right: 0, top: box.bottom + 4, bottom: 0 }} />
+          <div className={dim} style={{ left: 0, width: Math.max(0, box.left - 4), top: box.top - 4, height: box.height + 8 }} />
+          <div className={dim} style={{ left: box.right + 4, right: 0, top: box.top - 4, height: box.height + 8 }} />
+          <div className="absolute rounded-xl ring-4 ring-amber-400" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }} />
+        </>
       ) : (
-        <div className="absolute inset-0 bg-slate-900/60" />
+        <div className={`${dim} inset-0`} />
       )}
       <div className="absolute bg-white rounded-2xl shadow-2xl p-4 pointer-events-auto" style={bubble} dir={isRtlLanguage(language) ? 'rtl' : 'ltr'}>
         {box && (
-          <span aria-hidden="true" className="absolute w-4 h-4 bg-white rotate-45" style={{ left: Math.min(Math.max(16, box.left + box.width / 2 - left - 8), width - 32), ...(below ? { top: -8 } : { bottom: -8 }) }} />
+          <span aria-hidden="true" className="absolute w-4 h-4 bg-white rotate-45" style={beside ? { left: -8, top: Math.min(Math.max(16, box.top + box.height / 2 - (bubble.top as number) - 8), 100) } : { left: Math.min(Math.max(16, box.left + box.width / 2 - left - 8), width - 32), ...(below ? { top: -8 } : { bottom: -8 }) }} />
         )}
         <p className="text-sm font-semibold text-slate-900 leading-relaxed">{words[at]}</p>
         <div className="mt-3 flex items-center justify-between gap-2">

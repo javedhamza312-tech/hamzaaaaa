@@ -1374,5 +1374,15 @@
  "Paid in cash": "नकद भुगतान",
  "Save all": "सब सेव करें",
  "Saved with today’s date, without tax. Check each line first.": "आज की तारीख पर, बिना टैक्स के सेव होगा। पहले हर पंक्ति जाँच लें।",
- "Voice command": "वॉइस कमांड"
+ "Voice command": "वॉइस कमांड",
+ "Fiscal Year": "वित्तीय वर्ष",
+ "items tracked": "आइटम दर्ज",
+ "Low Stock Alerts": "कम स्टॉक अलर्ट",
+ "Items at or below minimum stock": "न्यूनतम स्टॉक या उससे कम वाले आइटम",
+ "alerts": "अलर्ट",
+ "Total Income": "कुल आय",
+ "Total Expenses": "कुल खर्च",
+ "SALES VS. EXPENSES": "बिक्री बनाम खर्च",
+ "RECENT TRANSACTIONS": "हाल के लेन-देन",
+ "Select an account to see its statement here.": "विवरण देखने के लिए कोई खाता चुनें।"
 }
