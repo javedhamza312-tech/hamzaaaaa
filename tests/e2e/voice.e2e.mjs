@@ -102,6 +102,39 @@ for (const [width, height] of [[390, 844], [1366, 800]]) {
     console.log('OK  ', width, 'two expenses saved and listed');
     await button('Voice command').waitFor();
 
+    // One sentence: a new account and a purchase into it. Nothing exists until Save is pressed.
+    await page.evaluate(() => (window.__say = ''));
+    await button('Voice command').click();
+    await page.getByRole('dialog').waitFor();
+    await box.fill('Bilal Traders naam ka naya account banao aur us mein 5000 ki purchase add karo');
+    await button('Add').click();
+    await lines.nth(1).waitFor({ timeout: 10000 });
+    await page.screenshot({ path: `${SHOTS}/voice-account-${width}.png` });
+    await button('Save all (2)').click();
+    await page.getByText('2 entries saved').waitFor({ timeout: 60000 });
+    await button('Close voice').click();
+    await page.goto(new URL('/transactions', APP).href, { waitUntil: 'domcontentloaded' });
+    await page.getByText('Bilal Traders').filter({ visible: true }).first().waitFor({ timeout: 60000 });
+    await page.getByText('5,000').filter({ visible: true }).first().waitFor({ timeout: 60000 });
+    await page.screenshot({ path: `${SHOTS}/voice-purchase-${width}.png` });
+    console.log('OK  ', width, 'new account and its purchase saved from one sentence');
+    await button('Voice command').waitFor();
+
+    // The mic listens in the chosen language.
+    await say('settings');
+    await page.waitForURL((u) => u.pathname === '/more/settings', { timeout: 30000 });
+    await page.evaluate(() => (window.__say = ''));
+    await button('Voice command').click();
+    await page.getByLabel('Voice language').selectOption('hi');
+    await box.fill('Sara नाम का नया खाता बनाओ और 700 की बिक्री');
+    await button('Add').click();
+    await lines.nth(1).waitFor({ timeout: 10000 });
+    await button('Save all (2)').click();
+    await page.getByText('2 entries saved').waitFor({ timeout: 60000 });
+    await page.getByLabel('Voice language').selectOption('en');
+    await button('Close voice').click();
+    console.log('OK  ', width, 'Hindi: new customer and a sale saved');
+
     await say('new invoice');
     await page.getByText('Create Invoice', { exact: true }).waitFor({ timeout: 30000 });
     await page.waitForTimeout(2500);

@@ -5,6 +5,9 @@
  * a word heard wrongly must never touch the books.
  */
 
+import { inCommonWords } from './voiceLanguages';
+import type { AppLanguage } from '../types/accounting';
+
 export type VoiceForm = 'sales' | 'purchase' | 'expense' | 'receipt' | 'supplier_payment' | 'journal' | 'contra' | 'account' | 'quotation' | 'estimate' | 'proforma' | 'sales_order' | 'purchase_order' | 'delivery_challan' | 'sales_return' | 'purchase_return';
 
 export type VoiceAction =
@@ -98,15 +101,15 @@ function accountIn(said: string, accounts: ReadonlyArray<{ id: string; name: str
   return best;
 }
 
-export function parseVoice(text: string, accounts: ReadonlyArray<{ id: string; name: string }> = []): VoiceAction | null {
-  const action = parseAction(text, accounts);
+export function parseVoice(text: string, accounts: ReadonlyArray<{ id: string; name: string }> = [], language: AppLanguage = 'en'): VoiceAction | null {
+  const action = parseAction(text, accounts, language);
   if (action?.kind !== 'form' || action.form === 'account') return action;
   const party = accountIn(normalizeSpeech(text), accounts);
   return party ? { ...action, partyId: party.id } : action;
 }
 
-function parseAction(text: string, accounts: ReadonlyArray<{ id: string; name: string }>): VoiceAction | null {
-  const said = normalizeSpeech(text);
+function parseAction(text: string, accounts: ReadonlyArray<{ id: string; name: string }>, language: AppLanguage): VoiceAction | null {
+  const said = normalizeSpeech(inCommonWords(text, language));
   if (!said) return null;
   const make = has(said, ...MAKE);
   const report = has(said, 'report', 'reports', 'رپورٹ', 'رپورٹس');
@@ -117,7 +120,7 @@ function parseAction(text: string, accounts: ReadonlyArray<{ id: string; name: s
 
   // "Ali ka khata": a named account wins over the general words around it, unless something new is being made.
   if (!make) {
-    const account = accountIn(said, accounts);
+    const account = accountIn(normalizeSpeech(text), accounts);
     if (account) return { kind: 'account', id: account.id, name: account.name };
   }
 
