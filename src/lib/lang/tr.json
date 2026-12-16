@@ -1374,5 +1374,15 @@
  "Paid in cash": "Nakit ödendi",
  "Save all": "Tümünü kaydet",
  "Saved with today’s date, without tax. Check each line first.": "Bugünün tarihiyle, vergisiz kaydedilir. Önce her satırı kontrol edin.",
- "Voice command": "Sesli komut"
+ "Voice command": "Sesli komut",
+ "Fiscal Year": "Mali Yıl",
+ "items tracked": "ürün takipte",
+ "Low Stock Alerts": "Düşük Stok Uyarıları",
+ "Items at or below minimum stock": "Asgari stok düzeyinde veya altındaki ürünler",
+ "alerts": "uyarı",
+ "Total Income": "Toplam Gelir",
+ "Total Expenses": "Toplam Gider",
+ "SALES VS. EXPENSES": "SATIŞ VE GİDER",
+ "RECENT TRANSACTIONS": "SON İŞLEMLER",
+ "Select an account to see its statement here.": "Ekstresini görmek için bir hesap seçin."
 }

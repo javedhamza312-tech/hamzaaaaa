@@ -385,5 +385,15 @@
  "Paid in cash": "پرداخت نقدی",
  "Save all": "ذخیره همه",
  "Saved with today’s date, without tax. Check each line first.": "با تاریخ امروز و بدون مالیات ذخیره می‌شود. اول هر سطر را بررسی کنید.",
- "Voice command": "فرمان صوتی"
+ "Voice command": "فرمان صوتی",
+"Fiscal Year": "سال مالی",
+"items tracked": "قلم کالا",
+"Low Stock Alerts": "هشدار کمبود موجودی",
+"Items at or below minimum stock": "کالاهای در حد حداقل موجودی یا کمتر",
+"alerts": "هشدار",
+"Total Income": "کل درآمد",
+"Total Expenses": "کل هزینه‌ها",
+"SALES VS. EXPENSES": "فروش در برابر هزینه",
+"RECENT TRANSACTIONS": "تراکنش‌های اخیر",
+"Select an account to see its statement here.": "برای دیدن صورتحساب یک حساب انتخاب کنید."
 }

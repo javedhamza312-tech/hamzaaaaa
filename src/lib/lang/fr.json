@@ -385,5 +385,15 @@
  "Paid in cash": "Payé en espèces",
  "Save all": "Tout enregistrer",
  "Saved with today’s date, without tax. Check each line first.": "Enregistré à la date du jour, sans taxe. Vérifiez chaque ligne d'abord.",
- "Voice command": "Commande vocale"
+ "Voice command": "Commande vocale",
+"Fiscal Year": "Exercice",
+"items tracked": "articles suivis",
+"Low Stock Alerts": "Alertes de stock bas",
+"Items at or below minimum stock": "Articles au niveau minimum ou en dessous",
+"alerts": "alertes",
+"Total Income": "Total des revenus",
+"Total Expenses": "Total des dépenses",
+"SALES VS. EXPENSES": "VENTES ET DÉPENSES",
+"RECENT TRANSACTIONS": "TRANSACTIONS RÉCENTES",
+"Select an account to see its statement here.": "Choisissez un compte pour voir son relevé ici."
 }

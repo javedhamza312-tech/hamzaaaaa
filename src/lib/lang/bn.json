@@ -1374,5 +1374,15 @@
  "Paid in cash": "নগদে পরিশোধ",
  "Save all": "সব সেভ করুন",
  "Saved with today’s date, without tax. Check each line first.": "আজকের তারিখে, ট্যাক্স ছাড়া সেভ হবে। আগে প্রতিটি লাইন দেখে নিন।",
- "Voice command": "ভয়েস কমান্ড"
+ "Voice command": "ভয়েস কমান্ড",
+ "Fiscal Year": "অর্থবছর",
+ "items tracked": "টি পণ্য আছে",
+ "Low Stock Alerts": "কম স্টক সতর্কতা",
+ "Items at or below minimum stock": "সর্বনিম্ন মজুদ বা তার কম থাকা পণ্য",
+ "alerts": "সতর্কতা",
+ "Total Income": "মোট আয়",
+ "Total Expenses": "মোট খরচ",
+ "SALES VS. EXPENSES": "বিক্রয় বনাম খরচ",
+ "RECENT TRANSACTIONS": "সাম্প্রতিক লেনদেন",
+ "Select an account to see its statement here.": "বিবরণী দেখতে একটি অ্যাকাউন্ট বেছে নিন।"
 }
