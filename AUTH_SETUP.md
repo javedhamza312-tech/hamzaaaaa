@@ -1,6 +1,6 @@
 # Sign-in setup (Google, Facebook, Apple, Email, Phone)
 
-Firebase project `quantum-sublime-hflln`. Website `https://bookgeniusapp.vercel.app` (the old `hamzaaaaa.vercel.app` still works).
+Firebase project `quantum-sublime-hflln`. Website `https://bookgeniusglobal.vercel.app` (the old `hamzaaaaa.vercel.app` still works).
 All options are shown on the login page (the mobile-number form sits behind a small link). A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_FACEBOOK`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
 
 ## Order of work
@@ -53,6 +53,6 @@ Android/desktop Chrome: "Install Book Genius app" button on the login page or th
 1. https://developers.facebook.com → My Apps → Create app (use case: authenticate users with Facebook Login). Copy the App ID and App Secret.
 2. Firebase console → Authentication → Sign-in method → Facebook → enable, paste both, and copy the OAuth redirect URI shown there.
 3. Meta app → Facebook Login → Settings → Valid OAuth Redirect URIs → paste that URI. Add the `email` permission to the use case.
-4. Meta app → App settings → Basic: Privacy Policy URL `https://bookgeniusapp.vercel.app/privacy.html`, data deletion URL `https://bookgeniusapp.vercel.app/delete-account.html`, category, icon.
+4. Meta app → App settings → Basic: Privacy Policy URL `https://bookgeniusglobal.vercel.app/privacy.html`, data deletion URL `https://bookgeniusglobal.vercel.app/delete-account.html`, category, icon.
 5. Publish the app (switch it to Live). Until then only the app's own admins and testers can sign in.
 6. Deploy the Firestore rules: Facebook sign-ins are accepted without a verified email.
