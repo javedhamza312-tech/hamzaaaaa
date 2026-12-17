@@ -36,6 +36,7 @@ import { SignInMethodsPanel } from './SignInMethodsPanel';
 import { ImportDataPanel } from './ImportDataPanel';
 import { HelpPanel } from './HelpPanel';
 import { showTour, tourAgainLabel } from './AppTour';
+import { PrivacyLink } from './PrivacyLink';
 import { SubscriptionPanel } from './SubscriptionPanel';
 import { useAccess } from '../lib/useAccess';
 import { LANGUAGES, normalizeLanguage } from '../lib/languages';
@@ -1544,6 +1545,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
           <button type="button" data-testid="tour-again" data-no-translate onClick={showTour} className="w-full min-h-[48px] mb-2 rounded-2xl border border-[#087C46] bg-white text-[#087C46] text-sm font-bold cursor-pointer">
             {tourAgainLabel(business?.language)}
           </button>
+          <PrivacyLink language={business?.language} className="mb-2" />
           <HelpPanel />
         </>
       )}

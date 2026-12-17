@@ -2,6 +2,7 @@ import React from 'react';
 import { BookOpen, CheckCircle2, Globe2, ShieldCheck, Smartphone } from 'lucide-react';
 import { AUTH_FEATURES, IS_EMBEDDED_ANDROID_BROWSER } from '../lib/authConfig';
 import { EmailPhoneSignIn } from './EmailPhoneSignIn';
+import { PrivacyLink } from './PrivacyLink';
 import { InstallAppButton } from './InstallAppButton';
 
 const FEATURES = [
@@ -154,6 +155,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ signInWithGoogle, signIn
             <EmailPhoneSignIn />
 
             <InstallAppButton />
+
+            <PrivacyLink />
           </div>
         </div>
 
