@@ -1,4 +1,4 @@
 User-agent: *
 Disallow: /portal/
 
-Sitemap: https://bookgeniusglobal.vercel.app/sitemap.xml
+Sitemap: https://bookgeniusglobal.com/sitemap.xml
