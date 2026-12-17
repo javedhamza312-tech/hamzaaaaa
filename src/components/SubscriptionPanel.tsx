@@ -3,6 +3,7 @@ import { Check, Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
+import { isPlayApp } from '../lib/appMode';
 import { PLAN_PRICES, formatPlanPrice } from '../lib/subscription';
 import { useAccess } from '../lib/useAccess';
 import { AccountIdBox } from './AccountIdBox';
@@ -31,6 +32,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
   const [showManual, setShowManual] = useState(false);
 
   const access = useAccess(user);
+  const playApp = isPlayApp();
   const status =
     access.reason === 'unlocked'
       ? 'Your account has full access.'
@@ -58,6 +60,31 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
         : access.reason === 'unlocked'
           ? ur ? 'آپ کے اکاؤنٹ کو مکمل رسائی حاصل ہے' : 'Your account has full access'
           : ur ? 'آپ کی مدت ختم ہو چکی ہے' : 'Your access has ended';
+
+  const statusCard = (
+    <div className={`mx-4 my-3 rounded-md border px-3 py-2.5 ${tone}`} role="status" data-testid="subscription-status">
+      <p className="text-sm font-bold">{heading}</p>
+      {access.reason !== 'unlocked' && endDate && (
+        <p className="text-sm mt-0.5">
+          {access.reason === 'expired'
+            ? ur ? `ختم ہوئی: ${endDate}` : `Ended on: ${endDate}`
+            : ur ? `ختم ہونے کی تاریخ: ${endDate}` : `Expires on: ${endDate}`}
+          {access.reason !== 'expired' && <span className="font-bold"> · {ur ? `${dayText(access.daysLeft)} باقی` : `${dayText(access.daysLeft)} left`}</span>}
+        </p>
+      )}
+      {access.reason === 'expired' && (
+        <p className="text-xs mt-1">
+          {playApp
+            ? 'Your subscription or free trial has ended. Your data is safe and will not be deleted.'
+            : ur ? 'آپ کا ڈیٹا محفوظ ہے۔ دوبارہ کھولنے کے لیے سبسکرپشن خریدیں۔' : 'Your data is safe. Buy a subscription to open it again.'}
+        </p>
+      )}
+      <p className="sr-only">{status}</p>
+    </div>
+  );
+
+  // In the Play Store app only the state of the account is shown: no plans, prices or ways to pay.
+  if (playApp) return <div className="bg-white border border-slate-200 rounded-md overflow-hidden">{statusCard}</div>;
 
   return (
     <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
@@ -94,21 +121,7 @@ export const SubscriptionPanel: React.FC<{ tab: 'about' | 'buy'; onTab: (tab: 'a
         </ul>
       </div>
 
-      <div className={`mx-4 mt-3 rounded-md border px-3 py-2.5 ${tone}`} role="status" data-testid="subscription-status">
-        <p className="text-sm font-bold">{heading}</p>
-        {access.reason !== 'unlocked' && endDate && (
-          <p className="text-sm mt-0.5">
-            {access.reason === 'expired'
-              ? ur ? `ختم ہوئی: ${endDate}` : `Ended on: ${endDate}`
-              : ur ? `ختم ہونے کی تاریخ: ${endDate}` : `Expires on: ${endDate}`}
-            {access.reason !== 'expired' && <span className="font-bold"> · {ur ? `${dayText(access.daysLeft)} باقی` : `${dayText(access.daysLeft)} left`}</span>}
-          </p>
-        )}
-        {access.reason === 'expired' && (
-          <p className="text-xs mt-1">{ur ? 'آپ کا ڈیٹا محفوظ ہے۔ دوبارہ کھولنے کے لیے سبسکرپشن خریدیں۔' : 'Your data is safe. Buy a subscription to open it again.'}</p>
-        )}
-        <p className="sr-only">{status}</p>
-      </div>
+      {statusCard}
 
       {tab === 'about' ? (
         <div className="p-4 text-sm text-slate-700 space-y-2">

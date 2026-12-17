@@ -18,3 +18,19 @@ ok('no storage: still works for this page', () => {
   assert.equal(detectAppMode('android-app://x', false, null), true);
   assert.equal(detectAppMode('', false, null), false);
 });
+
+// The Play Store app is recognised by its own referrer only, and remembered for the tab.
+{
+  const { detectPlayApp } = await import('../src/lib/appMode');
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+  const eq = (a: boolean, b: boolean) => {
+    if (a !== b) throw new Error(`detectPlayApp: expected ${b}`);
+  };
+  eq(detectPlayApp('', store), false);
+  eq(detectPlayApp('android-app://com.google.android.gm', store), false);
+  eq(detectPlayApp('https://google.com/', store), false);
+  eq(detectPlayApp('android-app://com.bookgeniusglobal.app/', store), true);
+  eq(detectPlayApp('', store), true);
+  console.log('play app detection ok');
+}

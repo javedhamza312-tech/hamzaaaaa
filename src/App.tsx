@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { isPlayApp } from './lib/appMode';
 import { VoiceButton } from './components/VoiceButton';
 import { AppTour } from './components/AppTour';
 import {
@@ -430,7 +431,7 @@ const BookWorkspace: React.FC = () => {
       )}
       {access.reason === 'paid' && access.daysLeft <= 7 && (
         <div className="bg-amber-50 text-amber-800 text-xs text-center py-1 no-print" role="status">
-          {`Subscription: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left. Renew from More > Buy Subscription.`}
+          {`Subscription: ${access.daysLeft} day${access.daysLeft > 1 ? 's' : ''} left.${isPlayApp() ? '' : ' Renew from More > Buy Subscription.'}`}
         </div>
       )}
       {/* Classic Book Keeper Green Top App Bar (48px, within 15% mobile sticky cap) */}
