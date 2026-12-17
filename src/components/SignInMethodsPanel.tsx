@@ -1,5 +1,6 @@
 import { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { useReleaseSignIn } from '../lib/useReleaseSignIn';
 import { AUTH_FEATURES, USE_REDIRECT_SIGN_IN } from '../lib/authConfig';
 import {
   authErrorMessage,
@@ -28,28 +29,46 @@ export const SignInMethodsPanel: React.FC = () => {
   const recaptchaHostRef = useRef<HTMLDivElement>(null);
   const verifierRef = useRef<RecaptchaVerifier | null>(null);
 
+  // A provider window that is cancelled may never answer, so its buttons are freed when the visitor returns.
+  const [inProvider, setInProvider] = useState(false);
+  const attempt = useRef(0);
+  const release = useCallback(() => {
+    attempt.current++;
+    setInProvider(false);
+    setBusy(false);
+  }, []);
+  useReleaseSignIn(inProvider, release);
+
   const user = auth.currentUser;
   if (!user) return null;
   const linked = new Set(user.providerData.map((p) => p.providerId));
 
   const run = async (work: () => Promise<void>, success: string) => {
     if (busy) return;
+    const mine = ++attempt.current;
     setBusy(true);
     setNote('');
     try {
       await work();
       await user.reload();
+      // A method that was added is reported even if the buttons were already freed.
       setNote(success);
       setVersion((v) => v + 1);
     } catch (error) {
-      setNote(authErrorMessage(error));
+      if (mine === attempt.current) setNote(authErrorMessage(error));
     } finally {
-      setBusy(false);
+      if (mine === attempt.current) {
+        setBusy(false);
+        setInProvider(false);
+      }
     }
   };
 
-  const addOAuth = (method: OAuthMethod) =>
+  const addOAuth = (method: OAuthMethod) => {
+    if (busy) return;
+    setInProvider(true);
     void run(() => linkOAuth(user, method, USE_REDIRECT_SIGN_IN), 'Sign-in method added.');
+  };
 
   const sendCode = () => {
     const number = normalizePhoneNumber(phone);

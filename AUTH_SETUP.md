@@ -1,7 +1,7 @@
 # Sign-in setup (Google, Facebook, Apple, Email, Phone)
 
 Firebase project `quantum-sublime-hflln`. Website `https://bookgeniusglobal.com` (the old `.vercel.app` addresses still work).
-All options are shown on the login page (the mobile-number form sits behind a small link). A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_FACEBOOK`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
+Google, Facebook, Apple and email are shown on the login page. Mobile number is hidden unless `VITE_AUTH_PHONE` is `true`. A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_FACEBOOK`, `VITE_AUTH_EMAIL` to `false` to hide one.
 
 ## Order of work
 1. Merge, then deploy rules (needed for phone users):

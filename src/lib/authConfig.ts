@@ -9,7 +9,8 @@ export const AUTH_FEATURES = {
   apple: env.VITE_AUTH_APPLE !== 'false',
   facebook: env.VITE_AUTH_FACEBOOK !== 'false',
   email: env.VITE_AUTH_EMAIL !== 'false',
-  phone: env.VITE_AUTH_PHONE !== 'false',
+  // Off until mobile sign-in is switched on in Firebase (SMS is paid); set VITE_AUTH_PHONE=true to show it.
+  phone: env.VITE_AUTH_PHONE === 'true',
 };
 
 /** Domain that serves the Firebase sign-in handler for this app (empty = Firebase default). */
