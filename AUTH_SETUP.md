@@ -1,6 +1,6 @@
 # Sign-in setup (Google, Facebook, Apple, Email, Phone)
 
-Firebase project `quantum-sublime-hflln`. Website `https://bookgeniusglobal.vercel.app` (the old `hamzaaaaa.vercel.app` still works).
+Firebase project `quantum-sublime-hflln`. Website `https://bookgeniusglobal.com` (the old `.vercel.app` addresses still work).
 All options are shown on the login page (the mobile-number form sits behind a small link). A method that is not enabled in Firebase yet tells the user so. Set `VITE_AUTH_APPLE`, `VITE_AUTH_FACEBOOK`, `VITE_AUTH_EMAIL` or `VITE_AUTH_PHONE` to `false` to hide one.
 
 ## Order of work
@@ -20,8 +20,8 @@ All options are shown on the login page (the mobile-number form sits behind a sm
 
 ## Apple Developer (paid membership)
 - App ID with *Sign in with Apple*; a **Services ID** linked to it.
-- Domain `hamzaaaaa.vercel.app` (and `quantum-sublime-hflln.firebaseapp.com`); Return URLs
-  `https://hamzaaaaa.vercel.app/__/auth/handler` and `https://quantum-sublime-hflln.firebaseapp.com/__/auth/handler`.
+- Domains `bookgeniusglobal.com` and `quantum-sublime-hflln.firebaseapp.com`; Return URL
+  `https://quantum-sublime-hflln.firebaseapp.com/__/auth/handler`.
 - Create a Sign in with Apple **Key** (.p8). Enter Services ID, Team ID, Key ID and key **only in the
   Firebase console** (Apple provider). Never commit or share the key.
 - Register `noreply@quantum-sublime-hflln.firebaseapp.com` for Apple private email relay.
