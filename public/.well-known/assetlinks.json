@@ -5,6 +5,18 @@
     ],
     "target": {
       "namespace": "android_app",
+      "package_name": "com.bookgeniusglobal.app",
+      "sha256_cert_fingerprints": [
+        "13:19:63:0B:3E:9F:CA:53:59:B8:F2:D7:EB:41:3E:52:D7:1D:EB:F8:47:3E:50:A6:10:E7:B8:16:62:E9:28:A5"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
       "package_name": "com.hisabproglobal.app",
       "sha256_cert_fingerprints": [
         "D1:AC:39:0A:FA:7A:2E:F1:67:86:D1:FA:F4:3F:3E:F0:84:4C:DF:AB:4E:13:FE:80:1B:19:4A:F0:F8:94:70:9F",
