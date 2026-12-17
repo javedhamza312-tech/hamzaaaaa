@@ -27,6 +27,7 @@ import {
   startOAuthSignIn,
   isProviderConfigured,
 } from '../lib/authCore';
+import { useReleaseSignIn } from '../lib/useReleaseSignIn';
 import {
   Account,
   AccountWithBalance,
@@ -222,6 +223,7 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const signInInFlightRef = useRef(false);
+  const signInAttemptRef = useRef(0);
   const [emailPending, setEmailPending] = useState(false);
   const [verificationTick, setVerificationTick] = useState(0);
 
@@ -988,18 +990,27 @@ export const BookProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithOAuth = async (method: OAuthMethod) => {
     if (signInInFlightRef.current) return; // ignore double taps
     signInInFlightRef.current = true;
+    const mine = ++signInAttemptRef.current;
     setSigningIn(true);
     setErrorMsg(null);
     try {
       await startOAuthSignIn(auth, method, USE_REDIRECT_SIGN_IN);
     } catch (err) {
       savePendingLink(err);
-      setErrorMsg(authErrorMessage(err));
+      if (mine === signInAttemptRef.current) setErrorMsg(authErrorMessage(err));
     } finally {
-      signInInFlightRef.current = false;
-      setSigningIn(false);
+      if (mine === signInAttemptRef.current) {
+        signInInFlightRef.current = false;
+        setSigningIn(false);
+      }
     }
   };
+  const releaseSignIn = useCallback(() => {
+    signInAttemptRef.current++;
+    signInInFlightRef.current = false;
+    setSigningIn(false);
+  }, []);
+  useReleaseSignIn(signingIn, releaseSignIn);
   const signInWithGoogle = () => signInWithOAuth('google.com');
   const appleReadyRef = useRef(true);
   const facebookReadyRef = useRef(true);

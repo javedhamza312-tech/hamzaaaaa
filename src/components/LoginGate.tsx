@@ -4,6 +4,7 @@ import { USE_REDIRECT_SIGN_IN, AUTH_FEATURES } from '../lib/authConfig';
 import { authErrorMessage, isProviderConfigured, startOAuthSignIn, type OAuthMethod } from '../lib/authCore';
 import { auth } from '../lib/firebaseAuth';
 import { savePendingLink } from '../lib/pendingLink';
+import { useReleaseSignIn } from '../lib/useReleaseSignIn';
 import { AuthScreen } from './AuthScreen';
 
 /**
@@ -16,6 +17,7 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inFlight = useRef(false);
+  const attempt = useRef(0);
   const appleReady = useRef(true);
   const facebookReady = useRef(true);
 
@@ -63,18 +65,29 @@ export const LoginGate: React.FC<{ onSignedIn: () => void; warmUp: () => void }>
   const signInWithOAuth = useCallback(async (method: OAuthMethod) => {
     if (inFlight.current) return; // ignore double taps
     inFlight.current = true;
+    const mine = ++attempt.current;
     setSigningIn(true);
     setErrorMsg(null);
     try {
       await startOAuthSignIn(auth, method, USE_REDIRECT_SIGN_IN);
     } catch (err) {
       savePendingLink(err);
-      setErrorMsg(authErrorMessage(err));
+      // A late answer from an attempt the visitor already gave up on is not shown.
+      if (mine === attempt.current) setErrorMsg(authErrorMessage(err));
     } finally {
-      inFlight.current = false;
-      setSigningIn(false);
+      if (mine === attempt.current) {
+        inFlight.current = false;
+        setSigningIn(false);
+      }
     }
   }, []);
+
+  const release = useCallback(() => {
+    attempt.current++;
+    inFlight.current = false;
+    setSigningIn(false);
+  }, []);
+  useReleaseSignIn(signingIn, release);
 
   if (!checked) {
     return (
