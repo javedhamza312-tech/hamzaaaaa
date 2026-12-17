@@ -70,15 +70,8 @@ for (const [width, height] of [[390, 800], [1366, 800]]) {
     check(true, `${width}: Google added to the account`);
     check((await button('Add Facebook').count()) === 1 && (await button('Add Apple').count()) === 1, `${width}: Facebook and Apple can still be added`);
 
-    const number = `+92300${String(Date.now()).slice(-7)}`;
-    await page.getByLabel('Mobile number').fill(number);
-    await button('Send code').click();
-    await page.getByLabel('Verification code').waitFor({ timeout: 30000 });
-    const { verificationCodes } = await (await fetch(`${AUTH}/verificationCodes`)).json();
-    await page.getByLabel('Verification code').fill(verificationCodes.reverse().find((c) => c.phoneNumber === number).code);
-    await button('Verify').click();
-    await page.getByText('Mobile number added.').waitFor({ timeout: 30000 });
-    check(true, `${width}: mobile number added to the same account`);
+    // Mobile sign-in is switched off, so it is not offered.
+    check((await page.getByLabel("Mobile number").count()) === 0, `${width}: no mobile number row`);
 
     // Sign out, come back with Google: it must be the same account.
     await page.evaluate(() => indexedDB.deleteDatabase('firebaseLocalStorageDb'));
