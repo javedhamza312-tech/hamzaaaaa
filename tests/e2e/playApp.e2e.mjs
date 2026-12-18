@@ -17,20 +17,31 @@ const check = (ok, what) => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`);
   if (!ok) failed++;
 };
-for (const [play, width, height] of [[true, 390, 800], [false, 1366, 800]]) {
-  const who = play ? 'play app' : 'website';
-  const context = await browser.newContext({ viewport: { width, height } });
+for (const [mode, width, height] of [['play', 390, 800], ['ios', 390, 800], ['web', 1366, 800]]) {
+  const play = mode !== 'web';
+  const who = mode === 'play' ? 'play app' : mode === 'ios' ? 'iPhone app' : 'website';
+  const context = await browser.newContext({
+    viewport: { width, height },
+    // The iPhone app is told apart by the marker its shell adds to the user agent.
+    ...(mode === 'ios' ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 BookGeniusiOS' } : {}),
+  });
   await context.addInitScript((inPlay) => {
     localStorage.setItem('hp-tour-off', '1');
     if (inPlay) sessionStorage.setItem('hp-play-app', '1');
-  }, play);
+  }, mode === 'play');
   const page = await context.newPage();
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
   const shows = async (text) => (await page.getByText(text).filter({ visible: true }).count()) > 0;
   try {
-    const email = `play-${play}-${Date.now()}@example.com`;
+    const email = `play-${mode}-${Date.now()}@example.com`;
     await page.goto(APP, { waitUntil: 'domcontentloaded' });
-    await page.getByText('Create a new account').click({ timeout: 90000 });
+    await page.getByText('Create a new account').waitFor({ timeout: 90000 });
+    if (mode === 'ios') {
+      check((await shows(/Continue with Facebook/i)) === false, 'iPhone app: no Facebook button (not available there yet)');
+      check(await shows(/Continue with Google/i), 'iPhone app: Google button is there');
+      check(await shows(/Continue with Apple/i), 'iPhone app: Apple button is there');
+    }
+    await page.getByText('Create a new account').click();
     await page.getByLabel('Email address').fill(email);
     await page.getByLabel('Password').fill('Emulator-only-123');
     await button('Create account').click();

@@ -22,11 +22,15 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   updatePassword,
   User,
 } from 'firebase/auth';
+
+import { isIosApp } from './appMode';
+import { nativeCredential } from './nativeAuth';
 
 export type OAuthMethod = 'google.com' | 'facebook.com' | 'apple.com';
 
@@ -53,12 +57,14 @@ export function oauthProvider(method: OAuthMethod): AuthProvider {
  * returns without a session.
  */
 export async function startOAuthSignIn(auth: Auth, method: OAuthMethod, useRedirect: boolean): Promise<void> {
-  if (useRedirect) await signInWithRedirect(auth, oauthProvider(method));
+  if (isIosApp()) await signInWithCredential(auth, await nativeCredential(method));
+  else if (useRedirect) await signInWithRedirect(auth, oauthProvider(method));
   else await signInWithPopup(auth, oauthProvider(method));
 }
 
 export async function linkOAuth(user: User, method: OAuthMethod, useRedirect: boolean): Promise<void> {
-  if (useRedirect) await linkWithRedirect(user, oauthProvider(method));
+  if (isIosApp()) await linkWithCredential(user, await nativeCredential(method));
+  else if (useRedirect) await linkWithRedirect(user, oauthProvider(method));
   else await linkWithPopup(user, oauthProvider(method));
 }
 
