@@ -8,9 +8,6 @@ workflows:
     integrations:
       app_store_connect: BookGenius
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.bookgeniusglobal.app
       node: 22
       xcode: latest
     triggering:
@@ -21,7 +18,12 @@ workflows:
           cd ios-app
           npm ci
           npx cap sync ios
-      - name: Use the signing files Codemagic made
+      - name: Create the signing files with Apple (needs CERTIFICATE_PRIVATE_KEY in Codemagic)
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "com.bookgeniusglobal.app" --type IOS_APP_STORE --create
+          keychain add-certificates
+      - name: Use the signing files
         script: xcode-project use-profiles --project ios-app/ios/App/App.xcodeproj
       - name: Set the build number
         script: |
