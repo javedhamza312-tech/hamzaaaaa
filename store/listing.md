@@ -9,7 +9,7 @@ Everything below describes features the app really has. Check it again before ea
 - **Privacy Policy URL:** https://bookgeniusglobal.com/privacy
 - **Account deletion URL (Data safety form):** https://bookgeniusglobal.com/delete-account
 - **Contact email / website:** add your own in Play Console (also add it at the bottom of `public/privacy.html`)
-- **Price:** free to install; 5-day free trial, then a yearly subscription (see "Payments" below)
+- **Price:** free to install; 3-month free trial, then a yearly subscription (see "Payments" below)
 
 ## English
 
@@ -37,7 +37,7 @@ YOUR DATA
 Your records belong to you. They are stored in your own account, and a finished trial never deletes them. You can download a full backup at any time and delete your account from inside the app.
 
 SUBSCRIPTION
-Try everything free for 5 days. After that a yearly subscription is needed to keep adding records: your data is always safe and can still be backed up.
+Try everything free for 3 months. After that a yearly subscription is needed to keep adding records: your data is always safe and can still be backed up.
 
 **What's new (first release)**
 First release on Google Play.
@@ -68,7 +68,7 @@ First release on Google Play.
 آپ کا ریکارڈ آپ کا ہے۔ یہ آپ کے اپنے اکاؤنٹ میں محفوظ رہتا ہے اور مفت آزمائش ختم ہونے پر مٹایا نہیں جاتا۔ آپ کسی بھی وقت مکمل بیک اپ ڈاؤن لوڈ کر سکتے ہیں اور ایپ کے اندر سے اپنا اکاؤنٹ حذف کروا سکتے ہیں۔
 
 سبسکرپشن
-پانچ دن تمام سہولتیں مفت آزما کر دیکھیں۔ اس کے بعد نیا ریکارڈ لکھنے کے لیے سالانہ سبسکرپشن چاہیے: آپ کا ڈیٹا ہمیشہ محفوظ رہتا ہے اور بیک اپ لیا جا سکتا ہے۔
+تین مہینے تمام سہولتیں مفت آزما کر دیکھیں۔ اس کے بعد نیا ریکارڈ لکھنے کے لیے سالانہ سبسکرپشن چاہیے: آپ کا ڈیٹا ہمیشہ محفوظ رہتا ہے اور بیک اپ لیا جا سکتا ہے۔
 
 ## Graphics (in this folder)
 - `feature-graphic.png`: 1024 x 500

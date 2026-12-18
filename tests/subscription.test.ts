@@ -74,7 +74,7 @@ await check('the end date is reported for paid, trial and expired access', () =>
   const old = computeAccess({ accountCreatedAt: '2026-12-01T00:00:00Z', now });
   assert.equal(old.reason, 'expired');
   assert.equal(old.endsAt, undefined);
-  const fresh = computeAccess({ accountCreatedAt: '2026-12-07T00:00:00Z', now: new Date('2026-12-30T00:00:00Z').getTime() });
+  const fresh = computeAccess({ accountCreatedAt: '2026-12-07T00:00:00Z', now: new Date('2027-04-10T00:00:00Z').getTime() });
   assert.equal(fresh.reason, 'expired');
   assert.equal(fresh.endsAt, new Date('2026-12-07T00:00:00Z').getTime() + TRIAL_DAYS * 86_400_000);
   assert.equal(computeAccess({ now, unlocked: true }).endsAt, undefined);

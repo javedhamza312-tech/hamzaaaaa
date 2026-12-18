@@ -48,14 +48,16 @@ for (const [play, width, height] of [[true, 390, 800], [false, 1366, 800]]) {
     check((await shows(/Price:/)) === false || !play, `${who}: subscription page has no price in the app`);
     check(((await button('Buy').count()) > 0) === false || !play, `${who}: no Buy button in the app`);
     await page.evaluate(() => {
-      Date.now = () => new Date('2027-03-01').getTime();
+      Date.now = () => new Date('2027-04-01').getTime();
     });
-    await (width < 1024 ? button('Dashboard') : button('Dashboard')).click();
+    // The expired screen can already be up by now; clicking Dashboard only nudges a screen that has not changed yet.
+    await button('Dashboard').click({ timeout: 3000 }).catch(() => undefined);
     await page.getByText('Trial Period/Subscription Expired').waitFor({ timeout: 15000 });
     check((await shows(/Price:|How to subscribe|Purchase\/Renew/)) === !play, `${who}: expired screen ${play ? 'has no' : 'keeps the'} payment steps`);
     check(await page.getByPlaceholder('Enter PIN').isVisible(), `${who}: PIN box is there`);
   } catch (error) {
-    check(false, `${who}: ${error.message.split('\n')[0]}`);
+    await page.screenshot({ path: `${process.env.SHOTS || "."}/play-fail-${width}.png` });
+    check(false, `${who}: ${error.message.split("\n").slice(0, 4).join(" / ")}`);
   }
   await context.close();
 }
