@@ -1,0 +1,21 @@
+{
+  "appId": "com.bookgeniusglobal.app",
+  "appName": "Book Genius",
+  "webDir": "www",
+  "server": {
+    "url": "https://bookgeniusglobal.com",
+    "allowNavigation": ["bookgeniusglobal.com", "*.bookgeniusglobal.com"],
+    "cleartext": false
+  },
+  "ios": {
+    "appendUserAgent": "BookGeniusiOS",
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com", "apple.com"]
+    }
+  }
+}

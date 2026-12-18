@@ -1,0 +1,41 @@
+# Builds the Book Genius iPhone app in the cloud (no Mac needed) and sends it to TestFlight.
+# Only the ios-app/ folder is used; the website and the Android app are not touched.
+workflows:
+  ios-app:
+    name: Book Genius iPhone app
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    integrations:
+      app_store_connect: BookGenius
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.bookgeniusglobal.app
+      node: 22
+      xcode: latest
+    triggering:
+      events: []
+    scripts:
+      - name: Install the app shell and sync the native project
+        script: |
+          cd ios-app
+          npm ci
+          npx cap sync ios
+      - name: Use the signing files Codemagic made
+        script: xcode-project use-profiles --project ios-app/ios/App/App.xcodeproj
+      - name: Set the build number
+        script: |
+          cd ios-app/ios/App
+          agvtool new-version -all "$BUILD_NUMBER"
+      - name: Build the iPhone app file
+        script: |
+          xcode-project build-ipa \
+            --project ios-app/ios/App/App.xcodeproj \
+            --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

@@ -34,3 +34,23 @@ ok('no storage: still works for this page', () => {
   eq(detectPlayApp('', store), true);
   console.log('play app detection ok');
 }
+
+// The iPhone app is recognised by its Capacitor bridge or its own user-agent marker, and nothing else.
+{
+  const { isIosApp, isPlayApp } = await import('../src/lib/appMode');
+  const g = globalThis as unknown as { window?: unknown; navigator?: unknown; document?: unknown };
+  const set = (win: unknown, ua: string) => {
+    g.window = win;
+    Object.defineProperty(globalThis, 'navigator', { value: { userAgent: ua }, configurable: true });
+    g.document = { referrer: '' };
+  };
+  set({}, 'Mozilla/5.0 (iPhone) Safari');
+  if (isIosApp() || isPlayApp()) throw new Error('a normal iPhone browser must not count as the app');
+  set({}, 'Mozilla/5.0 (iPhone) AppleWebKit BookGeniusiOS');
+  if (!isIosApp() || !isPlayApp()) throw new Error('user-agent marker should count as the iPhone app');
+  set({ Capacitor: { getPlatform: () => 'ios' } }, 'Mozilla/5.0');
+  if (!isIosApp()) throw new Error('Capacitor ios platform should count as the iPhone app');
+  set({ Capacitor: { getPlatform: () => 'android' } }, 'Mozilla/5.0');
+  if (isIosApp()) throw new Error('Capacitor android is not the iPhone app');
+  console.log('ios app detection ok');
+}

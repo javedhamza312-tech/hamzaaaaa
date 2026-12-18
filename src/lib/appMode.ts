@@ -23,8 +23,17 @@ export function detectPlayApp(referrer: string, store: Pick<Storage, 'getItem' |
   }
 }
 
+/** True inside the iPhone app (Capacitor shell that opens this site). Apple has the same rule about payments as Google. */
+export function isIosApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+  return cap?.getPlatform?.() === 'ios' || /BookGeniusiOS/.test(navigator.userAgent || '');
+}
+
+/** True inside a store app (Google Play app or the iPhone app): no prices or payment steps are shown there. */
 export function isPlayApp(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isIosApp()) return true;
   let store: Storage | null = null;
   try {
     store = window.sessionStorage;
@@ -62,7 +71,7 @@ export function applyAppMode(): boolean {
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as unknown as { standalone?: boolean }).standalone === true;
   isPlayApp(); // noted on the first page load, while the referrer is still the app
-  const on = detectAppMode(document.referrer || '', standalone, store);
+  const on = isIosApp() || detectAppMode(document.referrer || '', standalone, store);
   if (on) document.documentElement.dataset.appMode = '1';
   return on;
 }

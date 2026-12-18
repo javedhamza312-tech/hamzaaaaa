@@ -3,11 +3,14 @@
  * "false" to hide one. A method that is not yet enabled in the Firebase console tells the user
  * so when used (see AUTH_SETUP.md).
  */
+import { isIosApp } from './appMode';
+
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
 
 export const AUTH_FEATURES = {
   apple: env.VITE_AUTH_APPLE !== 'false',
-  facebook: env.VITE_AUTH_FACEBOOK !== 'false',
+  // Facebook needs its own phone SDK inside the iPhone app, so it is left out there for now.
+  facebook: env.VITE_AUTH_FACEBOOK !== 'false' && !isIosApp(),
   email: env.VITE_AUTH_EMAIL !== 'false',
   // Off until mobile sign-in is switched on in Firebase (SMS is paid); set VITE_AUTH_PHONE=true to show it.
   phone: env.VITE_AUTH_PHONE === 'true',
