@@ -2,6 +2,7 @@ import React from 'react';
 import { Smartphone } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { AccountIdBox } from './AccountIdBox';
+import { isPlayApp } from '../lib/appMode';
 
 interface Props {
   uid: string;
@@ -19,7 +20,7 @@ const DeviceLimitScreen: React.FC<Props> = ({ uid, devices }) => {
         </div>
         <h1 className="text-xl font-bold">Device limit reached</h1>
         <p className="text-sm text-[#5C6B62]">
-          {`This subscription is for ${devices} device${devices > 1 ? 's' : ''}, and ${devices > 1 ? 'all of them are' : 'it is'} already in use on other devices. To use this device too, buy more devices or ask us to free one.`}
+          {`This subscription is for ${devices} device${devices > 1 ? 's' : ''}, and ${devices > 1 ? 'all of them are' : 'it is'} already in use on other devices. To use this device too, ${isPlayApp() ? 'ask us to free one' : 'buy more devices or ask us to free one'}.`}
         </p>
         <AccountIdBox uid={uid} />
         <button type="button" onClick={() => void logout()} className="w-full h-11 rounded-xl border border-[#D3DDD7] font-semibold">

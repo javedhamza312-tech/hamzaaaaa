@@ -38,6 +38,7 @@ import { HelpPanel } from './HelpPanel';
 import { showTour, tourAgainLabel } from './AppTour';
 import { PrivacyLink } from './PrivacyLink';
 import { SubscriptionPanel } from './SubscriptionPanel';
+import { isPlayApp } from '../lib/appMode';
 import { useAccess } from '../lib/useAccess';
 import { LANGUAGES, normalizeLanguage } from '../lib/languages';
 import { AppLockSettings } from './AppLockSettings';
@@ -618,7 +619,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
     payroll: ur ? 'عملے کی تنخواہ' : 'Staff Payroll',
     pieceWork: ur ? 'پیس ورک' : 'Piece Work',
     help: ur ? 'سوالات، مدد اور رازداری' : 'FAQ, Help & Privacy',
-    subscription: ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
+    subscription: isPlayApp() ? (ur ? 'سبسکرپشن' : 'Subscription') : ur ? 'سبسکرپشن خریدیں' : 'Buy Subscription',
     // Shown in a few scripts so a person who is stuck in another language can still find it.
     lock: ur ? 'ایپ لاک (پن)' : 'App Lock (PIN)',
     language: ur ? 'زبان تبدیل کریں' : 'Change Language · زبان · 语言 · भाषा',
@@ -653,7 +654,7 @@ export const MoreTab: React.FC<{ initialSection?: MoreSection }> = ({ initialSec
         }]
       : []),
     row('desktop', <Monitor className="w-5 h-5" />, 'bg-[#FF2D55]'),
-    row('subscription', <CreditCard className="w-5 h-5" />, 'bg-[#FF9500]'),
+    ...(isPlayApp() ? [] : [row('subscription', <CreditCard className="w-5 h-5" />, 'bg-[#FF9500]')]),
     row('help', <MessagesSquare className="w-5 h-5" />, 'bg-[#34931C]'),
     {
       label: ur ? 'لاگ آؤٹ' : 'Log out',

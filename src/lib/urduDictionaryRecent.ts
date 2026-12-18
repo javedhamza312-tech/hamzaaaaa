@@ -1,5 +1,6 @@
 /** Urdu for texts added with the Data check page, app lock and restore screens. */
 export const URDU_RECENT: Record<string, string> = {
+  "Your subscription or free trial has ended. Your data is safe and will not be deleted.": 'آپ کی سبسکرپشن یا مفت آزمائش ختم ہو گئی ہے۔ آپ کا ڈیٹا محفوظ ہے اور مٹایا نہیں جائے گا۔',
   "More": "مزید",
   "Transactions": "لین دین",
   "Inventory": "انوینٹری",

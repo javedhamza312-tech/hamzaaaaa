@@ -4,6 +4,7 @@ import { useBook } from '../context/BookContext';
 import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
+import { isPlayApp } from '../lib/appMode';
 import { PLAN_PRICES, TRIAL_DAYS, formatPlanPrice, isAccessPinValid, rememberUnlock } from '../lib/subscription';
 
 interface Props {
@@ -26,6 +27,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
   const [checking, setChecking] = useState(false);
   const [loginNote, setLoginNote] = useState('');
   const canPayByHand = hasManualPayment(readManualPaymentConfig());
+  const playApp = isPlayApp();
 
   const unlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,12 +63,15 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
           <div className="space-y-1.5">
             <h1 className="text-xl font-semibold">Trial Period/Subscription Expired</h1>
             <p className="text-sm text-slate-600">
-              {`Your ${TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is safe and will not be deleted.`}
+              {playApp
+                ? 'Your subscription or free trial has ended. Your data is safe and will not be deleted.'
+                : `Your ${TRIAL_DAYS}-day free trial is over. Purchase/Renew subscription to continue using the app. Your data is safe and will not be deleted.`}
             </p>
             {endedOn && <p className="text-sm font-semibold text-amber-800">{`Your subscription ended on ${endedOn}.`}</p>}
           </div>
         </section>
 
+        {!playApp && (
         <div className="grid md:grid-cols-2 gap-4 items-start">
           <section className="bg-white rounded-lg shadow p-5 space-y-4">
             <h2 className="font-semibold">Choose how many devices</h2>
@@ -131,6 +136,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
             )}
           </section>
         </div>
+        )}
 
         <form onSubmit={unlock} className="bg-white rounded-lg shadow p-5 space-y-2 md:max-w-md">
           <label htmlFor="access-pin" className="flex items-center gap-1.5 text-sm font-medium">
