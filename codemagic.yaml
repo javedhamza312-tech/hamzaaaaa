@@ -18,10 +18,17 @@ workflows:
           cd ios-app
           npm ci
           npx cap sync ios
-      - name: Create the signing files with Apple (needs CERTIFICATE_PRIVATE_KEY in Codemagic)
+      - name: Check the signing settings
+        script: |
+          if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then echo "PROBLEM: CERTIFICATE_PRIVATE_KEY is not set in Codemagic (Environment variables)."; exit 1; fi
+          echo "CERTIFICATE_PRIVATE_KEY is set, length ${#CERTIFICATE_PRIVATE_KEY}"
+          echo "$CERTIFICATE_PRIVATE_KEY" | head -1 | cut -c1-40
+          if [ -z "$APP_STORE_CONNECT_KEY_IDENTIFIER" ]; then echo "PROBLEM: the App Store Connect key (BookGenius) is not available."; exit 1; fi
+          echo "App Store Connect key id: $APP_STORE_CONNECT_KEY_IDENTIFIER"
+      - name: Create the signing files with Apple
         script: |
           keychain initialize
-          app-store-connect fetch-signing-files "com.bookgeniusglobal.app" --type IOS_APP_STORE --create
+          app-store-connect fetch-signing-files "com.bookgeniusglobal.app" --type IOS_APP_STORE --create --verbose
           keychain add-certificates
       - name: Use the signing files
         script: xcode-project use-profiles --project ios-app/ios/App/App.xcodeproj
