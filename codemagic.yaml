@@ -8,7 +8,7 @@ workflows:
     integrations:
       app_store_connect: BookGenius
     environment:
-      node: 22
+      node: 24
       xcode: latest
     triggering:
       events: []
