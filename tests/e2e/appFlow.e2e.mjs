@@ -147,7 +147,7 @@ await step('Urdu mode leaves no fixed English text on the main screens', async (
 });
 
 await step('trial over: expired screen, Check again does not let in', async () => {
-  await page.evaluate(() => { Date.now = () => new Date('2027-03-01').getTime(); });
+  await page.evaluate(() => { Date.now = () => new Date('2027-04-01').getTime(); });
   await button('Dashboard').click();
   await page.getByText('Trial Period/Subscription Expired').waitFor({ timeout: 5000 });
   await button('Check again').click();
