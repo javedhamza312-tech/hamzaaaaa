@@ -3,6 +3,7 @@ import { Mic, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { parseVoice, type VoiceAction, type VoiceForm } from '../lib/voiceCommands';
 import { pagePath } from '../lib/routing';
+import { isIosApp } from '../lib/appMode';
 import { LANGUAGES, normalizeLanguage } from '../lib/languages';
 import { SPEECH_CODE } from '../lib/voiceLanguages';
 import type { AppLanguage } from '../types/accounting';
@@ -445,7 +446,8 @@ export const VoiceButton: React.FC<Props> = ({ isUrdu, openAccounts, openTransac
     start(language);
   };
 
-  if (!Recognition) return null;
+  // Not in the iPhone app: speech recognition is refused inside its web view.
+  if (!Recognition || isIosApp()) return null;
 
   return (
     <>
