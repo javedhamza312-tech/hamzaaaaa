@@ -4,7 +4,10 @@
   "webDir": "www",
   "server": {
     "url": "https://bookgeniusglobal.com",
-    "allowNavigation": ["bookgeniusglobal.com", "*.bookgeniusglobal.com"],
+    "allowNavigation": [
+      "bookgeniusglobal.com",
+      "*.bookgeniusglobal.com"
+    ],
     "cleartext": false
   },
   "ios": {
@@ -15,7 +18,22 @@
   "plugins": {
     "FirebaseAuthentication": {
       "skipNativeAuth": true,
-      "providers": ["google.com", "apple.com"]
+      "providers": [
+        "google.com",
+        "apple.com"
+      ]
+    }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.1",
+        "packageTraits": {
+          "@capacitor-firebase/authentication": [
+            "Google"
+          ]
+        }
+      }
     }
   }
 }
