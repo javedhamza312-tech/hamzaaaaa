@@ -51,6 +51,17 @@ for (const [mode, width, height] of [['play', 390, 800], ['ios', 390, 800], ['we
     await button('I have verified my email').click();
     await page.getByTestId('more-account-card').or(button('Dashboard')).first().waitFor({ timeout: 60000 });
     await page.waitForTimeout(3000);
+    const glass = await page.evaluate(() => {
+      const nav = document.querySelector('.app-bottom-nav');
+      return !!nav && getComputedStyle(nav).backdropFilter !== 'none';
+    });
+    check(glass === (mode === 'ios'), `${who}: glass bottom bar is ${mode === 'ios' ? 'on' : 'off'}`);
+    await page.screenshot({ path: `${process.env.SHOTS || '.'}/home-${mode}.png` });
+    if (mode === 'ios') {
+      await page.evaluate(() => document.documentElement.classList.add('dark'));
+      await page.screenshot({ path: `${process.env.SHOTS || '.'}/home-ios-dark.png` });
+      await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    }
     await (width < 1024 ? button('More') : button('Menu').or(button('More'))).click();
     await page.waitForTimeout(1000);
     check((await shows('Buy Subscription')) === !play, `${who}: "Buy Subscription" in More is ${play ? 'hidden' : 'there'}`);

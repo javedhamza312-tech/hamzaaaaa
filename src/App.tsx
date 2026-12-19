@@ -648,7 +648,7 @@ const BookWorkspace: React.FC = () => {
       <AppTour />
 
       {/* Bottom navigation on phones and tablets */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-5 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
+      <nav className="app-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-safe bg-white border-t border-slate-200 grid grid-cols-5 items-center no-print shadow-[0_-1px_4px_rgba(0,0,0,0.04)]">
         {phoneNav.map((item) => (
           <button
             key={item.key}
