@@ -73,5 +73,7 @@ export function applyAppMode(): boolean {
   isPlayApp(); // noted on the first page load, while the referrer is still the app
   const on = isIosApp() || detectAppMode(document.referrer || '', standalone, store);
   if (on) document.documentElement.dataset.appMode = '1';
+  // Styles meant for the iPhone app only (the glass bottom bar) hang off this.
+  if (isIosApp()) document.documentElement.dataset.iosApp = '1';
   return on;
 }

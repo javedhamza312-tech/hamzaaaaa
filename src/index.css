@@ -349,3 +349,58 @@ html[data-app-mode] *::-webkit-scrollbar {
     }
   }
 }
+
+/* iPhone app only: the bottom bar floats as a raised pane of glass. Website and Android app are unchanged. */
+@media (max-width: 1023px) {
+  html[data-ios-app] .app-bottom-nav {
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: max(0.6rem, calc(env(safe-area-inset-bottom, 0px) - 0.4rem));
+    height: 3.9rem;
+    padding: 0 0.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 1.6rem;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(236, 242, 247, 0.52));
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+    box-shadow:
+      0 12px 28px rgba(15, 23, 42, 0.2),
+      0 3px 8px rgba(15, 23, 42, 0.12),
+      inset 0 1px 0 #fff,
+      inset 0 -3px 6px rgba(15, 23, 42, 0.07);
+  }
+  html[data-ios-app] .app-bottom-nav > button {
+    height: 3.3rem;
+    margin: 0 1px;
+    border-radius: 1.25rem;
+  }
+  html[data-ios-app] .app-bottom-nav > button[aria-current='page'] {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(8, 124, 70, 0.16));
+    box-shadow:
+      0 4px 9px rgba(8, 124, 70, 0.25),
+      inset 0 1px 0 #fff,
+      inset 0 -2px 3px rgba(8, 124, 70, 0.18);
+  }
+  /* The floating bar stands a little higher than the flat one: keep the end of the page reachable. */
+  html[data-ios-app] main {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* iPhone app only: Apple's own lettering (Arabic-script text keeps its usual font), and the glass bar at night. */
+html[data-ios-app] body {
+  font-family: 'Noto Sans Arabic', -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;
+}
+@media (max-width: 1023px) {
+  html.dark[data-ios-app] .app-bottom-nav {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: linear-gradient(180deg, rgba(40, 54, 47, 0.74), rgba(15, 22, 18, 0.62));
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  html.dark[data-ios-app] .app-bottom-nav > button[aria-current='page'] {
+    background: linear-gradient(180deg, rgba(74, 222, 154, 0.24), rgba(74, 222, 154, 0.1));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+}
