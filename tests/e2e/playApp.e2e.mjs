@@ -62,6 +62,20 @@ for (const [mode, width, height] of [['play', 390, 800], ['ios', 390, 800], ['we
       await page.screenshot({ path: `${process.env.SHOTS || '.'}/home-ios-dark.png` });
       await page.evaluate(() => document.documentElement.classList.remove('dark'));
     }
+    if (mode === 'ios') {
+      const bubble = () => page.evaluate(() => getComputedStyle(document.querySelector('.app-bottom-nav'), '::before').translate);
+      const settle = () => page.waitForTimeout(900);
+      await button('Accounts').click();
+      await settle();
+      check((await bubble()).startsWith('100%'), 'iPhone app: the glass bubble moves to the chosen tab');
+      await page.evaluate(() => (document.documentElement.dir = 'rtl'));
+      await settle();
+      check((await bubble()).startsWith('-100%'), 'iPhone app: the bubble moves the other way in right-to-left languages');
+      await page.evaluate(() => (document.documentElement.dir = 'ltr'));
+      await button('Dashboard').click();
+      await settle();
+      check(['none', '0px', '0%'].includes((await bubble()).split(' ')[0]), 'iPhone app: the bubble comes back to Dashboard');
+    }
     await (width < 1024 ? button('More') : button('Menu').or(button('More'))).click();
     await page.waitForTimeout(1000);
     check((await shows('Buy Subscription')) === !play, `${who}: "Buy Subscription" in More is ${play ? 'hidden' : 'there'}`);

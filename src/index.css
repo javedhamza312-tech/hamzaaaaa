@@ -388,8 +388,8 @@ html[data-app-mode] *::-webkit-scrollbar {
 }
 
 /* iPhone app only: Apple's own lettering (Arabic-script text keeps its usual font), and the glass bar at night. */
-html[data-ios-app] body {
-  font-family: 'Noto Sans Arabic', -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;
+html[data-ios-app]:is([lang='en'], [lang='es'], [lang='fr'], [lang='id'], [lang='tr']) body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Noto Sans Arabic', sans-serif;
 }
 @media (max-width: 1023px) {
   html.dark[data-ios-app] .app-bottom-nav {
@@ -403,4 +403,105 @@ html[data-ios-app] body {
     background: linear-gradient(180deg, rgba(74, 222, 154, 0.24), rgba(74, 222, 154, 0.1));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
+}
+
+/* iPhone app only: the home screen laid out like an iPhone app. */
+@media (max-width: 767px) {
+  html[data-ios-app] header {
+    box-shadow: none;
+  }
+  /* The summary card becomes the large title area, joined to the top bar. */
+  html[data-ios-app] .app-hero {
+    margin: -0.75rem -0.75rem 0;
+    border-radius: 0 0 1.75rem 1.75rem;
+    background-image: linear-gradient(180deg, #087c46, #064e2e);
+    box-shadow: none;
+  }
+  html[data-ios-app] .app-hero-name {
+    display: none;
+  }
+  html[data-ios-app] .app-hero-title {
+    font-size: 1.75rem;
+    line-height: 2.1rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  /* Balances: one grouped list with hair lines, like iPhone Settings. */
+  html[data-ios-app] .app-list {
+    gap: 0;
+    overflow: hidden;
+    border-radius: 1.1rem;
+  }
+  html[data-ios-app] .app-list > button {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    min-height: 3.5rem;
+  }
+  html[data-ios-app] .app-list > button + button {
+    border-top: 0.5px solid rgba(60, 60, 67, 0.22);
+  }
+  html.dark[data-ios-app] .app-list > button + button {
+    border-top-color: rgba(255, 255, 255, 0.14);
+  }
+  html[data-ios-app] .app-list > button > span:first-child {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.65rem;
+  }
+  /* Smaller round buttons, so they cover less of the page. */
+  html[data-ios-app] .app-fab {
+    width: 3.1rem;
+    height: 3.1rem;
+  }
+  html[data-ios-app] .app-mic {
+    width: 2.6rem;
+    height: 2.6rem;
+    bottom: calc(8.4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* iPhone app only: one glass bubble that glides to the chosen tab, swelling while a tab is pressed. */
+@media (max-width: 1023px) {
+  html[data-ios-app] .app-bottom-nav::before {
+    content: '';
+    position: absolute;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    inset-inline-start: 0.25rem;
+    width: calc((100% - 0.5rem) / 5);
+    border-radius: 1.25rem;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(8, 124, 70, 0.18));
+    box-shadow:
+      0 5px 12px rgba(8, 124, 70, 0.28),
+      inset 0 1px 0 #fff,
+      inset 0 -2px 4px rgba(8, 124, 70, 0.2);
+    pointer-events: none;
+    opacity: 0;
+    transition: translate 460ms cubic-bezier(0.34, 1.45, 0.5, 1), scale 220ms ease, opacity 160ms ease;
+  }
+  html[data-ios-app] .app-bottom-nav:has(> button[aria-current='page'])::before { opacity: 1; }
+  html[data-ios-app] .app-bottom-nav:has(> button:active)::before { scale: 1.12 1.18; }
+  html[data-ios-app] .app-bottom-nav > button { position: relative; }
+  /* The bubble replaces the highlight each tab drew for itself. */
+  html[data-ios-app] .app-bottom-nav > button[aria-current='page'],
+  html.dark[data-ios-app] .app-bottom-nav > button[aria-current='page'] {
+    background: none;
+    box-shadow: none;
+  }
+  html.dark[data-ios-app] .app-bottom-nav::before {
+    background: linear-gradient(180deg, rgba(74, 222, 154, 0.3), rgba(74, 222, 154, 0.12));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 5px 12px rgba(0, 0, 0, 0.45);
+  }
+  html[data-ios-app] .app-bottom-nav:has(> button:nth-child(2)[aria-current='page'])::before { translate: 100% 0; }
+  html[dir='rtl'][data-ios-app] .app-bottom-nav:has(> button:nth-child(2)[aria-current='page'])::before { translate: -100% 0; }
+  html[data-ios-app] .app-bottom-nav:has(> button:nth-child(3)[aria-current='page'])::before { translate: 200% 0; }
+  html[dir='rtl'][data-ios-app] .app-bottom-nav:has(> button:nth-child(3)[aria-current='page'])::before { translate: -200% 0; }
+  html[data-ios-app] .app-bottom-nav:has(> button:nth-child(4)[aria-current='page'])::before { translate: 300% 0; }
+  html[dir='rtl'][data-ios-app] .app-bottom-nav:has(> button:nth-child(4)[aria-current='page'])::before { translate: -300% 0; }
+  html[data-ios-app] .app-bottom-nav:has(> button:nth-child(5)[aria-current='page'])::before { translate: 400% 0; }
+  html[dir='rtl'][data-ios-app] .app-bottom-nav:has(> button:nth-child(5)[aria-current='page'])::before { translate: -400% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ios-app] .app-bottom-nav::before { transition: none; }
 }

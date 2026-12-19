@@ -515,10 +515,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   return (
     <div className="space-y-4 pb-16">
       {/* AT A GLANCE: sales, profit and stock for the dates chosen below */}
-      <div className="rounded-t-xl rounded-b-3xl bg-gradient-to-br from-[#064E2E] to-[#087C46] text-white p-3 sm:p-4 space-y-3">
+      <div className="app-hero rounded-t-xl rounded-b-3xl bg-gradient-to-br from-[#064E2E] to-[#087C46] text-white p-3 sm:p-4 space-y-3">
         <div className="min-w-0 px-1">
-          <h2 dir="auto" className="text-xl font-bold truncate">{business?.businessName || t.tabs.dashboard}</h2>
-          <div className="text-xs text-emerald-100">{t.tabs.dashboard} · {formatDate(today)}</div>
+          <h2 dir="auto" className="app-hero-name text-xl font-bold truncate">{business?.businessName || t.tabs.dashboard}</h2>
+          <div className="app-hero-title text-xs text-emerald-100">{t.tabs.dashboard} · {formatDate(today)}</div>
         </div>
         <div className="grid grid-cols-3 gap-2" data-testid="glance">
           <HeroStat label={t.dashboard.totalSales} value={formatCurrency(metrics.totalSales, currency)} onClick={() => navigateTransactions({})} />
@@ -572,7 +572,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         </button>
       )}
       {/* BALANCES: one full-width row each on phones and tablets, four boxes on laptops */}
-      <section className="grid grid-cols-1 lg:grid-cols-4 gap-2">
+      <section className="app-list grid grid-cols-1 lg:grid-cols-4 gap-2">
         {[
           { category: 'Cash-in-hand', label: t.dashboard.cashInHand, value: metrics.cashTotal, icon: <Banknote className="w-6 h-6" />, tone: 'text-amber-500', tint: 'bg-amber-50', edge: 'border-s-amber-500' },
           { category: 'Bank Accounts', label: t.dashboard.bankAccounts, value: metrics.bankTotal, icon: <Landmark className="w-6 h-6" />, tone: 'text-violet-600', tint: 'bg-violet-50', edge: 'border-s-violet-600' },
@@ -1097,7 +1097,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               onClick={() => setFabOpen((prev) => !prev)}
               aria-expanded={fabOpen}
               aria-label={fabOpen ? 'Close quick actions menu' : 'Open quick actions menu'}
-              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087C46] ${
+              className={`app-fab w-14 h-14 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087C46] ${
                 fabOpen
                   ? 'bg-rose-500 hover:bg-rose-600 text-white'
                   : 'bg-[#D9433B] hover:bg-[#c0372f] text-white'
