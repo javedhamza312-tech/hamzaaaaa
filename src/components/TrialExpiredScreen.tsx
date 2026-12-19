@@ -4,7 +4,7 @@ import { useBook } from '../context/BookContext';
 import { AccountIdBox } from './AccountIdBox';
 import { ManualPaymentInfo } from './ManualPaymentInfo';
 import { hasManualPayment, readManualPaymentConfig } from '../lib/manualPayment';
-import { isPlayApp } from '../lib/appMode';
+import { isIosApp, isPlayApp } from '../lib/appMode';
 import { PLAN_PRICES, TRIAL_DAYS, formatPlanPrice, isAccessPinValid, rememberUnlock } from '../lib/subscription';
 
 interface Props {
@@ -138,6 +138,8 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
         </div>
         )}
 
+        {/* Apple does not allow unlocking with a code inside an iPhone app (guideline 3.1.1). */}
+        {!isIosApp() && (
         <form onSubmit={unlock} className="bg-white rounded-lg shadow p-5 space-y-2 md:max-w-md">
           <label htmlFor="access-pin" className="flex items-center gap-1.5 text-sm font-medium">
             <KeyRound className="w-4 h-4" /> Have an access PIN?
@@ -173,6 +175,7 @@ const TrialExpiredScreen: React.FC<Props> = ({ uid, endedOn, onUnlocked }) => {
             </p>
           )}
         </form>
+        )}
       </main>
     </div>
   );

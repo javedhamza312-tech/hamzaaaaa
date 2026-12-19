@@ -76,6 +76,7 @@ for (const [mode, width, height] of [['play', 390, 800], ['ios', 390, 800], ['we
       await settle();
       check(['none', '0px', '0%'].includes((await bubble()).split(' ')[0]), 'iPhone app: the bubble comes back to Dashboard');
     }
+    check(((await page.locator('.app-mic').count()) === 0) === (mode === 'ios'), `${who}: mic button is ${mode === 'ios' ? 'hidden' : 'there'}`);
     await (width < 1024 ? button('More') : button('Menu').or(button('More'))).click();
     await page.waitForTimeout(1000);
     check((await shows('Buy Subscription')) === !play, `${who}: "Buy Subscription" in More is ${play ? 'hidden' : 'there'}`);
@@ -84,13 +85,13 @@ for (const [mode, width, height] of [['play', 390, 800], ['ios', 390, 800], ['we
     check((await shows(/Price:/)) === false || !play, `${who}: subscription page has no price in the app`);
     check(((await button('Buy').count()) > 0) === false || !play, `${who}: no Buy button in the app`);
     await page.evaluate(() => {
-      Date.now = () => new Date('2027-04-01').getTime();
+      Date.now = () => new Date('2028-06-01').getTime();
     });
     // The expired screen can already be up by now; clicking Dashboard only nudges a screen that has not changed yet.
     await button('Dashboard').click({ timeout: 3000 }).catch(() => undefined);
     await page.getByText('Trial Period/Subscription Expired').waitFor({ timeout: 15000 });
     check((await shows(/Price:|How to subscribe|Purchase\/Renew/)) === !play, `${who}: expired screen ${play ? 'has no' : 'keeps the'} payment steps`);
-    check(await page.getByPlaceholder('Enter PIN').isVisible(), `${who}: PIN box is there`);
+    check((await page.getByPlaceholder('Enter PIN').isVisible()) === (mode !== 'ios'), `${who}: PIN box is ${mode === 'ios' ? 'hidden' : 'there'}`);
   } catch (error) {
     await page.screenshot({ path: `${process.env.SHOTS || "."}/play-fail-${width}.png` });
     check(false, `${who}: ${error.message.split("\n").slice(0, 4).join(" / ")}`);
