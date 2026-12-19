@@ -677,7 +677,7 @@ onChange={(e) => setHeard(e.target.value)}
         data-tour="mic"
         onClick={() => (listening ? finish() : start(lang))}
         aria-label={isUrdu ? 'آواز سے حکم دیں' : 'Voice command'}
-        className={`fixed bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:bottom-24 z-30 w-12 h-12 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 cursor-pointer no-print ${
+        className={`app-mic fixed bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:bottom-24 z-30 w-12 h-12 rounded-full flex items-center justify-center shadow-xl ring-2 ring-white/80 cursor-pointer no-print ${
           isUrdu ? 'left-5 lg:left-3' : 'right-5 lg:right-3'
         } ${listening ? 'bg-[#D9433B] text-white animate-pulse' : 'bg-[#087C46] text-white'}`}
       >
