@@ -1385,5 +1385,11 @@
   "Total Expenses": "کل خرچے",
   "SALES VS. EXPENSES": "وکری تے خرچے",
   "RECENT TRANSACTIONS": "تازہ لین دین",
-  "Select an account to see its statement here.": "حساب ویکھن لئی کوئی کھاتہ چنو۔"
+  "Select an account to see its statement here.": "حساب ویکھن لئی کوئی کھاتہ چنو۔",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "ایس نال تہاڈا سائن اِن کھاتہ تے اوہدے نال رکھیا سارا کاروباری ریکارڈ (کھاتے، گاہک، چیزاں، واؤچر تے اوہناں دی تاریخ) فوراً تے ہمیشہ لئی مٹ جاندا اے۔ ایہہ واپس نئیں آ سکدا۔ لوڑ پے سکدی ہووے تے پہلاں بیک اپ ڈاؤن لوڈ کر لوو۔",
+ "For your safety, sign out, sign in again, and then delete your account.": "حفاظت لئی سائن آؤٹ کرو، فیر سائن اِن کرو، تے فیر اپنا کھاتہ مٹاؤ۔",
+ "Delete permanently": "ہمیشہ لئی مٹاؤ",
+ "Deleting your account…": "تہاڈا کھاتہ مٹایا جا رہیا اے…",
+ "Could not delete the account. Please try again.": "کھاتہ مٹ نئیں سکیا۔ فیر کوشش کرو۔",
+ "Connect to the internet to delete your account.": "کھاتہ مٹاون لئی انٹرنیٹ نال جڑو۔"
 }

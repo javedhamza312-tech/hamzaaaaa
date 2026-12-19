@@ -1,33 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import React, { useState } from 'react';
+import { clearIndexedDbPersistence, terminate } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useBook } from '../context/BookContext';
 import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { exportFullBusinessBackupJson } from '../services/migrationService';
+import { deleteMyAccount, signedInRecently } from '../services/accountDeletion';
 
 /**
- * Anyone can ask for their sign-in account and its data to be deleted. The request is saved for the owner of
- * the website, who deletes the account and its records (Google Play requires this option inside the app).
- * Nothing is deleted at the moment of asking, so a backup can be taken first and a mistake can be undone.
+ * Anyone can delete their sign-in account and its data, at once, from inside the app (Apple and Google
+ * require this). A backup can be downloaded first; after deleting there is no way back.
  */
 export const DeleteAccountPanel: React.FC = () => {
-  const { user, activeBusinessId } = useBook();
-  const [state, setState] = useState<'loading' | 'none' | 'pending'>('loading');
+  const { user, activeBusinessId, logout } = useBook();
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [signInAgain, setSignInAgain] = useState(false);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    getDoc(doc(db, 'deletionRequests', user.uid))
-      .then((snap) => alive && setState(snap.exists() ? 'pending' : 'none'))
-      .catch(() => alive && setState('none'));
-    return () => {
-      alive = false;
-    };
-  }, [user]);
 
   if (!user) return null;
 
@@ -53,25 +43,28 @@ export const DeleteAccountPanel: React.FC = () => {
     }
   };
 
-  const request = async () => {
+  const remove = async () => {
     if (!navigator.onLine) {
-      setMessage('Connect to the internet to send the request.');
+      setMessage('Connect to the internet to delete your account.');
       return;
     }
     setBusy(true);
     setMessage('');
     try {
-      await setDoc(doc(db, 'deletionRequests', user.uid), {
-        uid: user.uid,
-        email: (user.email || '').slice(0, 200),
-        status: 'pending',
-        requestedAt: serverTimestamp(),
-      });
-      setState('pending');
-      setOpen(false);
-      setConfirmText('');
+      if (!(await signedInRecently(user))) {
+        setSignInAgain(true);
+        return;
+      }
+      setDeleting(true);
+      await deleteMyAccount(db, user);
+      // Nothing of the account stays in this browser either.
+      await terminate(db)
+        .then(() => clearIndexedDbPersistence(db))
+        .catch(() => undefined);
+      window.location.replace('/');
     } catch (error) {
-      setMessage(getFriendlyErrorMessage(error, 'Could not send the request. Please try again.'));
+      setDeleting(false);
+      setMessage(getFriendlyErrorMessage(error, 'Could not delete the account. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -82,22 +75,30 @@ export const DeleteAccountPanel: React.FC = () => {
       <div>
         <h3 className="text-sm font-bold text-slate-900">Delete my account</h3>
         <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-          This asks for your sign-in account and all the business records stored with it (accounts, customers, items,
-          vouchers and their history) to be permanently deleted, within 30 days. Records cannot be brought back after
-          that. Download a backup first if you may need them.
+          This permanently deletes your sign-in account and all the business records stored with it (accounts,
+          customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if
+          you may need them.
         </p>
       </div>
 
-      {state === 'pending' ? (
-        <p role="status" className="text-xs rounded-xl p-2.5 bg-amber-50 border border-amber-200 text-amber-900">
-          Your deletion request has been received. Your account and records will be deleted within 30 days. To take the
-          request back, contact support before then.
-        </p>
+      {signInAgain ? (
+        <div className="space-y-2">
+          <p role="status" className="text-xs rounded-xl p-2.5 bg-amber-50 border border-amber-200 text-amber-900">
+            For your safety, sign out, sign in again, and then delete your account.
+          </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="min-h-[40px] px-4 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+          >
+            Sign out
+          </button>
+        </div>
       ) : !open ? (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy || state === 'loading'}
+            disabled={busy}
             onClick={() => void backup()}
             className="min-h-[40px] px-4 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
           >
@@ -105,7 +106,6 @@ export const DeleteAccountPanel: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={state === 'loading'}
             onClick={() => {
               setOpen(true);
               setMessage('');
@@ -132,10 +132,10 @@ export const DeleteAccountPanel: React.FC = () => {
             <button
               type="button"
               disabled={busy || confirmText.trim().toUpperCase() !== 'DELETE'}
-              onClick={() => void request()}
+              onClick={() => void remove()}
               className="min-h-[40px] px-4 bg-red-600 text-white text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
             >
-              {busy ? 'Sending…' : 'Send deletion request'}
+              {deleting ? 'Deleting your account…' : 'Delete permanently'}
             </button>
             <button
               type="button"

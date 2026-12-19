@@ -1385,5 +1385,11 @@
   "Total Expenses": "ټول لګښتونه",
   "SALES VS. EXPENSES": "پلور او لګښتونه",
   "RECENT TRANSACTIONS": "وروستۍ راکړې ورکړې",
-  "Select an account to see its statement here.": "د حساب لیدو لپاره یو حساب وټاکئ."
+  "Select an account to see its statement here.": "د حساب لیدو لپاره یو حساب وټاکئ.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "دا ستاسو د ننوتلو حساب او ورسره ساتل شوي ټول سوداګریز ریکارډونه (حسابونه، پېرودونکي، توکي، سندونه او تاریخچه یې) سمدلاسه او د تل لپاره ړنګوي. بېرته نه راګرځي. که اړتیا ورته لرلی شئ، لومړی بېک اپ ډاونلوډ کړئ.",
+ "For your safety, sign out, sign in again, and then delete your account.": "د خوندیتوب لپاره ووځئ، بیا ننوځئ، او بیا خپل حساب ړنګ کړئ.",
+ "Delete permanently": "د تل لپاره ړنګ کړئ",
+ "Deleting your account…": "ستاسو حساب ړنګېږي…",
+ "Could not delete the account. Please try again.": "حساب ړنګ نه شو. بیا هڅه وکړئ.",
+ "Connect to the internet to delete your account.": "د حساب ړنګولو لپاره انټرنېټ سره ونښلئ."
 }

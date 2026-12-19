@@ -6,6 +6,40 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Self-service account deletion (src/services/accountDeletion.ts). Firestore allows a request when ANY
+    // matching rule allows it, so these add the deletes an owner needs without changing the rules below.
+    // Only after the account wrote its deletion request, and only within 15 minutes of signing in.
+    function isSelfDeleting() {
+      return request.auth != null
+        && request.time < timestamp.value(request.auth.token.auth_time * 1000) + duration.value(15, 'm')
+        && exists(/databases/$(database)/documents/deletionRequests/$(request.auth.uid));
+    }
+    function ownsBeingDeleted(businessId) {
+      return get(/databases/$(database)/documents/businesses/$(businessId)).data.get('ownerId',
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.get('userId', '')) == request.auth.uid;
+    }
+    match /businesses/{businessId} {
+      allow delete: if isSelfDeleting() && ownsBeingDeleted(businessId);
+      match /{collectionName}/{docId} {
+        allow get, list, delete: if isSelfDeleting() && ownsBeingDeleted(businessId);
+      }
+      match /members/{memberUid} {
+        allow delete: if isSelfDeleting() && memberUid == request.auth.uid;
+      }
+    }
+    match /users/{uid} {
+      allow delete: if isSelfDeleting() && uid == request.auth.uid;
+      match /businessMemberships/{businessId} {
+        allow delete: if isSelfDeleting() && (uid == request.auth.uid || ownsBeingDeleted(businessId));
+      }
+    }
+    match /businessInvites/{inviteId} {
+      allow delete: if isSelfDeleting() && resource.data.ownerId == request.auth.uid;
+    }
+    match /customerPortals/{token} {
+      allow delete: if isSelfDeleting() && ownsBeingDeleted(resource.data.businessId);
+    }
+
     // 2. Global Hardened Primitives
     function isSignedIn() {
       return request.auth != null;

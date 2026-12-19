@@ -1385,5 +1385,11 @@
  "Total Expenses": "कुल खर्च",
  "SALES VS. EXPENSES": "बिक्री बनाम खर्च",
  "RECENT TRANSACTIONS": "हाल के लेन-देन",
- "Select an account to see its statement here.": "विवरण देखने के लिए कोई खाता चुनें।"
+ "Select an account to see its statement here.": "विवरण देखने के लिए कोई खाता चुनें।",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "इससे आपका साइन-इन खाता और उसके साथ रखे सभी कारोबारी रिकॉर्ड (खाते, ग्राहक, सामान, वाउचर और उनका इतिहास) तुरंत और हमेशा के लिए हट जाते हैं। इसे वापस नहीं लाया जा सकता। ज़रूरत पड़ सकती हो तो पहले बैकअप डाउनलोड करें।",
+ "For your safety, sign out, sign in again, and then delete your account.": "सुरक्षा के लिए साइन आउट करें, दोबारा साइन इन करें, फिर अपना खाता हटाएँ।",
+ "Delete permanently": "हमेशा के लिए हटाएँ",
+ "Deleting your account…": "आपका खाता हटाया जा रहा है…",
+ "Could not delete the account. Please try again.": "खाता नहीं हट सका। फिर कोशिश करें।",
+ "Connect to the internet to delete your account.": "खाता हटाने के लिए इंटरनेट से जुड़ें।"
 }

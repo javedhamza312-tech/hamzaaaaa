@@ -1385,5 +1385,11 @@
   "Total Expenses": "ڪل خرچ",
   "SALES VS. EXPENSES": "وڪرو بمقابله خرچ",
   "RECENT TRANSACTIONS": "تازيون ٽرانزيڪشنون",
-  "Select an account to see its statement here.": "تفصيل ڏسڻ لاءِ ڪو کاتو چونڊيو."
+  "Select an account to see its statement here.": "تفصيل ڏسڻ لاءِ ڪو کاتو چونڊيو.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "ان سان توھان جو سائن اِن کاتو ۽ ان سان محفوظ سڄو ڪاروباري رڪارڊ (کاتا، گراهڪ، شيون، واؤچر ۽ انھن جي تاريخ) فوراً ۽ ھميشه لاءِ ڊيليٽ ٿي وڃي ٿو. اھو واپس نٿو اچي سگھي. ضرورت پوي ته پھريان بيڪ اپ ڊائون لوڊ ڪريو.",
+ "For your safety, sign out, sign in again, and then delete your account.": "حفاظت لاءِ سائن آئوٽ ڪريو، ٻيهر سائن اِن ڪريو، پوءِ پنھنجو کاتو ڊيليٽ ڪريو.",
+ "Delete permanently": "ھميشه لاءِ ڊيليٽ ڪريو",
+ "Deleting your account…": "توھان جو کاتو ڊيليٽ ٿي رهيو آهي…",
+ "Could not delete the account. Please try again.": "کاتو ڊيليٽ نه ٿي سگھيو. ٻيهر ڪوشش ڪريو.",
+ "Connect to the internet to delete your account.": "کاتو ڊيليٽ ڪرڻ لاءِ انٽرنيٽ سان ڳنڍيو."
 }
