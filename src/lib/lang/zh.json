@@ -1385,5 +1385,11 @@
  "Total Expenses": "总支出",
  "SALES VS. EXPENSES": "销售与支出对比",
  "RECENT TRANSACTIONS": "最近交易",
- "Select an account to see its statement here.": "选择一个账户，在此查看对账单。"
+ "Select an account to see its statement here.": "选择一个账户，在此查看对账单。",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "此操作会立即永久删除您的登录账户及其保存的全部业务记录（账户、客户、商品、凭证及其历史），且无法撤销。如果以后可能需要，请先下载备份。",
+ "For your safety, sign out, sign in again, and then delete your account.": "为了安全，请先退出并重新登录，然后再删除账户。",
+ "Delete permanently": "永久删除",
+ "Deleting your account…": "正在删除您的账户…",
+ "Could not delete the account. Please try again.": "无法删除账户，请重试。",
+ "Connect to the internet to delete your account.": "请连接互联网以删除账户。"
 }

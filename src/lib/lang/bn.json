@@ -1385,5 +1385,11 @@
  "Total Expenses": "মোট খরচ",
  "SALES VS. EXPENSES": "বিক্রয় বনাম খরচ",
  "RECENT TRANSACTIONS": "সাম্প্রতিক লেনদেন",
- "Select an account to see its statement here.": "বিবরণী দেখতে একটি অ্যাকাউন্ট বেছে নিন।"
+ "Select an account to see its statement here.": "বিবরণী দেখতে একটি অ্যাকাউন্ট বেছে নিন।",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "এতে আপনার সাইন-ইন অ্যাকাউন্ট এবং তার সাথে রাখা সব ব্যবসায়িক রেকর্ড (হিসাব, গ্রাহক, পণ্য, ভাউচার ও তাদের ইতিহাস) সঙ্গে সঙ্গে স্থায়ীভাবে মুছে যায়। এটি আর ফেরানো যায় না। প্রয়োজন হতে পারে মনে হলে আগে ব্যাকআপ ডাউনলোড করুন।",
+ "For your safety, sign out, sign in again, and then delete your account.": "নিরাপত্তার জন্য সাইন আউট করে আবার সাইন ইন করুন, তারপর অ্যাকাউন্ট মুছুন।",
+ "Delete permanently": "স্থায়ীভাবে মুছুন",
+ "Deleting your account…": "আপনার অ্যাকাউন্ট মোছা হচ্ছে…",
+ "Could not delete the account. Please try again.": "অ্যাকাউন্ট মোছা যায়নি। আবার চেষ্টা করুন।",
+ "Connect to the internet to delete your account.": "অ্যাকাউন্ট মুছতে ইন্টারনেটে যুক্ত হন।"
 }

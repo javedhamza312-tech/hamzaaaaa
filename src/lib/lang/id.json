@@ -396,5 +396,11 @@
 "Total Expenses": "Total Pengeluaran",
 "SALES VS. EXPENSES": "PENJUALAN VS PENGELUARAN",
 "RECENT TRANSACTIONS": "TRANSAKSI TERBARU",
-"Select an account to see its statement here.": "Pilih akun untuk melihat rekeningnya di sini."
+"Select an account to see its statement here.": "Pilih akun untuk melihat rekeningnya di sini.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "Tindakan ini langsung menghapus secara permanen akun masuk Anda dan semua catatan usaha yang tersimpan di dalamnya (akun, pelanggan, barang, voucher, dan riwayatnya). Tidak bisa dibatalkan. Unduh cadangan dulu jika mungkin masih diperlukan.",
+ "For your safety, sign out, sign in again, and then delete your account.": "Demi keamanan, keluar, masuk lagi, lalu hapus akun Anda.",
+ "Delete permanently": "Hapus permanen",
+ "Deleting your account…": "Menghapus akun Anda…",
+ "Could not delete the account. Please try again.": "Akun tidak dapat dihapus. Silakan coba lagi.",
+ "Connect to the internet to delete your account.": "Sambungkan ke internet untuk menghapus akun Anda."
 }

@@ -396,5 +396,11 @@
 "Total Expenses": "کل هزینه‌ها",
 "SALES VS. EXPENSES": "فروش در برابر هزینه",
 "RECENT TRANSACTIONS": "تراکنش‌های اخیر",
-"Select an account to see its statement here.": "برای دیدن صورتحساب یک حساب انتخاب کنید."
+"Select an account to see its statement here.": "برای دیدن صورتحساب یک حساب انتخاب کنید.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "با این کار حساب ورود شما و همهٔ سوابق کسب‌وکار ذخیره‌شده با آن (حساب‌ها، مشتریان، کالاها، اسناد و تاریخچهٔ آن‌ها) فوراً و برای همیشه حذف می‌شود. قابل بازگشت نیست. اگر ممکن است به آن‌ها نیاز داشته باشید، ابتدا نسخهٔ پشتیبان بگیرید.",
+ "For your safety, sign out, sign in again, and then delete your account.": "برای امنیت شما، خارج شوید، دوباره وارد شوید و سپس حساب خود را حذف کنید.",
+ "Delete permanently": "حذف همیشگی",
+ "Deleting your account…": "در حال حذف حساب شما…",
+ "Could not delete the account. Please try again.": "حذف حساب انجام نشد. دوباره تلاش کنید.",
+ "Connect to the internet to delete your account.": "برای حذف حساب به اینترنت وصل شوید."
 }

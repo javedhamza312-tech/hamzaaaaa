@@ -1385,5 +1385,11 @@
  "Total Expenses": "Toplam Gider",
  "SALES VS. EXPENSES": "SATIŞ VE GİDER",
  "RECENT TRANSACTIONS": "SON İŞLEMLER",
- "Select an account to see its statement here.": "Ekstresini görmek için bir hesap seçin."
+ "Select an account to see its statement here.": "Ekstresini görmek için bir hesap seçin.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "Bu işlem, oturum açma hesabınızı ve onunla saklanan tüm işletme kayıtlarını (hesaplar, müşteriler, ürünler, fişler ve geçmişleri) hemen ve kalıcı olarak siler. Geri alınamaz. İhtiyaç duyabilecekseniz önce yedek indirin.",
+ "For your safety, sign out, sign in again, and then delete your account.": "Güvenliğiniz için çıkış yapın, tekrar giriş yapın ve ardından hesabınızı silin.",
+ "Delete permanently": "Kalıcı olarak sil",
+ "Deleting your account…": "Hesabınız siliniyor…",
+ "Could not delete the account. Please try again.": "Hesap silinemedi. Lütfen tekrar deneyin.",
+ "Connect to the internet to delete your account.": "Hesabınızı silmek için internete bağlanın."
 }

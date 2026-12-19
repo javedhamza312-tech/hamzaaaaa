@@ -1385,5 +1385,11 @@
  "Total Expenses": "Gastos totales",
  "SALES VS. EXPENSES": "VENTAS VS. GASTOS",
  "RECENT TRANSACTIONS": "TRANSACCIONES RECIENTES",
- "Select an account to see its statement here.": "Elija una cuenta para ver su estado aquí."
+ "Select an account to see its statement here.": "Elija una cuenta para ver su estado aquí.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "Esto elimina de forma permanente e inmediata su cuenta de acceso y todos los registros del negocio guardados en ella (cuentas, clientes, artículos, comprobantes y su historial). No se puede deshacer. Descargue antes una copia de seguridad si puede necesitarlos.",
+ "For your safety, sign out, sign in again, and then delete your account.": "Por su seguridad, cierre sesión, vuelva a iniciarla y después elimine su cuenta.",
+ "Delete permanently": "Eliminar para siempre",
+ "Deleting your account…": "Eliminando su cuenta…",
+ "Could not delete the account. Please try again.": "No se pudo eliminar la cuenta. Inténtelo de nuevo.",
+ "Connect to the internet to delete your account.": "Conéctese a internet para eliminar su cuenta."
 }

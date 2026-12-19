@@ -1385,5 +1385,11 @@
  "Total Expenses": "إجمالي المصروفات",
  "SALES VS. EXPENSES": "المبيعات مقابل المصروفات",
  "RECENT TRANSACTIONS": "أحدث المعاملات",
- "Select an account to see its statement here.": "اختر حساباً لعرض كشفه هنا."
+ "Select an account to see its statement here.": "اختر حساباً لعرض كشفه هنا.",
+ "This permanently deletes your sign-in account and all the business records stored with it (accounts, customers, items, vouchers and their history), immediately. It cannot be undone. Download a backup first if you may need them.": "يؤدي هذا إلى حذف حساب تسجيل الدخول وجميع سجلات العمل المحفوظة معه (الحسابات والعملاء والأصناف والسندات وسجلها) فورًا ونهائيًا. لا يمكن التراجع عن ذلك. نزّل نسخة احتياطية أولًا إذا كنت قد تحتاج إليها.",
+ "For your safety, sign out, sign in again, and then delete your account.": "لحمايتك، سجّل الخروج ثم سجّل الدخول مرة أخرى، وبعد ذلك احذف حسابك.",
+ "Delete permanently": "حذف نهائي",
+ "Deleting your account…": "جارٍ حذف حسابك…",
+ "Could not delete the account. Please try again.": "تعذّر حذف الحساب. يرجى المحاولة مرة أخرى.",
+ "Connect to the internet to delete your account.": "اتصل بالإنترنت لحذف حسابك."
 }
