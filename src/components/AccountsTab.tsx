@@ -53,6 +53,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { isReversibleCheque } from '../lib/cheques';
 import { isUnpaid, reminderText, whatsAppUrl } from '../lib/accountActivity';
 import { detectContactPickerCapability, requestAndPickContacts } from '../lib/phoneContacts';
+import { SearchSelect } from './SearchSelect';
 
 interface AccountsTabProps {
   initialCategory?: string;
@@ -879,7 +880,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                   Open account
                 </button>
               )}
-              <select
+              <SearchSelect
                 value={activeReconAccount?.id || ''}
                 onChange={(e) => {
                   setReconAccountId(e.target.value);
@@ -892,7 +893,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                     {acc.name} ({acc.category})
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               <select
                 value={reconFilter}
                 onChange={(e) => setReconFilter(e.target.value as 'all' | 'unreconciled' | 'reconciled')}

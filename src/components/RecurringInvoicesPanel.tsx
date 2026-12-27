@@ -49,6 +49,7 @@ import {
 } from './EntryScreen';
 import { PopupHeader } from './EntryScreen';
 import { BackCloses } from '../lib/useBackToClose';
+import { SearchSelect } from './SearchSelect';
 
 const FREQ_LABELS: Record<RecurringFrequency, string> = {
   daily: 'Daily',
@@ -548,7 +549,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                 />
               </EntryRow>
               <EntryRow label="Customer">
-                <select
+                <SearchSelect
                   value={partyAccountId}
                   onChange={(e) => setPartyAccountId(e.target.value)}
                   aria-label="Customer"
@@ -560,7 +561,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
               </EntryRow>
             </EntrySection>
 
@@ -615,7 +616,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
               {items.map((it, idx) => (
                 <div key={idx} className="border border-slate-200 rounded-2xl p-3 space-y-2">
                   <div className="flex items-center gap-2">
-                    <select
+                    <SearchSelect
                       value={it.productId}
                       onChange={(e) => {
                         const p = products.find((x) => x.id === e.target.value);
@@ -638,7 +639,7 @@ export const RecurringInvoicesPanel: React.FC = () => {
                           {p.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchSelect>
                     {items.length > 1 && (
                       <button
                         type="button"

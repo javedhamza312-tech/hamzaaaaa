@@ -52,6 +52,7 @@ import { payrollReport, pieceReport } from '../lib/workReports';
 import { exportReportCSV, exportReportExcel, exportReportPDF } from '../lib/exportUtils';
 import { productsAsOf } from '../lib/stockAsOf';
 import { round2, todayISO } from '../types/accounting';
+import { SearchSelect } from './SearchSelect';
 
 type ReportKey =
   | 'trial_balance'
@@ -1096,7 +1097,7 @@ export const ReportsTab: React.FC = () => {
             </label>
           </div>
           {activeReport === 'account_ledger' && (
-            <select
+            <SearchSelect
               value={selectedAccountId || accounts[0]?.id || ''}
               onChange={(e) => setSelectedAccountId(e.target.value)}
               className="border border-slate-300 rounded px-2 py-1 bg-white min-w-[200px]"
@@ -1106,7 +1107,7 @@ export const ReportsTab: React.FC = () => {
                   {a.name} ({a.category})
                 </option>
               ))}
-            </select>
+            </SearchSelect>
           )}
           {activeReport === 'aging_report' && (
             <div className="flex gap-1">

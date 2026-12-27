@@ -24,6 +24,7 @@ import { ENTRY_INPUT, EntryRow, EntryScreen, EntrySection } from './EntryScreen'
 import { BackCloses } from '../lib/useBackToClose';
 import { NumericInput } from './NumericInput';
 import { TabHeader } from './TabHeader';
+import { SearchSelect } from './SearchSelect';
 
 const STATE_STYLE: Record<InstallmentState, string> = {
   paid: 'bg-emerald-100 text-emerald-800',
@@ -328,14 +329,14 @@ export const InstallmentsPanel: React.FC<{ title: string; onBack: () => void }> 
         >
           <EntrySection first>
             <EntryRow label="Customer">
-              <select value={partyId} onChange={(e) => setPartyId(e.target.value)} aria-label="Customer" className={ENTRY_INPUT}>
+              <SearchSelect value={partyId} onChange={(e) => setPartyId(e.target.value)} aria-label="Customer" className={ENTRY_INPUT}>
                 <option value="">-- Select Customer --</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </EntryRow>
             <EntryRow label="Title (Opt.)">
               <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Fridge" aria-label="Title" className={ENTRY_INPUT} />

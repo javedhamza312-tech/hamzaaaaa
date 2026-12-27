@@ -11,12 +11,21 @@ const AUTH = process.env.AUTH_EMULATOR || 'http://127.0.0.1:9099/emulator/v1/pro
 const SHOTS = process.env.SHOTS || '';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.firebaseapp.com ~NOTFOUND'] });
 const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
+await context.addInitScript(() => localStorage.setItem('hp-tour-off', '1'));
 const page = await context.newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push('pageerror: ' + e.message.slice(0, 300)));
 const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
 const wait = (ms = 1200) => page.waitForTimeout(ms);
 const field = (label) => page.getByText(label, { exact: true }).filter({ visible: true }).last().locator('xpath=..').locator('input').first();
+// The pick-lists are searchable pop-ups now (not native selects): open one and tap the choice.
+const pickFrom = async (trigger, text) => {
+  await trigger.click();
+  const sheet = trigger.page().getByRole('dialog').last();
+  const search = sheet.getByLabel('Search');
+  if (await search.count()) await search.fill(text);
+  await sheet.getByRole('button', { name: text }).first().click();
+};
 let failed = 0;
 const step = async (name, fn) => {
   try { await fn(); console.log('OK  ', name); } catch (e) {
@@ -69,8 +78,8 @@ await step('add a product, buy 100 at 300, sell 20 at 500', async () => {
   await page.getByPlaceholder('Phone').fill('0300 7654321');
   await button('Add').click(); await wait(3000);
   await page.getByText('Add Item/Service').first().click(); await wait(600);
-  const product = page.locator('select').filter({ hasText: 'Custom Service' }).last();
-  await product.selectOption(await product.locator('option', { hasText: 'Prayer Mat' }).getAttribute('value'));
+  const product = page.getByLabel('Item 1', { exact: true }).last();
+  await pickFrom(product, 'Prayer Mat');
   await page.getByText('Qty', { exact: true }).last().locator('xpath=..').locator('input').first().fill('100');
   await page.getByText('Rate', { exact: true }).last().locator('xpath=..').locator('input').nth(1).fill('300');
   await button('Done').click(); await wait(600);

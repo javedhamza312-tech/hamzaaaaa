@@ -18,7 +18,9 @@ await fetch(`${FIRESTORE}/emulator/v1/projects/demo-hisabui:securityRules`, {
 });
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.firebaseapp.com ~NOTFOUND'] });
-const page = await (await browser.newContext({ viewport: { width: 1366, height: 800 } })).newPage();
+const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+await context.addInitScript(() => localStorage.setItem('hp-tour-off', '1'));
+const page = await context.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 300)));
 const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
@@ -26,6 +28,14 @@ const wait = (ms = 1200) => page.waitForTimeout(ms);
 const bodyText = () => page.locator('body').innerText();
 const field = (label) => page.getByText(label, { exact: true }).filter({ visible: true }).last().locator('xpath=..').locator('input').first();
 
+// The pick-lists are searchable pop-ups now (not native selects): open one and tap the choice.
+const pickFrom = async (trigger, text) => {
+  await trigger.click();
+  const sheet = trigger.page().getByRole('dialog').last();
+  const search = sheet.getByLabel('Search');
+  if (await search.count()) await search.fill(text);
+  await sheet.getByRole('button', { name: text }).first().click();
+};
 let failed = false;
 let passed = 0;
 async function step(name, fn) {
@@ -71,7 +81,7 @@ await step('make a plan: 300 in 3 monthly instalments from a date long ago', asy
   await button('More').click(); await wait(800);
   await page.getByText('Instalments (Qist)').filter({ visible: true }).first().click(); await wait(800);
   await page.getByRole('button', { name: /New instalment plan/ }).click(); await wait(800);
-  await page.getByLabel('Customer').selectOption({ label: 'Ali Traders' });
+  await pickFrom(page.getByLabel('Customer'), 'Ali Traders');
   await page.getByLabel('Title').fill('Fridge');
   await page.getByLabel('Total Amount').fill('300');
   await page.getByLabel('No. of Instalments').fill('3');

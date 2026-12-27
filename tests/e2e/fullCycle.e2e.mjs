@@ -42,6 +42,7 @@ let totalFailed = 0;
 async function run(width) {
   const phone = width < 1024;
   const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 800 }, hasTouch: phone });
+  await context.addInitScript(() => localStorage.setItem('hp-tour-off', '1'));
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const pageErrors = [];
@@ -59,7 +60,15 @@ async function run(width) {
   const bodyText = () => page.locator('body').innerText();
   const mainText = () => page.locator('main').innerText();
 
-  let failed = 0;
+  // The pick-lists are searchable pop-ups now (not native selects): open one and tap the choice.
+const pickFrom = async (trigger, text) => {
+  await trigger.click();
+  const sheet = trigger.page().getByRole('dialog').last();
+  const search = sheet.getByLabel('Search');
+  if (await search.count()) await search.fill(text);
+  await sheet.getByRole('button', { name: text }).first().click();
+};
+let failed = 0;
   let passed = 0;
   let stopped = false;
   let shotNo = 0;
@@ -213,11 +222,11 @@ async function run(width) {
   await step('purchase 100 at 300 from the supplier, unpaid', async () => {
     await quickAction('Create Purchase');
     const supplier = page.getByLabel('Supplier or Cash');
-    await supplier.selectOption(await supplier.locator('option', { hasText: 'Karachi Cloth' }).getAttribute('value'));
+    await pickFrom(supplier, 'Karachi Cloth');
     await page.getByText('Add Item/Service').first().click();
     const item = page.getByRole('dialog', { name: 'Item / Service' });
     const product = item.getByLabel('Item 1');
-    await product.selectOption(await product.locator('option', { hasText: 'Prayer Mat' }).getAttribute('value'));
+    await pickFrom(product, 'Prayer Mat');
     await item.getByLabel('Qty').fill('100');
     await item.getByLabel('Rate').fill('300');
     await item.getByRole('button', { name: 'Done' }).click();
