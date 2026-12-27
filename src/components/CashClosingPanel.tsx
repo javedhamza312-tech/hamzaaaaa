@@ -7,6 +7,7 @@ import { getFriendlyErrorMessage } from '../lib/errorUtils';
 import { postCashClosing } from '../services/firestoreService';
 import { todayISO } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { SearchSelect } from './SearchSelect';
 
 /** Day-end cash closing: expected (from the ledger) vs counted; difference posted as a journal. */
 export const CashClosingPanel: React.FC = () => {
@@ -88,7 +89,7 @@ export const CashClosingPanel: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Cash / Bank account</span>
-          <select
+          <SearchSelect
             value={account?.id || ''}
             onChange={(e) => setAccountId(e.target.value)}
             className="w-full border border-slate-300 rounded px-2.5 py-2 bg-white min-h-[40px]"
@@ -98,7 +99,7 @@ export const CashClosingPanel: React.FC = () => {
                 {a.name}
               </option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
         <label className="entry-field">
           <span className="block text-xs font-semibold text-slate-600 mb-1">Date</span>

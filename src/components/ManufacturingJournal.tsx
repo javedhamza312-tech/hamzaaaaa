@@ -10,6 +10,7 @@ import { computeManufacturing, findRecipe, isManufacturing, nextManufacturingNum
 import { postManufacturingJournal } from '../services/firestoreService';
 import { generateSafeId, round2, todayISO, type Voucher } from '../types/accounting';
 import { NumericInput } from './NumericInput';
+import { SearchSelect } from './SearchSelect';
 
 interface ItemRow {
   key: string;
@@ -244,7 +245,7 @@ export const ManufacturingJournal: React.FC<{
               </button>
               <div className="flex-1 min-w-0">
                 <div className="grid grid-cols-2 gap-1.5">
-                  <select
+                  <SearchSelect
                     aria-label={label}
                     value={row.productId}
                     onChange={(e) => {
@@ -263,7 +264,7 @@ export const ManufacturingJournal: React.FC<{
                         {p.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchSelect>
                   <select
                     aria-label={`${label} location`}
                     value={row.location || home}
@@ -415,7 +416,7 @@ export const ManufacturingJournal: React.FC<{
             <div className="bg-white mt-3 px-3 py-3 space-y-2">
               <div className="text-sm font-semibold text-[#087C46]">Recipe: fill materials from last time</div>
               <div className="flex gap-1.5">
-                <select
+                <SearchSelect
                   aria-label="Recipe item"
                   value={recipeItem}
                   onChange={(e) => setRecipeItem(e.target.value)}
@@ -427,7 +428,7 @@ export const ManufacturingJournal: React.FC<{
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
                 <NumericInput
                   aria-label="Recipe quantity"
                   placeholder={recipe ? String(recipe.madeThen) : 'Qty'}
@@ -475,7 +476,7 @@ export const ManufacturingJournal: React.FC<{
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <select
+                  <SearchSelect
                     aria-label={`Expense ${index + 1} account`}
                     value={row.accountId}
                     onChange={(e) =>
@@ -495,7 +496,7 @@ export const ManufacturingJournal: React.FC<{
                           ))}
                       </optgroup>
                     ))}
-                  </select>
+                  </SearchSelect>
                   <NumericInput
                     aria-label={`Expense ${index + 1} amount`}
                     placeholder="Amount"

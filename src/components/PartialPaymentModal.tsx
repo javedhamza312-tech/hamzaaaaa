@@ -26,6 +26,7 @@ import {
 } from '../types/accounting';
 import { NumericInput } from './NumericInput';
 import { ENTRY_INPUT, EntryDate, EntryRow, EntryScreen, EntryTotal } from './EntryScreen';
+import { SearchSelect } from './SearchSelect';
 
 interface PartialPaymentModalProps {
   uid: string;
@@ -348,7 +349,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
             </div>
 
             <EntryRow label={isSalesSide ? 'Deposit To' : 'Paid From'}>
-              <select
+              <SearchSelect
                 value={paymentAccountId}
                 onChange={(e) => setPaymentAccountId(e.target.value)}
                 aria-label={isSalesSide ? 'Deposit To' : 'Paid From'}
@@ -359,7 +360,7 @@ export const PartialPaymentModal: React.FC<PartialPaymentModalProps> = ({
                     {cb.name} ({cb.category})
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </EntryRow>
             <EntryRow label="Reference No.">
               <input

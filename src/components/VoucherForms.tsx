@@ -42,6 +42,7 @@ import {
   EntryTotal,
   PopupHeader,
 } from './EntryScreen';
+import { SearchSelect } from './SearchSelect';
 
 /** The ledger keeps at most 50 lines on one voucher. */
 const MAX_EXPENSE_ROWS = 30;
@@ -970,7 +971,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
         {isReturnOrNote && (
           <>
             <EntryRow label={`Original ${isSalesSide ? 'Invoice' : 'Bill'}`}>
-              <select
+              <SearchSelect
                 value={linkedVoucherId}
                 onChange={(e) => handleSelectLinkedNoteInvoice(e.target.value)}
                 aria-label="Original document"
@@ -982,7 +983,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     #{inv.voucherNumber} · {inv.partyName} ({formatCurrency(inv.grandTotal, currency)})
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </EntryRow>
             <label className="flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input
@@ -1014,7 +1015,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
           <EntrySection>
             <EntryRow label={isSalesSide ? 'Customer or Cash' : 'Supplier or Cash'}>
               <div className="flex flex-col items-start gap-1.5">
-                <select
+                <SearchSelect
                   value={partyAccountId}
                   onChange={(e) => setPartyAccountId(e.target.value)}
                   aria-label={isSalesSide ? 'Customer or Cash' : 'Supplier or Cash'}
@@ -1022,7 +1023,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                 >
                   <option value="">{isSalesSide ? 'Cash Sale (Walk-in)' : 'Cash Purchase'}</option>
                   {(isSalesSide ? customerAccounts : supplierAccounts).map((a) => accountOption(a))}
-                </select>
+                </SearchSelect>
                 <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
                   + {isSalesSide ? 'Add Customer' : 'Add Supplier'}
                 </button>
@@ -1030,7 +1031,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
             </EntryRow>
             {quickPartyOpen && quickAdd(isSalesSide ? 'Customer Name' : 'Supplier Name', true)}
             <EntryRow label={isSalesSide ? 'Sales Account' : 'Purchase Account'}>
-              <select
+              <SearchSelect
                 value={effectivePrimaryAccountId}
                 onChange={(e) => setPrimaryAccountId(e.target.value)}
                 aria-label={isSalesSide ? 'Sales Account' : 'Purchase Account'}
@@ -1046,7 +1047,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     {a.isActive === false ? ' (inactive)' : ''}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               {isPurchaseSide && effectivePrimaryAccountId && effectivePrimaryAccountId === inventoryAccountId && (
                 <p className="text-[11px] text-slate-500 mt-1">
                   Stock items: Dr Inventory now, Cost of Goods Sold is posted when sold.
@@ -1126,7 +1127,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   <div role="dialog" aria-label="Item / Service" className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-lg flex flex-col overflow-hidden shadow-2xl">
                     <PopupHeader title="Item / Service" onClose={closeItemRow} />
                     <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
-                  <select
+                  <SearchSelect
                     value={row.productId}
                     onChange={(e) => handleSelectProduct(idx, e.target.value)}
                     aria-label={`Item ${idx + 1}`}
@@ -1138,7 +1139,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                         {p.name} ({isService(p) ? 'Service' : `Stock: ${p.currentStock} ${p.unit}`})
                       </option>
                     ))}
-                  </select>
+                  </SearchSelect>
                 {!row.productId && (
                   <input
                     type="text"
@@ -1297,7 +1298,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   </select>
                 </EntryRow>
                 <EntryRow label="Paid From">
-                  <select
+                  <SearchSelect
                     value={effectivePaymentAccountId}
                     onChange={(e) => handlePaymentAccountChange(e.target.value)}
                     aria-label="Paid From"
@@ -1305,7 +1306,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                   >
                     {cashBankAccounts.length === 0 && <option value="">No cash/bank account</option>}
                     {cashBankAccounts.map((a) => accountOption(a))}
-                  </select>
+                  </SearchSelect>
                 </EntryRow>
                 {paymentMethod === 'Cheque' && (
                   <EntryRow label="Cheque No.">
@@ -1353,24 +1354,24 @@ const VoucherFormInner: React.FC<InnerProps> = ({
             {type === 'contra' ? (
               <>
                 <EntryRow label="From Account">
-                  <select
+                  <SearchSelect
                     value={effectivePaymentAccountId}
                     onChange={(e) => handlePaymentAccountChange(e.target.value)}
                     aria-label="From Account"
                     className={ENTRY_INPUT}
                   >
                     {cashBankAccounts.map((a) => accountOption(a))}
-                  </select>
+                  </SearchSelect>
                 </EntryRow>
                 <EntryRow label="To Account">
-                  <select
+                  <SearchSelect
                     value={effectivePrimaryAccountId}
                     onChange={(e) => setPrimaryAccountId(e.target.value)}
                     aria-label="To Account"
                     className={ENTRY_INPUT}
                   >
                     {cashBankAccounts.map((a) => accountOption(a))}
-                  </select>
+                  </SearchSelect>
                 </EntryRow>
               </>
             ) : (
@@ -1411,7 +1412,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                               <Minus className="w-4 h-4" strokeWidth={3} />
                             </button>
                           )}
-                          <select
+                          <SearchSelect
                             value={row.accountId}
                             onChange={(e) => updateExpenseRow(row.key, { accountId: e.target.value })}
                             aria-label={`Expense Account${nth}`}
@@ -1420,7 +1421,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                             <option value="">-- Select Expense Account --</option>
                             <optgroup label="Expense Accounts">{expenseAccounts.map((a) => accountOption(a))}</optgroup>
                             <optgroup label="Other Accounts">{otherAccounts('Expense Accounts')}</optgroup>
-                          </select>
+                          </SearchSelect>
                           <div className="w-28 sm:w-36 shrink-0">
                             <NumericInput
                               min={0}
@@ -1438,7 +1439,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                 ) : (
                 <EntryRow label={partyLabel}>
                   <div className="flex flex-col items-start gap-1.5">
-                    <select
+                    <SearchSelect
                       value={partyAccountId}
                       onChange={(e) => setPartyAccountId(e.target.value)}
                       aria-label={partyLabel}
@@ -1466,7 +1467,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                           .filter((a) => a.category !== 'Cash-in-hand' && a.category !== 'Bank Accounts')
                           .map((a) => accountOption(a, true))
                       )}
-                    </select>
+                    </SearchSelect>
                     {(isSupplierPaymentMode || isCustomerReceiptMode) && (
                       <button type="button" onClick={() => setQuickPartyOpen((v) => !v)} className={ENTRY_CHIP}>
                         + {isSupplierPaymentMode ? 'New Supplier' : 'New Customer'}
@@ -1485,14 +1486,14 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     !isExpenseMode
                   )}
                 <EntryRow label={type === 'receipt' ? 'Deposit To' : 'Paid From'}>
-                  <select
+                  <SearchSelect
                     value={effectivePaymentAccountId}
                     onChange={(e) => handlePaymentAccountChange(e.target.value)}
                     aria-label={type === 'receipt' ? 'Deposit To' : 'Paid From'}
                     className={ENTRY_INPUT}
                   >
                     {cashBankAccounts.map((a) => accountOption(a))}
-                  </select>
+                  </SearchSelect>
                 </EntryRow>
               </>
             )}
@@ -1517,7 +1518,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
 
             {!isExpenseMode && (type === 'receipt' || type === 'payment') && unpaidLinkedVouchers.length > 0 && (
               <EntryRow label={`Against ${type === 'receipt' ? 'Invoice' : 'Bill'}`}>
-                <select
+                <SearchSelect
                   value={linkedVoucherId}
                   onChange={(e) => setLinkedVoucherId(e.target.value)}
                   aria-label={`Settle against unpaid ${type === 'receipt' ? 'invoice' : 'bill'}`}
@@ -1529,7 +1530,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                       #{uv.voucherNumber} ({formatDate(uv.date)}) — Due: {formatCurrency(uv.remainingAmount, currency)}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
               </EntryRow>
             )}
           </EntrySection>
@@ -1572,7 +1573,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
             {journalLines.map((jl, idx) => (
               <div key={idx} className="border border-slate-200 rounded-lg p-2.5 space-y-2">
                 <div className="flex items-center gap-2">
-                  <select
+                  <SearchSelect
                     value={jl.accountId}
                     onChange={(e) => {
                       const acc = accounts.find((a) => a.id === e.target.value);
@@ -1589,7 +1590,7 @@ const VoucherFormInner: React.FC<InnerProps> = ({
                     className={ENTRY_INPUT}
                   >
                     {accounts.map((a) => accountOption(a, true))}
-                  </select>
+                  </SearchSelect>
                   {journalLines.length > 2 && (
                     <button
                       type="button"

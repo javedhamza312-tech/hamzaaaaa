@@ -52,6 +52,7 @@ import { isActiveAccount, isEligibleSalesAccount } from '../lib/chartOfAccounts'
 import { AddCustomerSheet } from './AddCustomerSheet';
 import { NumericInput } from './NumericInput';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
+import { SearchSelect } from './SearchSelect';
 
 type PdfArgs = Parameters<typeof exportInvoicePDF>;
 
@@ -1689,7 +1690,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                             placeholder="0.00"
                             className="flex-1 min-w-[84px] sm:w-28 sm:flex-initial border border-slate-300 rounded px-2 py-1 text-sm font-mono-num text-black"
                           />
-                          <select
+                          <SearchSelect
                             value={paymentAccountId}
                             onChange={(e) => handlePaymentAccountChange(e.target.value)}
                             className="flex-1 min-w-[105px] max-w-full border border-slate-300 rounded px-1.5 py-1 text-xs text-slate-700 bg-white"
@@ -1699,7 +1700,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                                 {cb.name}
                               </option>
                             ))}
-                          </select>
+                          </SearchSelect>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
@@ -1745,7 +1746,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     <span className="text-right text-[13px] sm:text-[14px] font-medium text-[#087C46] min-w-0">
                       Deposit Account
                     </span>
-                    <select
+                    <SearchSelect
                       value={paymentAccountId}
                       onChange={(e) => handlePaymentAccountChange(e.target.value)}
                       className="w-full max-w-full min-w-0 border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 bg-white"
@@ -1755,7 +1756,7 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                           {cb.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchSelect>
                   </div>
                 )}
 

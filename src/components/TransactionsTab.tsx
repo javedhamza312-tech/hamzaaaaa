@@ -73,6 +73,7 @@ import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { InvoiceTemplatesPanel } from './InvoiceTemplatesPanel';
 import { PartialPaymentModal } from './PartialPaymentModal';
 import { RecurringInvoicesPanel } from './RecurringInvoicesPanel';
+import { SearchSelect } from './SearchSelect';
 
 interface TransactionsTabProps {
   initialFilter?: { status?: string; type?: string };
@@ -864,7 +865,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
               ))}
               <option value="manufacturing">Manufacturing Journal</option>
             </select>
-            <select
+            <SearchSelect
               value={customerFilter}
               onChange={(e) => setCustomerFilter(e.target.value)}
               className="border border-slate-300 rounded px-2 py-1.5 text-xs bg-white max-w-[170px]"
@@ -875,7 +876,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                   {p.name}
                 </option>
               ))}
-            </select>
+            </SearchSelect>
             <DateField value={dateFrom} onChange={setDateFrom} title="From Date" aria-label="From Date" allowEmpty className="border border-slate-300 rounded px-2 py-1.5 text-xs" />
             <DateField value={dateTo} onChange={setDateTo} title="To Date" aria-label="To Date" allowEmpty className="border border-slate-300 rounded px-2 py-1.5 text-xs" />
             {exportGroup('flex lg:hidden')}

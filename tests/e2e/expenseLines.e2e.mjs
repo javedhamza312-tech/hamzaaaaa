@@ -9,17 +9,27 @@ const APP = process.env.APP_URL || 'http://127.0.0.1:3999/';
 const AUTH = process.env.AUTH_EMULATOR || 'http://127.0.0.1:9099/emulator/v1/projects/demo-hisabui';
 const SHOTS = process.env.SHOTS;
 
-const rules = fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+const rules = fs.readFileSync(process.env.RULES_FILE || new URL('../../firestore.rules', import.meta.url), 'utf8');
 await fetch(`${process.env.FIRESTORE_EMULATOR || 'http://127.0.0.1:8089'}/emulator/v1/projects/demo-hisabui:securityRules`, {
   method: 'PUT',
   body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: rules }] } }),
 });
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.firebaseapp.com ~NOTFOUND'] });
-const page = await (await browser.newContext({ viewport: { width: 1366, height: 800 } })).newPage();
+const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+await context.addInitScript(() => localStorage.setItem('hp-tour-off', '1'));
+const page = await context.newPage();
 const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
 const wait = (ms = 1200) => page.waitForTimeout(ms);
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+// The pick-lists are searchable pop-ups now (not native selects): open one and tap the choice.
+const pickFrom = async (trigger, text) => {
+  await trigger.click();
+  const sheet = trigger.page().getByRole('dialog').last();
+  const search = sheet.getByLabel('Search');
+  if (await search.count()) await search.fill(text);
+  await sheet.getByRole('button', { name: text }).first().click();
+};
 let failed = false;
 
 async function step(name, fn) {
@@ -148,7 +158,7 @@ await step('on a phone the lines fit and a single expense opens for editing too'
   await button('Edit entry').click(); await wait(2000);
   if ((await total()) !== '100.00') throw new Error('single expense total: ' + (await total()));
   await button('Paid To').click();
-  await dialog().getByLabel('Expense Account 2').selectOption({ label: 'Sui Gas' });
+  await pickFrom(dialog().getByLabel('Expense Account 2'), 'Sui Gas');
   await dialog().getByLabel('Amount 2', { exact: true }).fill('1234567.89');
   const overflow = await dialog().getByTestId('expense-line').evaluateAll((rows) =>
     rows.some((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > window.innerWidth));
@@ -165,7 +175,7 @@ await step('thirty items save in one entry', async () => {
   await openExpenseForm();
   for (let i = 1; i < 30; i++) await button('Paid To').click();
   for (let i = 1; i <= 30; i++) {
-    await dialog().getByLabel(i > 1 ? `Expense Account ${i}` : 'Expense Account', { exact: true }).selectOption({ label: i % 2 ? 'Sui Gas' : 'Home Electric' });
+    await pickFrom(dialog().getByLabel(i > 1 ? `Expense Account ${i}` : 'Expense Account', { exact: true }), i % 2 ? 'Sui Gas' : 'Home Electric');
     await dialog().getByLabel(i > 1 ? `Amount ${i}` : 'Amount', { exact: true }).fill('10');
   }
   if (await button('Paid To').isEnabled()) throw new Error('more than 30 lines allowed');
