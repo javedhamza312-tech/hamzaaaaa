@@ -1257,6 +1257,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                   onChange={(e) => {
                     if (e.target.value) setDate(e.target.value);
                   }}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Browsers that refuse still open their own picker.
+                    }
+                  }}
                   aria-label="Voucher Date"
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                 />
@@ -1278,6 +1285,13 @@ export const AddInvoiceScreen: React.FC<AddInvoiceScreenProps> = ({
                     if (e.target.value) {
                       dueDateTouchedRef.current = true;
                       setDueDate(e.target.value);
+                    }
+                  }}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Browsers that refuse still open their own picker.
                     }
                   }}
                   aria-label="Due Date"
