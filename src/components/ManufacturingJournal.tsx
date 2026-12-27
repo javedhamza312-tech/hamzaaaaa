@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useBackToClose } from '../lib/useBackToClose';
 import { DateField } from './DateField';
-import { Minus, Plus, X } from 'lucide-react';
+import { Copy, Minus, Plus, X } from 'lucide-react';
 import { useBook } from '../context/BookContext';
 import { defaultWarehouseName, formatNumber, isService } from '../lib/accountingEngine';
 import { confirmDelete } from '../lib/confirmDelete';
@@ -36,9 +36,12 @@ export const ManufacturingJournal: React.FC<{
   /** An entry being corrected: it is replaced (same number and date) only when the corrected one is saved. */
   replaces?: Voucher | null;
   onClose: (savedNumber?: string) => void;
-}> = ({ copyFrom, replaces, onClose }) => {
+}> = ({ copyFrom, replaces: replacesProp, onClose }) => {
   useBackToClose(() => onClose());
-  const startFrom = replaces || copyFrom;
+  // "Duplicate" turns a correction into a brand-new journal with the same items.
+  const [duplicated, setDuplicated] = useState(false);
+  const replaces = duplicated ? null : replacesProp;
+  const startFrom = replacesProp || copyFrom;
   const { activeBusinessId, accounts, products, warehouses, vouchers, allVouchers } = useBook();
   const home = defaultWarehouseName(warehouses);
   const locations = [...new Set([home, ...warehouses.map((w) => w.name)])];
@@ -75,6 +78,13 @@ export const ManufacturingJournal: React.FC<{
   const [error, setError] = useState('');
   const voucherId = useRef(generateSafeId('vch'));
   const dirty = useRef(false);
+
+  const duplicate = () => {
+    setDuplicated(true);
+    setDate(todayISO());
+    setNumber(nextManufacturingNumber(allVouchers));
+    dirty.current = true;
+  };
 
   const expenseAccounts = useMemo(
     () =>
@@ -331,6 +341,16 @@ export const ManufacturingJournal: React.FC<{
             <X className="w-6 h-6" strokeWidth={2.5} />
           </button>
           <h2 className="flex-1 min-w-0 text-start text-base sm:text-lg font-bold tracking-tight truncate">{replaces ? `Edit Manufacturing Journal #${replaces.voucherNumber}` : 'Manufacturing Journal'}</h2>
+          {replacesProp && !duplicated && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={duplicate}
+              className="px-3 py-1.5 rounded-full border border-white/60 text-white font-bold text-sm flex items-center gap-1.5 disabled:opacity-60 shrink-0 cursor-pointer hover:bg-white/15"
+            >
+              <Copy className="w-4 h-4" /> Duplicate
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}

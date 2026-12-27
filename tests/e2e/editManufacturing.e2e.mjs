@@ -122,6 +122,21 @@ await step('save 30 Cloth for 10 Shirts: Cloth 70, same number, no Cancelled cop
   if (!/MFG/.test(t)) throw new Error('the entry number is missing');
 });
 
+await step('Duplicate in the editor makes a NEW journal; the old one stays', async () => {
+  await page.getByRole('button', { name: 'Edit entry' }).first().click();
+  await page.getByText(/Edit Manufacturing Journal #/).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  if ((await page.getByText(/Edit Manufacturing Journal #/).count()) > 0) throw new Error('still says Edit after Duplicate');
+  const q = await page.getByLabel('Consumed item 1 quantity').inputValue();
+  if (q !== '30') throw new Error('items not copied: ' + q);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await wait(4500);
+  const t = await bodyText();
+  if (/Could not|Unable|Failed|already used/i.test(t)) throw new Error('error shown: ' + t.slice(0, 300));
+  if (!/40.00/.test(t)) throw new Error('Cloth stock is not 40 after the copy: ' + t.slice(0, 400));
+  if (/Cancelled/i.test(t)) throw new Error('the original shows as Cancelled');
+});
+
 await step('Shirt stock is still 10 (not doubled)', async () => {
   await button('Inventory').click();
   await wait(800);

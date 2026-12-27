@@ -1099,7 +1099,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                                       ? setManufacturing({ copyFrom: v })
                                       : openVoucherModal(v.voucherType, { duplicateFrom: v })
                                   }
-                                  title={isManufacturing(v) ? 'Make again (copy)' : 'Duplicate Invoice'}
+                                  title={isManufacturing(v) ? 'Duplicate' : 'Duplicate Invoice'}
                                   className="p-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
                                 >
                                   <Copy className="w-3.5 h-3.5" />
@@ -1589,7 +1589,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({ initialFilter 
                         }}
                         className="px-2.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
-                        <Copy className="w-3.5 h-3.5" /> Make Again
+                        <Copy className="w-3.5 h-3.5" /> Duplicate
                       </button>
                     )}
                     <button
